@@ -58,7 +58,7 @@
         <div id="messages" class="messages"></div>
         <div id="empty" class="empty">
           <h1 id="emptyTitle">What are you working on?</h1>
-          <p id="emptyText">Ask a question, plan a project, or attach a file. Answers come from a model running on your own computer.</p>
+          <p id="emptyText">Ask a question, plan a project, or attach a file. Answers come from a model running on your own computer, unless you pick an online one.</p>
           <div id="setupCard" class="card hidden">
             <h2>DAJ can't reach a local model yet</h2>
             <p id="setupDetail"></p>
@@ -82,6 +82,8 @@
             <button type="button" id="attachBtn" class="btn btn-ghost">Attach file</button>
             <button type="button" id="findBtn" class="btn btn-ghost" title="Search your own files for parts that fit your question">Find files</button>
             <button type="button" id="previewBtn" class="btn btn-ghost">See exact request</button>
+            <button type="button" id="talkBtn" class="btn btn-ghost hidden" aria-pressed="false" title="Ask out loud. Your words show up here so you can check them.">🎤 Talk</button>
+            <button type="button" id="aloudBtn" class="btn btn-ghost hidden" aria-pressed="false" title="Read each new answer out loud">🔈 Read answers</button>
           </div>
           <div>
             <button type="button" id="stopBtn" class="btn btn-outline hidden">Stop</button>
@@ -89,6 +91,7 @@
           </div>
         </div>
       </form>
+      <p id="voiceNote" class="send-note" role="status"></p>
       <p id="sendNote" class="send-note" aria-live="polite"></p>
     </main>
 
@@ -195,11 +198,18 @@
       <label><input id="introAlways" type="checkbox" /> Play the DJ intro every time DAJ opens</label>
       <button id="introReplay" type="button" class="btn btn-outline">Play it now</button>
     </div>
+    <details class="online">
+      <summary>Online models (optional)</summary>
+      <p class="hint">Off unless you add your own key. Online models can be smarter, but what you send leaves your computer. DAJ uses one only in chat, and only while you have it picked. It goes back to the AI on your computer each time you open DAJ.</p>
+      <div id="onlineBox"></div>
+    </details>
     <div class="privacy">
       <h3>What stays on your computer</h3>
       <ul>
         <li>DAJ only listens on 127.0.0.1, so other devices can't reach it.</li>
-        <li>It only sends messages to the local model server above. There is no cloud fallback: if that server is off, nothing is sent.</li>
+        <li>Messages go to the local model server above. There is no cloud fallback: if that server is off, nothing is sent.</li>
+        <li>If you add a key and pick an online model, that chat goes to the service you chose, including its attached files. DAJ asks first when something hasn't been online yet. Sorting, photos, reviews, and chat names always use your local AI.</li>
+        <li>Your keys are saved on this computer, locked to your Windows account.</li>
         <li>Chats are saved as files in DAJ's <code>data</code> folder.</li>
         <li>File text goes into a chat message only when you attach it, and you can review or trim it first.</li>
         <li>The organizer reads only the folder you pick and copies files only after you approve the list. Originals stay where they are. If you click Ask AI, the names and first lines of unmatched files, and small copies of photos and scans, go to your local model.</li>
@@ -210,7 +220,7 @@
         <li>Obsidian and the shared library get copies only in the folders you choose. DAJ never uploads them.</li>
         <li>While DAJ is open, it checks the folder you're organizing for new files, using only their names, sizes, and dates. You can turn this off in the Folders step.</li>
         <li>DAJ looks at your iPhone only when you click Look for photos. It reads the names, sizes, and dates of photos and copies only the ones you tick. It never changes or deletes anything on the phone.</li>
-        <li>The microphone is on only while a lecture is recording. Audio and transcripts are made and kept on this computer. To find related notes, DAJ reads the files in that class's organized folder.</li>
+        <li>The microphone is on only while a lecture is recording or you're using Talk. Talk's sound is turned into text on this computer, then deleted. Lecture audio and transcripts are made and kept on this computer. To find related notes, DAJ reads the files in that class's organized folder.</li>
       </ul>
     </div>
     <div class="dialog-row">
@@ -220,6 +230,8 @@
   </dialog>
 
   <script src="/app.js"></script>
+  <script src="/voice.js"></script>
+  <script src="/online.js"></script>
   <script src="/course.js"></script>
   <script src="/organizer.js"></script>
   <script src="/lectures.js"></script>

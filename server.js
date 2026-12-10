@@ -1,6 +1,7 @@
 // DAJ v0.1 - local-first research and project assistant.
 // Zero dependencies: needs only Node.js 18 or newer.
-// The server listens on 127.0.0.1 only and will only talk to model servers on this computer.
+// The server listens on 127.0.0.1 only and talks to model servers on this computer. The one exception is online.js,
+// which stays off until the user adds their own key and picks an online model.
 
 const http = require("http");
 const fs = require("fs");
@@ -18,6 +19,8 @@ const { createVault } = require("./vault");
 const search = require("./search");
 const { createCourses, titleRequest, readTitle } = require("./courses");
 const overlap = require("./overlap");
+const { createVoice } = require("./voice");
+const { createOnline } = require("./online");
 
 let PORT = Number(process.env.DAJ_PORT || 4747);
 let engine = null; // DAJ's built-in AI, when running as the desktop app
@@ -30,6 +33,8 @@ const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
 const ORGANIZER_FILE = path.join(DATA_DIR, "organizer.json");
 const SAMPLE_DIR = path.join(DATA_DIR, "sample");
 let lectures = null;
+let voice = createVoice({ dir: path.join(DATA_DIR, "voice") }); // the engines come with the desktop app
+let online = createOnline({ file: path.join(DATA_DIR, "online.json") }); // off without the desktop app, which protects the keys
 const phone = createPhone({ dir: DATA_DIR, getConfig: readOrganizer, root: process.env.DAJ_PHONE_ROOT || "" }); // the folder is only for tests
 const vault = createVault({ dir: DATA_DIR, getConfig: readOrganizer });
 const REVIEW_DIR = path.join(DATA_DIR, "reviews");
@@ -66,6 +71,7 @@ const DEFAULT_SETTINGS = {
   introSeen: false,
   introAlways: false,
   introSound: false,
+  readAloud: false,
 };
 
 // ---------- helpers ----------
@@ -146,6 +152,35 @@ async function modelServer(settings) {
   const base = cleanBase(settings.serverUrl);
   if (base || !engine) return { base, headers: {}, builtIn: false };
   return { base: await engine.ensure(), headers: engine.headers, builtIn: true };
+}
+
+/** Pass on the words of a streaming answer as plain text. */
+async function streamAnswer(upstream, res, signal, where) {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for await (const chunk of upstream.body) {
+      buffer += decoder.decode(chunk, { stream: true });
+      let idx;
+      while ((idx = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, idx).trim();
+        buffer = buffer.slice(idx + 1);
+        if (!line.startsWith("data:")) continue;
+        const data = line.slice(5).trim();
+        if (data === "[DONE]") continue;
+        try {
+          const json = JSON.parse(data);
+          const delta = json.choices?.[0]?.delta?.content;
+          if (delta) res.write(delta);
+        } catch {
+          /* ignore partial lines */
+        }
+      }
+    }
+  } catch (err) {
+    if (!signal.aborted) res.write(`\n\n[DAJ: the stream from the ${where} model was interrupted.]`);
+  }
+  return res.end();
 }
 
 /** Ask a local server which models it has. Returns { ok, models, detail }. */
@@ -527,12 +562,39 @@ async function handleLectures(req, res, url) {
   return send(res, 404, { error: "Not found" });
 }
 
+async function handleVoice(req, res, p) {
+  if (p === "/api/voice" && req.method === "GET") return send(res, 200, { listen: voice.canListen(), speak: voice.canSpeak() });
+  const gone = new AbortController();
+  res.on("close", () => gone.abort()); // Stop on the page stops the engine too
+  if (req.method === "POST" && p === "/api/voice/listen") return send(res, 200, { text: await voice.listen(await readRaw(req, 5 * 1024 * 1024), gone.signal) });
+  if (req.method === "POST" && p === "/api/voice/read") return send(res, 200, { parts: voice.read(String((await readBody(req)).text || "")) });
+  if (req.method === "POST" && p === "/api/voice/say") {
+    const sound = await voice.say((await readBody(req)).text, gone.signal);
+    res.writeHead(200, { "Content-Type": "audio/wav", "Cache-Control": "no-store", "Cross-Origin-Resource-Policy": "same-origin" });
+    return res.end(sound);
+  }
+  return send(res, 404, { error: "Not found" });
+}
+
+async function handleOnline(req, res, p) {
+  if (p === "/api/online" && req.method === "GET") return send(res, 200, await online.view());
+  if (req.method === "POST") {
+    const body = await readBody(req);
+    if (p === "/api/online/connect") return send(res, 200, await online.connect(body.id, body.key));
+    if (p === "/api/online/update") return send(res, 200, await online.update(body.id, body));
+    if (p === "/api/online/remove") return send(res, 200, await online.remove(body.id));
+  }
+  return send(res, 404, { error: "Not found" });
+}
+
 // ---------- API handlers ----------
 
 async function handleApi(req, res, url) {
   const p = url.pathname;
 
   if (p === "/api/organizer" || p.startsWith("/api/organizer/")) return handleOrganizer(req, res, p);
+  if (p === "/api/voice" || p.startsWith("/api/voice/")) return handleVoice(req, res, p);
+  if (p === "/api/online" || p.startsWith("/api/online/")) return handleOnline(req, res, p);
   if (p.startsWith("/api/phone/")) return handlePhone(req, res, p);
   if (p === "/api/find" && req.method === "POST") return handleFind(req, res);
   if (p === "/api/reviews" || p.startsWith("/api/reviews/")) return handleReviews(req, res, p);
@@ -586,7 +648,7 @@ async function handleApi(req, res, url) {
     }
     if (typeof body.model === "string") next.model = body.model;
     if (typeof body.visionModel === "string") next.visionModel = body.visionModel;
-    for (const key of ["councilOn", "introSeen", "introAlways", "introSound"]) if (typeof body[key] === "boolean") next[key] = body[key];
+    for (const key of ["councilOn", "introSeen", "introAlways", "introSound", "readAloud"]) if (typeof body[key] === "boolean") next[key] = body[key];
     if (Array.isArray(body.councilModels)) next.councilModels = body.councilModels.filter((m) => typeof m === "string");
     if (typeof body.workspaceFolder === "string") next.workspaceFolder = body.workspaceFolder.trim().replace(/^"(.*)"$/, "$1");
     await writeJsonAtomic(SETTINGS_FILE, next);
@@ -629,9 +691,17 @@ async function handleApi(req, res, url) {
 
   if (p === "/api/vision" && req.method === "GET") return send(res, 200, await visionModels());
 
-  // Stream a chat answer from one local model. Body: { model, messages }
+  // Stream a chat answer from one model. Body: { model, messages }
   if (p === "/api/chat" && req.method === "POST") {
     const body = await readBody(req);
+    // Only a model the user picked from the online list goes online. Local models never end up here.
+    if (online.isOnline(body.model) && Array.isArray(body.messages)) {
+      const gone = new AbortController();
+      res.on("close", () => gone.abort());
+      const upstream = await online.chat(body.model, body.messages, gone.signal);
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+      return streamAnswer(upstream, res, gone.signal, "online");
+    }
     let server;
     try {
       server = await modelServer(await readSettings());
@@ -668,31 +738,7 @@ async function handleApi(req, res, url) {
       "X-DAJ-Server": base,
       "X-DAJ-Model": body.model,
     });
-    const decoder = new TextDecoder();
-    let buffer = "";
-    try {
-      for await (const chunk of upstream.body) {
-        buffer += decoder.decode(chunk, { stream: true });
-        let idx;
-        while ((idx = buffer.indexOf("\n")) >= 0) {
-          const line = buffer.slice(0, idx).trim();
-          buffer = buffer.slice(idx + 1);
-          if (!line.startsWith("data:")) continue;
-          const data = line.slice(5).trim();
-          if (data === "[DONE]") continue;
-          try {
-            const json = JSON.parse(data);
-            const delta = json.choices?.[0]?.delta?.content;
-            if (delta) res.write(delta);
-          } catch {
-            /* ignore partial lines */
-          }
-        }
-      }
-    } catch (err) {
-      if (!upstreamController.signal.aborted) res.write("\n\n[DAJ: the stream from the local model was interrupted.]");
-    }
-    return res.end();
+    return streamAnswer(upstream, res, upstreamController.signal, "local");
   }
 
   // ----- conversations (saved as JSON files in data/conversations) -----
@@ -866,6 +912,9 @@ async function startServer(options) {
   onNewFiles = options.onNewFiles || null;
   await ensureDirs();
   openLectures(options.speech);
+  voice = createVoice({ dir: path.join(DATA_DIR, "voice"), speech: options.speech, folder: options.voice });
+  const test = process.env.DAJ_ONLINE_TEST; // only for tests, and only on this computer
+  online = createOnline({ file: path.join(DATA_DIR, "online.json"), lock: options.lock, bases: test && isLocalUrl(test) ? { groq: `${test}/groq`, openrouter: `${test}/openrouter` } : {} });
   inbox.start();
   vault.auto();
   await new Promise((resolve, reject) => server.once("error", reject).listen(options.port, "127.0.0.1", resolve));
@@ -893,4 +942,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { isLocalUrl, insideWorkspace, startServer, stopHelpers: () => { inbox.close(); phone.close(); if (lectures) lectures.close(); } };
+module.exports = { isLocalUrl, insideWorkspace, startServer, stopHelpers: () => { inbox.close(); phone.close(); voice.close(); if (lectures) lectures.close(); } };

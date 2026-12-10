@@ -1,0 +1,28 @@
+The parts DAJ uses to read answers aloud, all unmodified:
+
+- sherpa-onnx v2.0.4 (https://github.com/k2-fsa/sherpa-onnx), Apache License 2.0. Copyright (c) the sherpa-onnx authors (Xiaomi Corporation and others)
+- Kokoro-82M v1.0 (https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad, with its voices and British word list, Apache License 2.0. Converted by the sherpa-onnx project
+- ONNX Runtime (https://github.com/microsoft/onnxruntime), MIT License. Copyright (c) Microsoft Corporation
+
+DAJ's pronounce.json holds spelling rules DAJ learned from Kokoro's British word list. It is also under the Apache License 2.0.
+The full Apache License 2.0 is in LICENSE-Apache-2.0.txt. The MIT License is below.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

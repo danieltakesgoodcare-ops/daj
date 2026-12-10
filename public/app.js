@@ -41,6 +41,8 @@ const state = {
   previewFile: null,
   deleted: new Set(), // chats deleted since DAJ opened, so a late answer can't bring one back
   answering: null, // the chat an answer is being written in
+  online: "", // the online model picked for chat. Never saved, so DAJ always opens with the local AI.
+  onlineInfo: { available: false, providers: [] },
 };
 
 // ---------- api ----------
@@ -61,6 +63,14 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const extOf = (name) => { const i = name.lastIndexOf("."); return i >= 0 ? name.slice(i).toLowerCase() : ""; };
 const fmtSize = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+
+/** Plain words for a microphone that won't start. */
+function micProblem(e) {
+  if (e.name === "NotFoundError") return "DAJ can't find a microphone. Plug one in or turn it on, then try again.";
+  if (e.name === "NotAllowedError") return "The microphone is blocked. In Windows, open Settings > Privacy & security > Microphone, turn on \"Let desktop apps access your microphone\", then try again.";
+  if (e.name === "NotReadableError") return "The microphone is busy or turned off. Close other apps that use it, then try again.";
+  return e.message;
+}
 
 /** Tiny, safe Markdown: escapes everything first, then adds code blocks, inline code, bold, headings, lists. */
 function renderMarkdown(text) {
@@ -98,7 +108,7 @@ function userWireContent(msg) {
 
 /** Build the exact messages array for one model, using that model's own earlier answers. */
 function wireFor(model, messages) {
-  const wire = [{ role: "system", content: SYSTEM_PROMPT }];
+  const wire = [{ role: "system", content: isOnline(model) ? SYSTEM_PROMPT.replace(" a local research and project assistant running on the user's own computer.", " a research and project assistant.") : SYSTEM_PROMPT }];
   for (const m of messages) {
     if (m.role === "user") wire.push({ role: "user", content: userWireContent(m) });
     else if (m.role === "assistant") {
@@ -109,7 +119,20 @@ function wireFor(model, messages) {
   return wire;
 }
 
+// ---------- online models (optional) ----------
+const isOnline = (model) => String(model).startsWith("online:");
+const onlineModels = () => state.onlineInfo.providers.flatMap((p) => p.models || []);
+const onlineProvider = (model) => state.onlineInfo.providers.find((p) => p.id === String(model).split(":")[1]);
+/** "online:groq:openai/gpt-oss-120b" reads as "openai/gpt-oss-120b (Groq, online)". */
+function modelName(model) {
+  if (!isOnline(model)) return model;
+  const [, id, ...name] = model.split(":");
+  return `${name.join(":")} (${onlineProvider(model)?.name || id}, online)`;
+}
+async function loadOnline() { state.onlineInfo = await api("/api/online").catch(() => state.onlineInfo); }
+
 function targets() {
+  if (state.online) return [state.online];
   if (state.settings.councilOn) return state.settings.councilModels.filter((m) => state.status.models.includes(m));
   return state.settings.model && state.status.models.includes(state.settings.model) ? [state.settings.model] : [];
 }
@@ -171,6 +194,7 @@ async function refreshStatus() {
     state.status = { ok: false, models: [], detail: e.message };
   }
   state.settings = await api("/api/settings");
+  await loadOnline();
   if (state.status.ok && state.status.models.length && !state.status.models.includes(state.settings.model)) {
     await saveSettings({ model: state.status.models[0] });
   }
@@ -179,16 +203,19 @@ async function refreshStatus() {
 
 function renderStatus() {
   const s = state.status;
-  const connected = s.ok && s.models.length > 0;
-  $("statusDot").className = "dot " + (connected ? "ok" : "bad");
+  const connected = !!state.online || (s.ok && s.models.length > 0);
+  const far = onlineProvider(state.online);
+  $("statusDot").className = "dot " + (far ? "far" : connected ? "ok" : "bad");
   const host = (s.serverUrl || "").replace(/^https?:\/\//, "");
-  $("statusText").textContent = connected
-    ? `${s.builtIn ? "DAJ's AI is ready" : `Connected to ${s.runtime || "local server"} at ${host}`} · ${s.models.length} model${s.models.length === 1 ? "" : "s"}`
+  $("statusText").textContent = far ? `Online: messages go to ${far.name} · ${far.used} of ${far.limit} used today`
+    : connected ? `${s.builtIn ? "DAJ's AI is ready" : `Connected to ${s.runtime || "local server"} at ${host}`} · ${s.models.length} model${s.models.length === 1 ? "" : "s"}`
     : s.ok ? `${s.runtime} is running but has no chat models` : "Not connected - nothing will be sent";
   const sel = $("modelSelect");
-  sel.innerHTML = s.models.length ? s.models.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join("") : `<option value="">No models</option>`;
-  sel.value = state.settings.model || "";
-  sel.disabled = !s.models.length || state.settings.councilOn;
+  const options = (list) => list.map((m) => `<option value="${esc(m)}">${esc(modelName(m))}</option>`).join("");
+  const local = s.models.length ? options(s.models) : `<option value="">No models</option>`;
+  sel.innerHTML = onlineModels().length ? `<optgroup label="On this computer">${local}</optgroup><optgroup label="Online: leaves this computer">${options(onlineModels())}</optgroup>` : local;
+  sel.value = state.online || state.settings.model || "";
+  sel.disabled = (!s.models.length && !onlineModels().length) || state.settings.councilOn;
   $("setupCard").classList.toggle("hidden", connected);
   $("setupDetail").textContent = s.detail || "";
   $("setupSteps").classList.toggle("hidden", !!s.builtIn);
@@ -203,10 +230,12 @@ function renderStatus() {
 
 function renderNote() {
   const t = targets();
-  const connected = state.status.ok && state.status.models.length > 0;
+  const far = onlineProvider(state.online);
+  const connected = !!far || (state.status.ok && state.status.models.length > 0);
   const host = (state.status.serverUrl || "").replace(/^https?:\/\//, "");
   let note = "";
   if (!connected) note = "Nothing can be sent until a local model is available. DAJ never falls back to a cloud model.";
+  else if (far) note = `Online: this whole chat goes to ${far.name} over the internet, including files attached earlier. Don't send anything private.`;
   else if (state.settings.councilOn && t.length < 2) note = "Tick at least two council models above.";
   else note = state.status.builtIn ? `${t.join(", ")} answers on this computer. The first answer takes longer while it loads.` : `Sends to ${t.join(", ")} at ${host}.`;
   if (connected && state.attachments.length) {
@@ -214,8 +243,8 @@ function renderNote() {
     note += ` The text of ${state.attachments.length} attached file${state.attachments.length === 1 ? "" : "s"} (${chars.toLocaleString()} characters) goes with this message and stays in this chat.`;
   } else if (connected) note += " No files attached.";
   const warn = state.fileWarning ? `<span class="warn">${esc(state.fileWarning)}</span>` : "";
-  $("sendNote").innerHTML = warn + esc(note);
-  const okCount = state.settings.councilOn ? t.length >= 2 : t.length === 1;
+  $("sendNote").innerHTML = warn + (far ? `<span class="warn">${esc(note)}</span>` : esc(note));
+  const okCount = state.settings.councilOn && !far ? t.length >= 2 : t.length === 1;
   $("sendBtn").disabled = !connected || state.busy || !okCount || !$("input").value.trim();
 }
 
@@ -249,6 +278,7 @@ async function persist(chat = state.current) {
 
 // ---------- messages ----------
 function renderMessages() {
+  window.voice?.check();
   const box = $("messages");
   const msgs = state.current ? state.current.messages : [];
   $("empty").classList.toggle("hidden", msgs.length > 0);
@@ -258,12 +288,12 @@ function renderMessages() {
       return `<div class="msg user">${files ? `<div class="msg-files">${files}</div>` : ""}<div class="bubble">${esc(m.content)}</div></div>`;
     }
     if (m.found) return foundHtml(m, mi);
-    const answers = m.answers.map((a) => answerHtml(a, m.council ? "Council answer" : "Answer")).join("");
+    const answers = m.answers.map((a, ai) => answerHtml(a, m.council ? "Council answer" : "Answer", `${mi}:${ai}`)).join("");
     const done = m.answers.filter((a) => a.state === "done").length;
     const compare = m.council && done >= 2 && !m.comparison
       ? `<div class="compare-row"><button class="btn btn-outline sm" data-compare="${mi}" ${state.busy ? "disabled" : ""}>Compare these answers</button> <span>Uses ${esc(state.settings.model || "your selected model")}. A comparison is analysis, not a verdict on which is true.</span></div>`
       : "";
-    const comparison = m.comparison ? answerHtml(m.comparison, "Comparison (analysis, not a verdict)", true) : "";
+    const comparison = m.comparison ? answerHtml(m.comparison, "Comparison (analysis, not a verdict)", `${mi}:c`, true) : "";
     return `<div class="msg">${answers}${compare}${comparison}</div>`;
   }).join("");
 }
@@ -273,11 +303,11 @@ function foundHtml(m, mi) {
     ${m.found.length ? `<ul class="found">${m.found.map((f, i) => `<li><span><b>${esc(f.name)}</b> <span class="hint">${f.place === "reference" ? "Example" : "My files"} · ${esc(f.path)}</span></span><span class="found-buttons"><button class="btn btn-outline sm" data-found="${mi}:${i}">Open</button><button class="btn btn-ghost sm" data-attach="${mi}:${i}">Attach</button></span></li>`).join("")}</ul>` : ""}
     <p class="hint">Not what you meant? <button class="lec-link" data-askai="${mi}">Ask the AI instead</button></p></div></div></div>`;
 }
-function answerHtml(a, label, isComparison = false) {
+function answerHtml(a, label, key, isComparison = false) {
   const stateLabel = { waiting: "waiting…", streaming: "writing…", done: "", stopped: "stopped", error: "error" }[a.state] || "";
   const body = a.state === "error" ? esc(a.error || "Something went wrong.") : a.content ? renderMarkdown(a.content) : `<span class="hint">${a.state === "waiting" ? "Waiting for its turn…" : ""}</span>`;
   return `<div class="answer ${a.state === "error" ? "error" : ""} ${isComparison ? "comparison" : ""}">
-    <div class="answer-head"><span>${esc(label)} · <b>${esc(a.model)}</b></span><span>${stateLabel}</span></div>
+    <div class="answer-head"><span>${esc(label)} · <b>${esc(modelName(a.model))}</b></span><span>${stateLabel}${window.voice?.button(a, key) || ""}</span></div>
     <div class="answer-body">${body}</div></div>`;
 }
 function scrollToEnd(force) {
@@ -382,11 +412,15 @@ async function sendMessage(toAi = false) {
   if (!text || state.busy) return;
   if (toAi !== true && !state.attachments.length && asksForFile(text)) return openByAsking(text);
   if (!t.length) return;
+  const far = onlineProvider(state.online);
+  // Anything that has only been on this computer so far needs a yes before it goes online.
+  if (far && (state.attachments.length || state.current?.messages.some((m) => m.role === "user" && m.sentTo !== far.id))
+    && !confirm(`Send this to ${far.name} over the internet?\n\nIt includes ${[state.attachments.length && `the text of ${state.attachments.map((f) => f.name).join(", ")}`, state.current?.messages.length && "everything earlier in this chat, with its attached files"].filter(Boolean).join(", and ")}.`)) return;
   const now = startChat(text);
-  const user = { id: uid(), role: "user", content: text, files: state.attachments, createdAt: now };
+  const user = { id: uid(), role: "user", content: text, files: state.attachments, createdAt: now, ...(far ? { sentTo: far.id } : {}) };
   const chat = state.answering = state.current;
   const history = [...chat.messages, user];
-  const assistant = { id: uid(), role: "assistant", council: !!state.settings.councilOn, answers: t.map((m) => ({ model: m, content: "", state: "waiting", error: null })), comparison: null, createdAt: now };
+  const assistant = { id: uid(), role: "assistant", council: !!state.settings.councilOn && !far, answers: t.map((m) => ({ model: m, content: "", state: "waiting", error: null })), comparison: null, createdAt: now };
   chat.messages.push(user, assistant);
   state.attachments = [];
   state.fileWarning = "";
@@ -407,9 +441,18 @@ async function sendMessage(toAi = false) {
   state.answering = null;
   setBusy(false);
   await persist(chat);
+  if (far) {
+    for (const m of history) if (m.role === "user") m.sentTo = far.id; // they've all gone there now
+    await persist(chat);
+    await loadOnline();
+    renderStatus();
+  }
   renderMessages();
+  window.voice?.answered(chat, assistant);
   const answered = assistant.answers.findLast((a) => a.state === "done");
-  if (!chat.named && answered) nameChat(chat, user, answered.model).catch(() => {});
+  // Names always come from the local AI, so they never use up online messages.
+  const namer = answered && (isOnline(answered.model) ? state.status.ok && state.settings.model : answered.model);
+  if (!chat.named && namer) nameChat(chat, user, namer).catch(() => {});
 }
 
 async function compareAnswers(mi) {
@@ -496,8 +539,9 @@ function previewRequest() {
   const t = targets();
   const model = t[0] || "(no model selected)";
   const history = [...(state.current ? state.current.messages : []), { role: "user", content: $("input").value.trim() || "(your message)", files: state.attachments }];
-  $("requestHint").textContent = `POST ${state.status.serverUrl || "(no local server)"}/v1/chat/completions for ${t.length > 1 ? t.join(", ") + " (one request each)" : model}. Nothing else is sent anywhere.`;
-  $("requestText").textContent = JSON.stringify({ model, messages: wireFor(model, history), stream: true }, null, 2);
+  const far = onlineProvider(state.online);
+  $("requestHint").textContent = far ? `This goes to ${far.name} over the internet, with your key.` : `POST ${state.status.serverUrl || "(no local server)"}/v1/chat/completions for ${t.length > 1 ? t.join(", ") + " (one request each)" : model}. Nothing else is sent anywhere.`;
+  $("requestText").textContent = JSON.stringify({ model: far ? model.split(":").slice(2).join(":") : model, messages: wireFor(model, history), stream: true }, null, 2);
   $("requestDialog").showModal();
 }
 
@@ -608,8 +652,12 @@ function bind() {
   $("requestClose").addEventListener("click", () => $("requestDialog").close());
   $("retry").addEventListener("click", refreshStatus);
   $("newChat").addEventListener("click", () => { state.current = null; renderMessages(); renderChatList(); $("input").focus(); });
-  $("modelSelect").addEventListener("change", async (e) => { await saveSettings({ model: e.target.value }); renderStatus(); });
-  $("councilToggle").addEventListener("click", async () => { await saveSettings({ councilOn: !state.settings.councilOn }); renderStatus(); });
+  $("modelSelect").addEventListener("change", async (e) => {
+    state.online = isOnline(e.target.value) ? e.target.value : "";
+    if (!state.online) await saveSettings({ model: e.target.value });
+    renderStatus();
+  });
+  $("councilToggle").addEventListener("click", async () => { state.online = ""; await saveSettings({ councilOn: !state.settings.councilOn }); renderStatus(); });
   $("councilModels").addEventListener("click", async (e) => {
     const m = e.target.closest("[data-model]")?.dataset.model;
     if (!m) return;

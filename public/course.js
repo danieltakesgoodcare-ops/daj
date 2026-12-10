@@ -62,7 +62,7 @@
   function heading() {
     const c = classOf(state.course);
     $("emptyTitle").textContent = c ? `${c.code}${c.name ? ` ${c.name}` : ""}` : "What are you working on?";
-    $("emptyText").textContent = c ? `Chats you start here are kept with ${c.code}. Ask a question, or ask for a file, such as "open my example for lab 2".` : "Ask a question, plan a project, or attach a file. Answers come from a model running on your own computer.";
+    $("emptyText").textContent = c ? `Chats you start here are kept with ${c.code}. Ask a question, or ask for a file, such as "open my example for lab 2".` : "Ask a question, plan a project, or attach a file. Answers come from a model running on your own computer, unless you pick an online one.";
     $("chatsLabel").textContent = c ? `${c.code} chats` : "Chats";
     $("allChats").classList.toggle("hidden", !c);
   }

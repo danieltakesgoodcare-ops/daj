@@ -9,6 +9,7 @@
   const form = { course: "", lecture: "", topic: "", touched: false };
   let rec = null; // the recording in progress; `pieces` holds audio that isn't on disk yet
   let poll = 0;
+  window.lectureRecording = () => !!rec; // so DAJ never talks during class
 
   const clock = (s) => { s = Math.floor(s); const p = (n) => String(n).padStart(2, "0"); return `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ""}${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`; };
   const post = (route, body = {}) => api(`/api/lectures/${route}`, { method: "POST", body: JSON.stringify(body) });
@@ -17,13 +18,6 @@
   const dateOf = (m) => new Date(m.startedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
   // ---------- microphone ----------
-  function explain(e) {
-    if (e.name === "NotFoundError") return "DAJ can't find a microphone. Plug one in or turn it on, then try again.";
-    if (e.name === "NotAllowedError") return "The microphone is blocked. In Windows, open Settings > Privacy & security > Microphone, turn on \"Let desktop apps access your microphone\", then try again.";
-    if (e.name === "NotReadableError") return "The microphone is busy or turned off. Close other apps that use it, then try again.";
-    return e.message;
-  }
-
   async function openMic() {
     // Noise removal is off because it can erase a professor who is far from the laptop.
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
@@ -93,7 +87,7 @@
     view.busy = true;
     view.message = null;
     render();
-    try { await action(); } catch (e) { view.message = { error: true, text: explain(e) }; }
+    try { await action(); } catch (e) { view.message = { error: true, text: micProblem(e) }; }
     view.busy = false;
     render();
   }

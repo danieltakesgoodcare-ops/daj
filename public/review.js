@@ -82,7 +82,7 @@
     const running = !!view.abort;
     const done = r.seats.filter((s) => s.state === "done").length;
     const finished = r.report?.state === "done";
-    const report = r.report ? answerHtml(r.report, "Final report (feedback to weigh, not a grade)", true) : "";
+    const report = r.report ? answerHtml(r.report, "Final report (feedback to weigh, not a grade)", "", true) : "";
     return `<div class="org-actions"><button class="btn btn-ghost" data-act="back">← All reviews</button></div>
       <h2>${esc(r.title)} <span class="hint">${countWords(r.draft).toLocaleString()} words</span></h2>
       ${running ? `<div class="org-msg org-banner" role="status"><span>${done < r.seats.length && !r.report ? `${done} of ${r.seats.length} reviewers done` : "Writing the final report"}. You can use other screens meanwhile.</span><button class="btn btn-outline sm" data-act="stop">Stop</button></div>`

@@ -26,7 +26,9 @@ jobs:
             @('llama.zip', 'https://github.com/ggml-org/llama.cpp/releases/download/b13132/llama-b13132-bin-win-vulkan-x64.zip', '19059082b3e4d7bc300a0283c15238fb0e3050d366195a4d1248df429b3c33fa'),
             @('whisper.zip', 'https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip', 'ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b'),
             @('ggml-small.en-q5_1.bin', 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.en-q5_1.bin', 'bfdff4894dcb76bbf647d56263ea2a96645423f1669176f4844a1bf8e478ad30'),
-            @('ggml-silero-v6.2.0.bin', 'https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v6.2.0.bin', '2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987')
+            @('ggml-silero-v6.2.0.bin', 'https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v6.2.0.bin', '2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987'),
+            @('sherpa.tar.bz2', 'https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-win-x64-shared-MT-Release.tar.bz2', '111d4a471e049b65137bef589837f4fdcab4d4732cc4e4a7f2412f16063d41bc'),
+            @('kokoro.tar.bz2', 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2', '60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4')
           )
           $w = New-Item -ItemType Directory "$env:RUNNER_TEMP\parts"
           foreach ($p in $parts) {
@@ -36,11 +38,16 @@ jobs:
           }
           foreach ($name in 'electron', 'llama', 'whisper') { Expand-Archive "$w\$name.zip" "$w\$name" }
           Move-Item "$w\*.bin" "$w\whisper"
+          New-Item -ItemType Directory "$w\voice" | Out-Null
+          foreach ($name in 'sherpa', 'kokoro') {
+            & "$env:SystemRoot\System32\tar.exe" -x -f "$w\$name.tar.bz2" -C "$w\voice"
+            if ($LASTEXITCODE) { throw "Couldn't unpack $name." }
+          }
       - name: Build
         run: |
           $ErrorActionPreference = 'Stop'
           $w = "$env:RUNNER_TEMP\parts"; $out = "$env:RUNNER_TEMP\out"
-          ./tools/build-windows.ps1 -Electron "$w\electron" -Llama "$w\llama" -Whisper "$w\whisper" -Out "$out\DAJ"
+          ./tools/build-windows.ps1 -Electron "$w\electron" -Llama "$w\llama" -Whisper "$w\whisper" -Voice "$w\voice" -Out "$out\DAJ"
           & "$env:SystemRoot\System32\tar.exe" -a -c -f "$out\DAJ-$env:VERSION-windows.zip" -C $out DAJ
           if ($LASTEXITCODE) { throw "Couldn't make the zip." }
           Push-Location "$out\DAJ"

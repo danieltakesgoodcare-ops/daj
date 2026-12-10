@@ -1,6 +1,6 @@
 # DAJ
 
-A free, open-source assistant for your class files. DAJ sorts them into class folders, finds answers in your own notes, records lectures, and gives feedback on drafts. Its AI runs on your own computer, so your files aren't sent to the cloud.
+A free, open-source assistant for your class files. DAJ sorts them into class folders, finds answers in your own notes, records lectures, and gives feedback on drafts. Its AI runs on your own computer, so your files aren't sent to the cloud unless you choose an optional online model.
 
 [![Watch the DAJ tour](docs/tour.jpg)](https://danieltakesgoodcare-ops.github.io/daj/)
 
@@ -30,7 +30,7 @@ There is no Mac app yet.
 
 ## Update DAJ
 
-DAJ never checks the internet by itself. To hear about new versions, press **Watch**, **Custom**, **Releases** at the top of this page.
+DAJ never checks the internet for updates. To hear about new versions, press **Watch**, **Custom**, **Releases** at the top of this page.
 
 To update, close DAJ, download the new zip, and extract it. Copy everything inside the new `DAJ` folder into your old one, and choose to replace files. The zip has no chats, settings, or models in it, so yours stay.
 
@@ -40,14 +40,15 @@ The first time you open DAJ, a short cartoon plays: the DJ says hi, gets chased 
 
 ## Build the app
 
-Only needed after changing the code. Download and unzip these three files, then run `tools\build-windows.ps1`:
+Only needed after changing the code. Download and unzip these files, then run `tools\build-windows.ps1`:
 
 - [Electron 45.7.0](https://github.com/electron/electron/releases/tag/v45.7.0): `electron-v45.7.0-win32-x64.zip`
 - [llama.cpp b13132](https://github.com/ggml-org/llama.cpp/releases/tag/b13132): `llama-b13132-bin-win-vulkan-x64.zip`
 - [whisper.cpp b5907](https://github.com/ggml-org/whisper.cpp/releases/tag/b5907): `whisper-bin-x64.zip`. Put [ggml-small.en-q5_1.bin](https://huggingface.co/ggerganov/whisper.cpp) and [ggml-silero-v6.2.0.bin](https://huggingface.co/ggml-org/whisper-vad) in the same folder.
+- [sherpa-onnx v2.0.4](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.4): `sherpa-onnx-v2.0.4-win-x64-shared-MT-Release.tar.bz2`, and from its [voice models](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models), `kokoro-multi-lang-v1_0.tar.bz2`. Unzip both into one folder for `-Voice`.
 
 ```
-powershell -ExecutionPolicy Bypass -File tools\build-windows.ps1 -Electron <folder> -Llama <folder> -Whisper <folder> -Shortcut
+powershell -ExecutionPolicy Bypass -File tools\build-windows.ps1 -Electron <folder> -Llama <folder> -Whisper <folder> -Voice <folder> -Shortcut
 ```
 
 Then run **Get the AI model** in the new folder. To add other models, put each one in its own folder inside `models`, for example `models\qwen3.5-4b\qwen3.5-4b.gguf`. Models that can see pictures also need their `mmproj.gguf` file there.
@@ -61,7 +62,7 @@ To post a new version, change `version` in `package.json` and the text in `RELEA
 | Feature | How it behaves |
 |---|---|
 | Built-in AI | Runs the models in DAJ's own folder. In Settings you can point DAJ at another model server on this computer, such as LM Studio or Ollama. |
-| No cloud fallback | The server refuses any non-localhost model address. If your local server is off, the message fails with an error and nothing is sent anywhere. |
+| No cloud fallback | The local model setting refuses any address that isn't on your computer. If your local server is off, the message fails with an error and nothing is sent anywhere. |
 | Chat | Streams answers from the model you pick. The Stop button cancels. |
 | Attach files | PDF, Word (.docx), and plain-text formats (.txt, .md, .csv, .json, .m, .py, .c, .ino, and similar). Files are read on your computer. Click an attached file to see and trim the exact text before sending. Other formats are refused with a message, never guessed at. |
 | See exact request | Shows the exact JSON that will go to your local server, including the system prompt and attached text. |
@@ -165,6 +166,35 @@ Ask your professor first. Some classes and schools don't allow recording.
 
 **Limits:** English only, up to 8 hours, about 115 MB an hour. Transcripts can get names, numbers, and equations wrong, and don't say who is speaking. Photos are matched by date and lecture number, not by what's in them. When you ask DAJ about a lecture, it reads the first 60,000 characters, roughly the first hour.
 
+## Talk to DAJ
+
+*New in the code. It will be in the next download, after 0.1.0.*
+
+- Click **🎤 Talk**, ask your question, then click **Done talking**. Your words appear in the message box so you can fix them before you send. Press Esc to cancel. Questions can be up to two minutes long, in English.
+- Click **Read aloud** on any answer to hear it, or turn on **Read answers** to hear each new one. It's off at first, and DAJ never starts reading by itself while a lecture is recording.
+- Listening and speaking both happen on your computer. The sound is deleted as soon as it's been used.
+- The voice works out how to say names and terms it doesn't know, so some will sound a little off. It can also stumble on long formulas.
+
+## Online models (optional)
+
+*New in the code. It will be in the next download, after 0.1.0.*
+
+DAJ uses the AI on your computer unless you change it. If you want a bigger model, you can add your own key in **Settings and privacy**, **Online models**:
+
+| Service | What you get | Good to know |
+|---|---|---|
+| [Groq](https://console.groq.com/keys) | Open models, such as OpenAI's gpt-oss, on a free plan with [daily limits](https://console.groq.com/docs/rate-limits) | [Groq says](https://console.groq.com/docs/your-data) it doesn't keep messages by default, except to fix problems or look into misuse |
+| [OpenRouter](https://openrouter.ai/settings/keys) | Some free models, with a small [daily allowance](https://openrouter.ai/docs/api/reference/limits). With paid credit, also GPT, Claude, and Gemini. | Free models may keep or learn from what you send. Check your OpenRouter privacy settings. |
+
+- **What you send leaves your computer.** The whole chat goes to the service you picked, with its attached files. DAJ asks first when something hasn't been online yet. Don't send anything private.
+- Online models are only for chat. Sorting, photos, draft reviews, the council, and chat names always use the AI on your computer. DAJ also goes back to it every time you open the app.
+- You set how many messages a day DAJ may send. The service has its own limits too, and they can change.
+- Paid models stay hidden until you turn them on. They spend your OpenRouter credit, so set a spending limit on the key.
+- Your key is locked to your Windows account and only sent to the service it's for. Never share it or post it.
+- Check each service's age rules and your school's AI rules first.
+
+This was tested with a pretend service, not yet with real keys.
+
 ## Not built yet
 
 - Uploading the shared library for you, and letting Discord members add files themselves. For now, they send files to whoever runs the library.
@@ -194,10 +224,13 @@ DAJ stands on other people's work. Thank you to everyone who made these projects
 |---|---|---|---|
 | [Electron](https://github.com/electron/electron) 45.7.0 | OpenJS Foundation and Electron contributors | The app window. It includes Chromium and Node.js. | MIT |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) b13132 | Georgi Gerganov and the ggml authors | Runs the AI models on your computer | MIT |
-| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) b5907 | Georgi Gerganov and the ggml authors | Runs the lecture transcripts | MIT |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) b5907 | Georgi Gerganov and the ggml authors | Turns lectures and spoken questions into text | MIT |
 | [Whisper](https://github.com/openai/whisper) small.en | OpenAI | The speech-to-text model | MIT |
 | [Silero VAD](https://github.com/snakers4/silero-vad) 6.2.0 | Silero Team | Finds the parts of a recording with speech | MIT |
 | [PDF.js](https://github.com/mozilla/pdf.js) 6.5.438 | Mozilla and contributors | Reads PDFs | Apache 2.0 |
+| [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) 82M v1.0 | hexgrad | The voice that reads answers aloud | Apache 2.0 |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 2.0.4 | The k2-fsa team | Runs the voice | Apache 2.0 |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Microsoft | Used by sherpa-onnx | MIT |
 
 **AI models**
 
@@ -230,6 +263,8 @@ None of these run inside DAJ today. Code from Perplexity Computer's v0.1 is stil
 **Posts saved during the research**
 
 Thanks to the people sharing AI tools and tips on Instagram: [@alex.nex.tech](https://www.instagram.com/reel/Dgq9fI7Ie9U/) (a post about Soup), [@aziskig](https://www.instagram.com/p/DgtNleCE2x4/), [@stilesai](https://www.instagram.com/reel/DgaPiT5BgbB/), [@studyingwithjake](https://www.instagram.com/reel/DgtXpHgtzPy/), [@aadit.yaai](https://www.instagram.com/reel/Dgr-mIqiVeq/), [@ai_vanta_ai](https://www.instagram.com/reel/DgteMXqIa2A/), [@andrew.collins.ai](https://www.instagram.com/reel/DguVAnTMuHO/), [@maxtalkstech_](https://www.instagram.com/p/DeNzwjAs-MS/), [@rahul_codes](https://www.instagram.com/p/DeNzxAuMa96/), [@lindseysznn](https://www.instagram.com/reel/DgskHmKhTjK/), [@polyai57](https://www.instagram.com/p/DgskCu0MOUu/), [@perplexity](https://www.instagram.com/p/DcU3HEjAxFU/), [@lovable.dev](https://www.instagram.com/p/DgfVxzmg3Mk/), [@freebuffhq](https://www.instagram.com/p/Dgjc9efALi2/), [@superappai](https://www.instagram.com/p/Df1yB39g0MA/), and [@workshopai_](https://www.instagram.com/p/DgplqtigdtP/).
+
+Talk to DAJ was inspired by [@benkimball.ai](https://www.instagram.com/reel/DgwXEErOulS/)'s post about OpenJarvis. The online models option came from posts by [@nick_saraev](https://www.instagram.com/reel/Dgb8TzBvQtt/), [@tiberiu.ai](https://www.instagram.com/reel/Dgt-A6bOLnd/), and [@benkimball.ai](https://www.instagram.com/reel/DgMZbHPBOPa/).
 
 **Works with or inspired by:** DAJ can copy files to [Obsidian](https://obsidian.md) and use models from [LM Studio](https://lmstudio.ai) or Ollama. The DJ intro was inspired by the game Jetpack Joyride, but uses its own drawings.
 

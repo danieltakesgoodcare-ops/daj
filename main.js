@@ -1,6 +1,6 @@
 // The DAJ desktop app: opens DAJ's local page in its own window and runs the built-in AI while it's open.
 "use strict";
-const { app, BrowserWindow, Menu, dialog, ipcMain, powerSaveBlocker, session, shell } = require("electron");
+const { app, BrowserWindow, Menu, dialog, ipcMain, powerSaveBlocker, safeStorage, session, shell } = require("electron");
 const fs = require("fs");
 const path = require("path");
 
@@ -50,7 +50,7 @@ function openWindow() {
 
 async function start() {
   if (process.platform !== "darwin") Menu.setApplicationMenu(null);
-  // The only web permission DAJ's page gets is the microphone, for lectures. Never the camera.
+  // The only web permission DAJ's page gets is the microphone, for lectures and spoken questions. Never the camera.
   const isDaj = (url) => { try { return !!origin && new URL(url).origin === origin; } catch { return false; } };
   session.defaultSession.setPermissionRequestHandler((_, permission, done, details) =>
     done(permission === "media" && isDaj(details.requestingUrl) && details.mediaTypes?.length === 1 && details.mediaTypes[0] === "audio"));
@@ -70,6 +70,9 @@ async function start() {
     openFile: async (file) => { const problem = await shell.openPath(file); if (problem) throw new Error(problem); },
     onNewFiles: () => { if (win && !win.isFocused()) win.flashFrame(true); }, // the taskbar button lights up
     speech: { exe: speech(process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli"), model: speech("ggml-small.en-q5_1.bin"), vad: speech("ggml-silero-v6.2.0.bin") },
+    voice: path.join(HOME, "voice"),
+    // Keys for online models are saved only in a form this Windows account can open.
+    lock: safeStorage.isEncryptionAvailable() ? { lock: (text) => safeStorage.encryptString(text).toString("base64"), unlock: (text) => safeStorage.decryptString(Buffer.from(text, "base64")) } : null,
   });
   origin = `http://127.0.0.1:${port}`;
   ipcMain.handle("pick-folder", async (event, current) => {
