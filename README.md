@@ -4,7 +4,7 @@ A free, open-source assistant for your class files. DAJ sorts them into class fo
 
 [![Watch the DAJ tour](docs/tour.jpg)](https://danieltakesgoodcare-ops.github.io/daj/)
 
-**[▶ Watch the 6-minute tour](https://danieltakesgoodcare-ops.github.io/daj/)** · **[Download for Windows](https://github.com/danieltakesgoodcare-ops/daj/releases/latest)** · **[Report a problem or ask for a feature](https://github.com/danieltakesgoodcare-ops/daj/issues)**
+**[▶ Watch the 6-minute tour](https://danieltakesgoodcare-ops.github.io/daj/)** · **[Download for Windows](https://github.com/danieltakesgoodcare-ops/daj/releases/latest)** · **[Join the Discord](https://discord.gg/xYjCWYP59t)** · **[Report a problem or ask for a feature](https://github.com/danieltakesgoodcare-ops/daj/issues)**
 
 This is version 0.1, an early version. It has been tested mostly with made-up files, so check its suggestions.
 
@@ -51,6 +51,8 @@ powershell -ExecutionPolicy Bypass -File tools\build-windows.ps1 -Electron <fold
 Then run **Get the AI model** in the new folder. To add other models, put each one in its own folder inside `models`, for example `models\qwen3.5-4b\qwen3.5-4b.gguf`. Models that can see pictures also need their `mmproj.gguf` file there.
 
 Developers can still run `node server.js` (Node.js 22.13 or newer) with LM Studio or Ollama and open http://127.0.0.1:4747.
+
+To post a new version, change `version` in `package.json` and the text in `RELEASE_NOTES.md`, then push a matching tag such as `v0.1.1`. GitHub builds the app and adds it to the Releases page.
 
 ## What works in v0.1 (tested)
 
