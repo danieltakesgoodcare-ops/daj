@@ -1,0 +1,1 @@
+pdfjs-dist 6.5.438 (legacy build, only the parts for reading text and drawing scanned pages), unmodified, from https://www.npmjs.com/package/pdfjs-dist - Apache-2.0, see LICENSE.

@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DAJ - local research and project assistant</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%231f5f5b%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-size=%2218%22 text-anchor=%22middle%22 fill=%22white%22 font-family=%22sans-serif%22 font-weight=%22bold%22%3ED%3C/text%3E%3C/svg%3E" />
+</head>
+<body>
+  <div class="app">
+    <!-- Left: chats -->
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">D</span>
+        <div>
+          <div class="brand-name">DAJ</div>
+          <div class="brand-sub">Local assistant · v0.1</div>
+        </div>
+      </div>
+      <button id="newChat" class="btn btn-primary full">New chat</button>
+      <button id="openOrganizer" class="btn btn-outline full" aria-pressed="false">Organize files</button>
+      <button id="openLectures" class="btn btn-outline full" aria-pressed="false">Lectures</button>
+      <button id="openReview" class="btn btn-outline full" aria-pressed="false">Review a draft</button>
+      <button id="openVault" class="btn btn-outline full" aria-pressed="false">Obsidian and sharing</button>
+      <div class="section-label">Classes and projects</div>
+      <div id="courseList" class="chat-list course-list"></div>
+      <div class="section-label chats-label"><span id="chatsLabel">Chats</span><button id="allChats" class="lec-link hidden">All chats</button></div>
+      <ul id="chatList" class="chat-list"></ul>
+      <div class="sidebar-foot">
+        <button id="openSettings" class="btn btn-ghost full">Settings and privacy</button>
+      </div>
+    </aside>
+
+    <!-- Center: chat -->
+    <main class="main">
+      <header class="topbar">
+        <div id="modelStatus" class="status">
+          <span class="dot" id="statusDot"></span>
+          <span id="statusText">Checking for a local model…</span>
+        </div>
+        <div class="topbar-right">
+          <select id="modelSelect" aria-label="Model" title="Model that answers"></select>
+          <button id="councilToggle" class="btn btn-outline" aria-pressed="false" title="Ask several local models the same question">Council</button>
+          <button id="openOrganizerSmall" data-screen="organizer" class="btn btn-outline small-only">Organize files</button>
+          <button data-screen="lectures" class="btn btn-outline small-only">Lectures</button>
+          <button data-screen="review" class="btn btn-outline small-only">Review</button>
+          <button data-screen="vault" class="btn btn-outline small-only">Obsidian</button>
+          <button id="filesToggle" class="btn btn-outline" aria-pressed="true">Files</button>
+        </div>
+      </header>
+      <div id="councilBar" class="council-bar hidden">
+        <p>Your question goes to each ticked model, one after another. Every answer is shown separately. Nothing is compared unless you ask.</p>
+        <div id="councilModels" class="chips"></div>
+      </div>
+
+      <div id="scroll" class="scroll">
+        <div id="messages" class="messages"></div>
+        <div id="empty" class="empty">
+          <h1 id="emptyTitle">What are you working on?</h1>
+          <p id="emptyText">Ask a question, plan a project, or attach a file. Answers come from a model running on your own computer.</p>
+          <div id="setupCard" class="card hidden">
+            <h2>DAJ can't reach a local model yet</h2>
+            <p id="setupDetail"></p>
+            <ol id="setupSteps">
+              <li>Install <b>LM Studio</b> or <b>Ollama</b> and download a chat model.</li>
+              <li>LM Studio: open the Developer tab and start the server (port 1234). Ollama: it runs on port 11434 once installed.</li>
+              <li>Press Try again. DAJ talks to it from its own local server, so no CORS setting is needed.</li>
+            </ol>
+            <button id="retry" class="btn btn-primary">Try again</button>
+          </div>
+          <div id="starters" class="starters"></div>
+        </div>
+      </div>
+
+      <form id="composer" class="composer">
+        <ul id="attachList" class="attach-list"></ul>
+        <textarea id="input" rows="2" placeholder="Ask anything…" aria-label="Message"></textarea>
+        <div class="composer-row">
+          <div>
+            <input id="fileInput" type="file" multiple class="sr-only" />
+            <button type="button" id="attachBtn" class="btn btn-ghost">Attach file</button>
+            <button type="button" id="findBtn" class="btn btn-ghost" title="Search your own files for parts that fit your question">Find files</button>
+            <button type="button" id="previewBtn" class="btn btn-ghost">See exact request</button>
+          </div>
+          <div>
+            <button type="button" id="stopBtn" class="btn btn-outline hidden">Stop</button>
+            <button type="submit" id="sendBtn" class="btn btn-primary">Send</button>
+          </div>
+        </div>
+      </form>
+      <p id="sendNote" class="send-note" aria-live="polite"></p>
+    </main>
+
+    <!-- Organizer: replaces chat and files while open (filled in by organizer.js) -->
+    <section id="organizer" class="organizer hidden" aria-label="Organize files"></section>
+
+    <!-- Lectures: recording and transcripts (filled in by lectures.js) -->
+    <section id="lectures" class="organizer hidden" aria-label="Lectures"></section>
+
+    <!-- Draft review (filled in by review.js) and Obsidian (filled in by vault.js) -->
+    <section id="review" class="organizer hidden" aria-label="Review a draft"></section>
+    <section id="vault" class="organizer hidden" aria-label="Obsidian and sharing"></section>
+
+    <!-- Right: one user-chosen folder (read-only) -->
+    <aside id="filesPanel" class="files">
+      <div class="files-head">
+        <div class="section-label">Workspace folder</div>
+        <div id="folderPath" class="folder-path">No folder chosen</div>
+        <div class="folder-row">
+          <input id="folderInput" type="text" placeholder="C:\Users\you\Documents\Project" aria-label="Folder path" />
+          <button id="setFolder" class="btn btn-outline">Open</button>
+        </div>
+        <button id="openOrganized" class="btn btn-ghost sm">Open my organized files</button>
+        <p class="hint">This panel only looks inside this one folder, read-only. DAJ never moves, renames, or deletes anything.</p>
+      </div>
+      <div id="courseFiles" class="course-files hidden"></div>
+      <div id="crumbs" class="crumbs"></div>
+      <ul id="fileList" class="file-list"></ul>
+      <div id="preview" class="preview hidden">
+        <div class="preview-head">
+          <span id="previewName"></span>
+          <div>
+            <button id="biggerPreview" class="btn btn-outline sm">Bigger</button>
+            <button id="openPreview" class="btn btn-outline sm" title="Open it in its usual app, such as Word">Open in app</button>
+            <button id="showPreview" class="btn btn-outline sm">Show in folder</button>
+            <button id="attachPreview" class="btn btn-outline sm">Attach to chat</button>
+            <button id="closePreview" class="btn btn-ghost sm">Close</button>
+          </div>
+        </div>
+        <div id="previewPicture"></div>
+        <pre id="previewText"></pre>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Dialog: review/edit exact attachment text -->
+  <dialog id="editDialog">
+    <h2 id="editTitle">What will be sent</h2>
+    <p class="hint" id="editHint">This is the exact text the model receives. Delete anything you don't want to share.</p>
+    <textarea id="editText"></textarea>
+    <div class="dialog-row">
+      <button id="editCancel" class="btn btn-outline">Cancel</button>
+      <button id="editSave" class="btn btn-primary">Use this text</button>
+    </div>
+  </dialog>
+
+  <!-- Dialog: rename or move a chat -->
+  <dialog id="chatDialog" aria-labelledby="chatTitle">
+    <form id="chatForm">
+      <h2 id="chatTitle">Rename or move chat</h2>
+      <label class="field">Name <input id="chatName" type="text" maxlength="100" required /></label>
+      <label class="field">Class or project <select id="chatCourse"></select></label>
+      <div class="dialog-row"><button type="button" id="chatCancel" class="btn btn-outline">Cancel</button><button class="btn btn-primary">Save</button></div>
+    </form>
+  </dialog>
+
+  <!-- Dialog: find files for this chat -->
+  <dialog id="findDialog" aria-labelledby="findTitle">
+    <h2 id="findTitle">Find files for this chat</h2>
+    <p class="hint">DAJ searches the text of your own files on this computer. Only the parts you attach go to the AI.</p>
+    <form id="findForm" class="folder-row"><input id="findQuery" type="text" aria-label="What you're working on" placeholder="What are you working on?" /><button id="findGo" class="btn btn-primary">Search</button></form>
+    <div id="findPlaces" class="find-places"></div>
+    <p id="findStatus" class="hint" role="status"></p>
+    <ul id="findResults" class="find-results"></ul>
+    <div class="dialog-row"><button id="findClose" class="btn btn-outline">Cancel</button><button id="findAttach" class="btn btn-primary" disabled>Attach</button></div>
+  </dialog>
+
+  <!-- Dialog: exact request preview -->
+  <dialog id="requestDialog">
+    <h2>Exact request DAJ will send</h2>
+    <p class="hint" id="requestHint"></p>
+    <pre id="requestText"></pre>
+    <div class="dialog-row"><button id="requestClose" class="btn btn-primary">Close</button></div>
+  </dialog>
+
+  <!-- Opening cartoon (drawn by intro.js) -->
+  <dialog id="intro" aria-label="DAJ intro">
+    <svg id="introStage" aria-hidden="true"></svg>
+    <p id="introText" aria-live="polite"></p>
+    <div class="intro-buttons">
+      <button id="introSound" class="btn btn-outline" aria-pressed="false">Sound off</button>
+      <button id="introSkip" class="btn btn-primary">Skip</button>
+    </div>
+  </dialog>
+
+  <!-- Dialog: settings -->
+  <dialog id="settingsDialog">
+    <h2>Settings and privacy</h2>
+    <label class="field">Local model server
+      <input id="serverInput" type="text" placeholder="http://127.0.0.1:1234" />
+    </label>
+    <p class="hint">Leave blank to use DAJ's built-in AI. If you run DAJ without the app, blank finds LM Studio (1234) or Ollama (11434). Only localhost addresses are accepted.</p>
+    <div class="intro-setting">
+      <label><input id="introAlways" type="checkbox" /> Play the DJ intro every time DAJ opens</label>
+      <button id="introReplay" type="button" class="btn btn-outline">Play it now</button>
+    </div>
+    <div class="privacy">
+      <h3>What stays on your computer</h3>
+      <ul>
+        <li>DAJ only listens on 127.0.0.1, so other devices can't reach it.</li>
+        <li>It only sends messages to the local model server above. There is no cloud fallback: if that server is off, nothing is sent.</li>
+        <li>Chats are saved as files in DAJ's <code>data</code> folder.</li>
+        <li>File text goes into a chat message only when you attach it, and you can review or trim it first.</li>
+        <li>The organizer reads only the folder you pick and copies files only after you approve the list. Originals stay where they are. If you click Ask AI, the names and first lines of unmatched files, and small copies of photos and scans, go to your local model.</li>
+        <li>Find files reads only the places you tick. Your reference folder is searched only when it's ticked.</li>
+        <li>A class or project page lists your files and the matching names in your reference folder. Asking DAJ to open a file searches those two places. It never changes them.</li>
+        <li>After the first answer in a chat, your local model gives the chat a short name.</li>
+        <li>Draft reviews are saved in DAJ's <code>data</code> folder, with the draft's text, until you delete them.</li>
+        <li>Obsidian and the shared library get copies only in the folders you choose. DAJ never uploads them.</li>
+        <li>While DAJ is open, it checks the folder you're organizing for new files, using only their names, sizes, and dates. You can turn this off in the Folders step.</li>
+        <li>DAJ looks at your iPhone only when you click Look for photos. It reads the names, sizes, and dates of photos and copies only the ones you tick. It never changes or deletes anything on the phone.</li>
+        <li>The microphone is on only while a lecture is recording. Audio and transcripts are made and kept on this computer. To find related notes, DAJ reads the files in that class's organized folder.</li>
+      </ul>
+    </div>
+    <div class="dialog-row">
+      <button id="settingsCancel" class="btn btn-outline">Cancel</button>
+      <button id="settingsSave" class="btn btn-primary">Save</button>
+    </div>
+  </dialog>
+
+  <script src="/app.js"></script>
+  <script src="/course.js"></script>
+  <script src="/organizer.js"></script>
+  <script src="/lectures.js"></script>
+  <script src="/find.js"></script>
+  <script src="/review.js"></script>
+  <script src="/vault.js"></script>
+  <script src="/intro.js"></script>
+</body>
+</html>

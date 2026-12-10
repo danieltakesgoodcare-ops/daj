@@ -1,0 +1,98 @@
+// The DAJ desktop app: opens DAJ's local page in its own window and runs the built-in AI while it's open.
+"use strict";
+const { app, BrowserWindow, Menu, dialog, ipcMain, powerSaveBlocker, session, shell } = require("electron");
+const fs = require("fs");
+const path = require("path");
+
+// On Windows everything DAJ saves stays in its own folder, so deleting that folder removes all of it.
+const HOME = process.env.DAJ_HOME || (process.platform === "win32" && app.isPackaged ? path.dirname(process.execPath) : app.getPath("userData"));
+const DATA = path.join(HOME, "data");
+fs.mkdirSync(DATA, { recursive: true });
+app.setPath("userData", path.join(DATA, "window"));
+app.setAppUserModelId("DAJ");
+process.env.DAJ_DATA = DATA;
+
+let win = null;
+let engine = null;
+let origin = "";
+let awake = null; // set while a lecture is recording, so the computer doesn't fall asleep
+let stopHelpers = () => {}; // the speech engine and the iPhone reader
+
+function setRecording(on) {
+  if (on && awake === null) awake = powerSaveBlocker.start("prevent-app-suspension");
+  if (!on && awake !== null) { powerSaveBlocker.stop(awake); awake = null; }
+}
+
+function openWindow() {
+  win = new BrowserWindow({
+    width: 1320, height: 860, minWidth: 480, minHeight: 500, title: "DAJ", icon: path.join(__dirname, "icon.ico"),
+    backgroundColor: "#17191c",
+    webPreferences: { preload: path.join(__dirname, "preload.js"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false },
+  });
+  // The window only ever shows DAJ. Web links open in the normal browser.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith("https://")) shell.openExternal(url);
+    return { action: "deny" };
+  });
+  win.webContents.on("will-navigate", (e, url) => { if (new URL(url).origin !== origin) e.preventDefault(); });
+  win.on("close", (e) => {
+    if (awake === null) return;
+    const choice = dialog.showMessageBoxSync(win, {
+      type: "warning", title: "DAJ", message: "DAJ is still recording.", buttons: ["Keep recording", "Close anyway"], defaultId: 0, cancelId: 0, noLink: true,
+      detail: "If you close it, the recording stops. What you have so far is kept, and you can save it under Lectures next time.",
+    });
+    if (choice === 0) e.preventDefault();
+  });
+  win.on("focus", () => win.flashFrame(false));
+  win.on("closed", () => { win = null; setRecording(false); });
+  win.loadURL(origin);
+}
+
+async function start() {
+  if (process.platform !== "darwin") Menu.setApplicationMenu(null);
+  // The only web permission DAJ's page gets is the microphone, for lectures. Never the camera.
+  const isDaj = (url) => { try { return !!origin && new URL(url).origin === origin; } catch { return false; } };
+  session.defaultSession.setPermissionRequestHandler((_, permission, done, details) =>
+    done(permission === "media" && isDaj(details.requestingUrl) && details.mediaTypes?.length === 1 && details.mediaTypes[0] === "audio"));
+  session.defaultSession.setPermissionCheckHandler((_, permission, from, details) => permission === "media" && isDaj(from) && details.mediaType === "audio");
+  const { createEngine } = require("./engine");
+  const daj = require("./server");
+  stopHelpers = daj.stopHelpers;
+  const speech = (name) => path.join(HOME, "speech", name);
+  engine = createEngine({
+    exe: path.join(HOME, "ai", process.platform === "win32" ? "llama-server.exe" : "llama-server"),
+    modelsDir: path.join(HOME, "models"),
+    logFile: path.join(DATA, "ai-log.txt"),
+  });
+  engine.ensure().catch(() => {}); // any problem is shown on DAJ's page
+  const port = await daj.startServer({
+    port: 0, engine, reveal: (file) => shell.showItemInFolder(file),
+    openFile: async (file) => { const problem = await shell.openPath(file); if (problem) throw new Error(problem); },
+    onNewFiles: () => { if (win && !win.isFocused()) win.flashFrame(true); }, // the taskbar button lights up
+    speech: { exe: speech(process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli"), model: speech("ggml-small.en-q5_1.bin"), vad: speech("ggml-silero-v6.2.0.bin") },
+  });
+  origin = `http://127.0.0.1:${port}`;
+  ipcMain.handle("pick-folder", async (event, current) => {
+    if (!win || event.sender !== win.webContents) return "";
+    const r = await dialog.showOpenDialog(win, {
+      properties: ["openDirectory", "createDirectory"],
+      defaultPath: typeof current === "string" && current && fs.existsSync(current) ? current : app.getPath("downloads"),
+    });
+    return r.canceled ? "" : r.filePaths[0];
+  });
+  ipcMain.on("recording", (event, on) => { if (win && event.sender === win.webContents) setRecording(on === true); });
+  openWindow();
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  app.on("activate", () => { if (!win && origin) openWindow(); });
+  app.on("window-all-closed", () => app.quit());
+  app.on("will-quit", () => { stopHelpers(); if (engine) engine.stop(); });
+  app.whenReady().then(start).catch((err) => {
+    dialog.showErrorBox("DAJ couldn't open", err.message);
+    app.quit();
+  });
+}

@@ -1,0 +1,56 @@
+# Packs DAJ, its window engine (Electron), AI engine (llama.cpp) and speech engine (whisper.cpp) into one folder with DAJ.exe in it.
+# Safe to run again to update DAJ: the "data" and "models" folders in the app folder are left alone.
+param(
+  [Parameter(Mandatory)] [string] $Electron,  # unzipped electron-v45.7.0-win32-x64.zip
+  [Parameter(Mandatory)] [string] $Llama,     # unzipped llama-b13132-bin-win-vulkan-x64.zip
+  [Parameter(Mandatory)] [string] $Whisper,   # whisper-bin-x64.zip (b5907) unzipped here, plus the two speech files (see README)
+  [string] $Out = "$env:LOCALAPPDATA\Programs\DAJ",
+  [switch] $Shortcut
+)
+$ErrorActionPreference = 'Stop'
+$project = Split-Path $PSScriptRoot
+$exe = Join-Path $Out 'DAJ.exe'
+if (Get-Process DAJ -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) { throw 'Close DAJ first, then run this again.' }
+
+# Window engine
+New-Item -ItemType Directory -Force $Out | Out-Null
+Get-ChildItem $Electron | Where-Object { $_.Name -notin 'electron.exe', 'resources' } | Copy-Item -Destination $Out -Recurse -Force
+Copy-Item (Join-Path $Electron 'electron.exe') $exe -Force
+
+# DAJ itself
+$app = Join-Path $Out 'resources\app'
+if (Test-Path $app) { Remove-Item $app -Recurse -Force }
+New-Item -ItemType Directory -Force $app | Out-Null
+foreach ($item in 'main.js', 'preload.js', 'engine.js', 'server.js', 'organizer.js', 'reader.js', 'reader-worker.js', 'photo.js', 'sample.js', 'lectures.js', 'phone.js', 'inbox.js', 'search.js', 'overlap.js', 'vault.js', 'site.js', 'courses.js', 'package.json', 'icon.ico', 'LICENSE', 'README.md', 'public', 'vendor', 'sample-photos') {
+  Copy-Item (Join-Path $project $item) $app -Recurse
+}
+
+# AI engine: only the parts DAJ uses
+$ai = Join-Path $Out 'ai'
+if (Test-Path $ai) { Remove-Item $ai -Recurse -Force }
+New-Item -ItemType Directory -Force $ai | Out-Null
+Get-ChildItem $Llama -File | Where-Object { $_.Name -match '^(llama-server\.exe|llama-server-impl\.dll|llama-common\.dll|llama\.dll|mtmd\.dll|libomp\.dll|ggml(?!-rpc).*\.dll|LICENSE.*)$' } | Copy-Item -Destination $ai
+Copy-Item (Join-Path $project 'tools\LICENSE-llama.cpp.txt') $ai
+
+# Speech engine: only the parts DAJ uses
+$cli = Get-ChildItem $Whisper -Recurse -Filter 'whisper-cli.exe' | Select-Object -First 1
+if (-not $cli) { throw 'whisper-cli.exe was not found in the Whisper folder.' }
+$speech = Join-Path $Out 'speech'
+if (Test-Path $speech) { Remove-Item $speech -Recurse -Force }
+New-Item -ItemType Directory -Force $speech | Out-Null
+Get-ChildItem $cli.DirectoryName -File | Where-Object { $_.Name -match '^(whisper-cli\.exe|whisper\.dll|ggml.*\.dll)$' } | Copy-Item -Destination $speech
+foreach ($file in 'ggml-small.en-q5_1.bin', 'ggml-silero-v6.2.0.bin') { Copy-Item (Join-Path $Whisper $file) $speech }
+Copy-Item (Join-Path $project 'tools\LICENSE-speech.txt') $speech
+
+New-Item -ItemType Directory -Force (Join-Path $Out 'models'), (Join-Path $Out 'data') | Out-Null
+foreach ($file in 'get-model.ps1', 'Get the AI model.bat') { Copy-Item (Join-Path $project "tools\$file") $Out }
+
+if ($Shortcut) {
+  $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'DAJ.lnk'))
+  $link.TargetPath = $exe
+  $link.WorkingDirectory = $Out
+  $link.IconLocation = Join-Path $app 'icon.ico'
+  $link.Description = 'DAJ file manager'
+  $link.Save()
+}
+"DAJ is ready: $exe"

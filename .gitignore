@@ -1,0 +1,8 @@
+# Private: chats, settings and anything DAJ saves
+/data/
+# Too big for the code page: AI models and built apps
+/models/
+/release/
+*.gguf
+# The tour is in docs/
+/DAJ Tour*.mp4

@@ -1,0 +1,896 @@
+// DAJ v0.1 - local-first research and project assistant.
+// Zero dependencies: needs only Node.js 18 or newer.
+// The server listens on 127.0.0.1 only and will only talk to model servers on this computer.
+
+const http = require("http");
+const fs = require("fs");
+const fsp = require("fs/promises");
+const path = require("path");
+const crypto = require("crypto");
+const organizer = require("./organizer");
+const reader = require("./reader");
+const { openPicture, PICTURE_EXT } = require("./photo");
+const { createSample } = require("./sample");
+const { createLectures } = require("./lectures");
+const { createPhone } = require("./phone");
+const { createInbox } = require("./inbox");
+const { createVault } = require("./vault");
+const search = require("./search");
+const { createCourses, titleRequest, readTitle } = require("./courses");
+const overlap = require("./overlap");
+
+let PORT = Number(process.env.DAJ_PORT || 4747);
+let engine = null; // DAJ's built-in AI, when running as the desktop app
+const ROOT = __dirname;
+const PUBLIC_DIR = path.join(ROOT, "public");
+const PDFJS_DIR = path.join(ROOT, "vendor", "pdfjs"); // the page uses it to draw scanned PDFs
+const DATA_DIR = process.env.DAJ_DATA || path.join(ROOT, "data");
+const CONV_DIR = path.join(DATA_DIR, "conversations");
+const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
+const ORGANIZER_FILE = path.join(DATA_DIR, "organizer.json");
+const SAMPLE_DIR = path.join(DATA_DIR, "sample");
+let lectures = null;
+const phone = createPhone({ dir: DATA_DIR, getConfig: readOrganizer, root: process.env.DAJ_PHONE_ROOT || "" }); // the folder is only for tests
+const vault = createVault({ dir: DATA_DIR, getConfig: readOrganizer });
+const REVIEW_DIR = path.join(DATA_DIR, "reviews");
+let onNewFiles = null; // gets your attention, when running as the desktop app
+const inbox = createInbox({ dir: DATA_DIR, getConfig: readOrganizer, protect: [ROOT, DATA_DIR], onNew: (n) => { if (onNewFiles) onNewFiles(n); } });
+let openFile = null; // opens DAJ's own library page in your browser, when running as the desktop app
+let reveal = null; // shows a file in its folder, when running as the desktop app
+
+// Known local runtimes. Both expose an OpenAI-compatible API under /v1.
+const KNOWN_SERVERS = [
+  { name: "LM Studio", url: "http://127.0.0.1:1234" },
+  { name: "Ollama", url: "http://127.0.0.1:11434" },
+];
+
+// Plain-text formats DAJ can read. PDF and Word files go through reader.js.
+const TEXT_EXTENSIONS = new Set([
+  ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".log", ".xml", ".yaml", ".yml",
+  ".ini", ".cfg", ".toml", ".html", ".htm", ".css", ".js", ".ts", ".tsx", ".jsx", ".py",
+  ".m", ".c", ".h", ".cpp", ".hpp", ".ino", ".java", ".cs", ".rs", ".go", ".sh", ".bat",
+  ".ps1", ".sql", ".tex", ".bib", ".rtf",
+]);
+const MAX_FILE_CHARS = 60000;
+const MAX_LIST = 500;
+// Documents DAJ may open in their usual app. Nothing here can run as a program, and files with macros are left out.
+const OPENABLE = new Set([".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".csv", ".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".bmp"]);
+
+const DEFAULT_SETTINGS = {
+  serverUrl: "",
+  model: "",
+  councilOn: false,
+  councilModels: [],
+  workspaceFolder: "",
+  visionModel: "",
+  introSeen: false,
+  introAlways: false,
+  introSound: false,
+};
+
+// ---------- helpers ----------
+
+/** Only loopback addresses are allowed, so a request can never leave this computer. */
+function isLocalUrl(value) {
+  try {
+    const u = new URL(value);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+    const host = u.hostname.replace(/^\[|\]$/g, "");
+    return host === "localhost" || host === "::1" || /^127\.\d+\.\d+\.\d+$/.test(host);
+  } catch {
+    return false;
+  }
+}
+
+function cleanBase(url) {
+  return String(url || "").trim().replace(/\/+$/, "").replace(/\/v1$/, "");
+}
+
+async function ensureDirs() {
+  await fsp.mkdir(CONV_DIR, { recursive: true });
+}
+
+async function readSettings() {
+  try {
+    const raw = JSON.parse(await fsp.readFile(SETTINGS_FILE, "utf8"));
+    return { ...DEFAULT_SETTINGS, ...raw };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+async function writeJsonAtomic(file, value) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  await fsp.writeFile(tmp, JSON.stringify(value, null, 2), "utf8");
+  await fsp.rename(tmp, file);
+}
+
+function send(res, status, body, headers = {}) {
+  const isString = typeof body === "string";
+  res.writeHead(status, {
+    "Content-Type": isString ? "text/plain; charset=utf-8" : "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    ...headers,
+  });
+  res.end(isString ? body : JSON.stringify(body));
+}
+
+async function readRaw(req, limit) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw Object.assign(new Error("Request too large"), { status: 413 });
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+async function readBody(req, limit = 20 * 1024 * 1024) {
+  const text = (await readRaw(req, limit)).toString("utf8");
+  return text ? JSON.parse(text) : {};
+}
+
+async function fetchWithTimeout(url, options = {}, ms = 4000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The model server to use: the one saved in Settings, or DAJ's built-in AI when that is blank. */
+async function modelServer(settings) {
+  const base = cleanBase(settings.serverUrl);
+  if (base || !engine) return { base, headers: {}, builtIn: false };
+  return { base: await engine.ensure(), headers: engine.headers, builtIn: true };
+}
+
+/** Ask a local server which models it has. Returns { ok, models, detail }. */
+async function probe(baseUrl) {
+  const base = cleanBase(baseUrl);
+  if (!isLocalUrl(base)) {
+    return { ok: false, models: [], detail: "DAJ only connects to servers on this computer (localhost / 127.0.0.1)." };
+  }
+  try {
+    const r = await fetchWithTimeout(`${base}/v1/models`);
+    if (!r.ok) return { ok: false, models: [], detail: `The server at ${base} answered with HTTP ${r.status}.` };
+    const json = await r.json();
+    const models = (json.data || [])
+      .map((m) => m.id)
+      .filter((id) => typeof id === "string" && !/embed/i.test(id));
+    return { ok: true, models, detail: models.length ? "" : "The server is running but has no chat models loaded or downloaded." };
+  } catch (err) {
+    return { ok: false, models: [], detail: `Nothing is answering at ${base}. Start LM Studio's local server or Ollama, then try again.` };
+  }
+}
+
+function runtimeName(base) {
+  const known = KNOWN_SERVERS.find((s) => s.url === cleanBase(base));
+  return known ? known.name : "Local server";
+}
+
+function safeId(id) {
+  return typeof id === "string" && /^[a-zA-Z0-9-]{8,64}$/.test(id) ? id : null;
+}
+
+/** Resolve a path and make sure it stays inside the chosen workspace folder. */
+function insideWorkspace(workspace, rel) {
+  const rootDir = path.resolve(workspace);
+  const target = path.resolve(rootDir, rel || ".");
+  const relative = path.relative(rootDir, target);
+  if (relative.startsWith("..") || path.isAbsolute(relative)) return null;
+  return target;
+}
+
+// ---------- organizer ----------
+
+async function readOrganizer() {
+  let raw;
+  try {
+    raw = await fsp.readFile(ORGANIZER_FILE, "utf8");
+  } catch (err) {
+    if (err.code === "ENOENT") return organizer.normalizeConfig({});
+    throw err;
+  }
+  try {
+    return organizer.normalizeConfig(JSON.parse(raw));
+  } catch {
+    throw Object.assign(new Error(`DAJ's saved organizer setup can't be read. Fix or remove ${ORGANIZER_FILE}.`), { status: 500 });
+  }
+}
+
+const courses = createCourses({ getConfig: readOrganizer });
+
+const organizerView = (config) => ({
+  config,
+  kinds: organizer.KINDS,
+  isSample: !!config.inbox && insideWorkspace(SAMPLE_DIR, config.inbox) !== null,
+});
+
+/** Which local models can look at pictures, and which one DAJ will use. */
+async function visionModels() {
+  const settings = await readSettings();
+  const { base, headers, builtIn } = await modelServer(settings).catch(() => ({ base: "" }));
+  if (!base || !isLocalUrl(base)) return { models: [], model: "" };
+  const get = (route) => fetchWithTimeout(base + route, { headers }).then((r) => (r.ok ? r.json() : {}), () => ({})).catch(() => ({}));
+  const pick = (models) => ({ models, model: [settings.visionModel, settings.model, models[0]].find((m) => models.includes(m)) || "" });
+  if (builtIn) {
+    const seeing = new Set(((await get("/v1/models")).data || []).filter((m) => m.architecture?.input_modalities?.includes("image")).map((m) => m.id));
+    return pick(engine.models().filter((m) => seeing.has(m)));
+  }
+  const ollama = ((await get("/api/tags")).models || []).filter((m) => m.capabilities?.includes("vision")).sort((a, b) => a.size - b.size).map((m) => m.name);
+  const models = ollama.length ? ollama : ((await get("/api/v0/models")).data || []).filter((m) => m.type === "vlm").map((m) => m.id); // LM Studio
+  return pick(models);
+}
+
+/** Ask a local model for one JSON answer: the selected chat model unless another is named. */
+async function askLocalJson(request, model) {
+  const settings = await readSettings();
+  const { base, headers } = await modelServer(settings).catch((err) => { throw Object.assign(err, { status: 502 }); });
+  model ||= settings.model;
+  if (!base || !isLocalUrl(base) || !model) {
+    throw Object.assign(new Error("No local model is connected. DAJ never falls back to a cloud model."), { status: 400 });
+  }
+  const call = (extra) => fetchWithTimeout(`${base}/v1/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify({ model, messages: request.messages, temperature: 0, stream: false, ...extra }),
+  }, 180000);
+  const format = { response_format: { type: "json_schema", json_schema: { name: "suggestion", strict: true, schema: request.schema } } };
+  try {
+    let r = await call({ ...format, reasoning_effort: "none" });
+    if (r.status === 400) r = await call(format); // some models don't accept reasoning_effort
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const json = await r.json();
+    return json.choices?.[0]?.message?.content || "";
+  } catch (err) {
+    throw Object.assign(new Error(`The local model didn't answer: ${err.name === "AbortError" ? "timed out" : err.message}`), { status: 502 });
+  }
+}
+
+async function handleOrganizer(req, res, p) {
+  if (p === "/api/organizer" && req.method === "GET") return send(res, 200, organizerView(await readOrganizer()));
+  if (p === "/api/organizer" && req.method === "PUT") {
+    const config = organizer.normalizeConfig(await readBody(req), await readOrganizer());
+    await writeJsonAtomic(ORGANIZER_FILE, config);
+    inbox.check();
+    return send(res, 200, organizerView(config));
+  }
+  if (p === "/api/organizer/new" && req.method === "GET") return send(res, 200, await inbox.view());
+  if (req.method !== "POST") return send(res, 404, { error: "Not found" });
+  if (p === "/api/organizer/add") {
+    const rel = await organizer.addFile(await readOrganizer(), fileNameOf(req), req);
+    await inbox.arrived(rel);
+    return send(res, 200, { path: rel });
+  }
+  const body = await readBody(req);
+
+  if (p === "/api/organizer/seen") {
+    await inbox.seen(body.files);
+    return send(res, 200, await inbox.view());
+  }
+  if (p === "/api/organizer/sample") {
+    if ((await readOrganizer()).inbox) return send(res, 409, { error: "The organizer is already set up." });
+    const config = organizer.normalizeConfig(await createSample(SAMPLE_DIR));
+    await writeJsonAtomic(ORGANIZER_FILE, config);
+    inbox.check();
+    return send(res, 200, organizerView(config));
+  }
+  if (p === "/api/organizer/reset") {
+    await writeJsonAtomic(ORGANIZER_FILE, organizer.normalizeConfig({}));
+    inbox.check();
+    return send(res, 200, organizerView(await readOrganizer()));
+  }
+  if (p === "/api/organizer/check") {
+    await organizer.resolveRoots(await readOrganizer());
+    return send(res, 200, { ok: true });
+  }
+  if (p === "/api/organizer/names") return send(res, 200, organizer.exampleNames(await readOrganizer(), body.templates));
+  if (p === "/api/organizer/schedule") {
+    const text = String(body.text || "").slice(0, 200000);
+    return send(res, 200, { classes: body.document ? organizer.classesFromDocument(text) : organizer.parseSchedule(text) });
+  }
+  if (p === "/api/organizer/scan") return send(res, 200, await organizer.scan(await readOrganizer(), { protect: [ROOT, DATA_DIR], only: body.onlyNew ? (await inbox.view()).files : null }));
+  if (p === "/api/organizer/suggest") {
+    const config = await readOrganizer();
+    return send(res, 200, organizer.readSuggestion(config, body.path, await askLocalJson(await organizer.suggestRequest(config, body.path))));
+  }
+  if (p === "/api/organizer/open") {
+    const { full } = await organizer.inboxFile(await organizer.resolveRoots(await readOrganizer()), body.path);
+    const { bytes, type } = await openPicture(full);
+    res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+    return res.end(bytes);
+  }
+  if (p === "/api/organizer/look") {
+    const config = await readOrganizer();
+    const request = await organizer.lookRequest(config, body.path, body.image);
+    const { model } = await visionModels();
+    if (!model) return send(res, 400, { error: "None of your local models can look at pictures." });
+    return send(res, 200, organizer.readLook(config, body, await askLocalJson(request, model)));
+  }
+  if (p === "/api/organizer/plan") return send(res, 200, await organizer.makePlan(await readOrganizer(), body.items));
+  if (p === "/api/organizer/apply") {
+    // One JSON line per file as it finishes, then a summary line.
+    let closed = false;
+    res.on("close", () => { closed = true; });
+    const line = (value) => {
+      if (!res.headersSent) res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" });
+      if (!closed) res.write(JSON.stringify(value) + "\n");
+    };
+    const copied = [];
+    const summary = await organizer.applyPlan(body.planId, (r) => { if (r.ok) copied.push(r.from); line(r); }, () => closed);
+    await inbox.seen(copied).catch(() => {}); // the copies are fine either way
+    if (copied.length) vault.auto();
+    line({ summary });
+    return res.end();
+  }
+  return send(res, 404, { error: "Not found" });
+}
+
+// ---------- finding files, reviewing drafts, Obsidian ----------
+
+const fileNameOf = (req) => { try { return decodeURIComponent(req.headers["x-file-name"] || ""); } catch { return ""; } };
+
+/** The folders DAJ may search, and only the ones ticked. Your reference folder is left out unless it's ticked. */
+async function searchPlaces({ organized, workspace, reference, course }) {
+  const config = await readOrganizer();
+  const settings = await readSettings();
+  const real = async (p) => (p && path.isAbsolute(p) && (await fsp.stat(p).then((s) => s.isDirectory(), () => false)) ? fsp.realpath(p) : "");
+  const refRoot = await real(config.reference);
+  const own = [ROOT, DATA_DIR];
+  const places = [];
+  const add = (label, root, leaveOut = []) => { if (root) places.push({ label, root, exclude: [...own.filter((p) => !organizer.within(root, p)), ...leaveOut.filter(Boolean)] }); };
+  const known = config.classes.some((c) => c.code === course);
+  if (organized) add("Organized files", await real(config.destination && path.join(config.destination, ...(known ? organizer.folderFor(config, course) : []))), [refRoot]);
+  const work = workspace ? await real(settings.workspaceFolder) : "";
+  if (work && !(refRoot && organizer.within(work, refRoot))) add("Workspace folder", work, [refRoot]);
+  if (reference && refRoot) {
+    const cls = config.classes.find((c) => c.code === course);
+    const all = cls && (await organizer.walk(refRoot, { maxFiles: 3000, maxDepth: 10 })).files.map((f) => ({ ...f, path: path.relative(refRoot, f.full).split(path.sep).join("/") }));
+    const files = cls ? courses.examplesFor(cls, all) : [];
+    if (files.length) places.push({ label: `${cls.code} examples`, root: refRoot, files });
+    else add("Reference folder", refRoot);
+  }
+  return places;
+}
+
+async function handleFind(req, res) {
+  const body = await readBody(req);
+  const query = String(body.query || "").slice(0, 2000).trim();
+  if (!query) return send(res, 400, { error: "Type what you're working on." });
+  const places = await searchPlaces(body);
+  if (!places.length) return send(res, 400, { error: "There's nothing to search yet. Tick a place that has files in it." });
+  let closed = false;
+  res.on("close", () => { closed = true; });
+  res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" });
+  const line = (value) => { if (!closed) res.write(JSON.stringify(value) + "\n"); };
+  try {
+    line({ result: await search.find(query, places, { onProgress: (done, total) => line({ done, total }), shouldStop: () => closed }) });
+  } catch (err) {
+    line({ error: err.message });
+  }
+  return res.end();
+}
+
+async function handleReviews(req, res, p) {
+  if (p === "/api/reviews/overlap" && req.method === "POST") {
+    const body = await readBody(req);
+    return send(res, 200, overlap.compare(String(body.draft || "").slice(0, 200000), String(body.sample || "").slice(0, 200000)));
+  }
+  await fsp.mkdir(REVIEW_DIR, { recursive: true });
+  if (p === "/api/reviews" && req.method === "GET") {
+    const list = [];
+    for (const n of (await fsp.readdir(REVIEW_DIR)).filter((x) => x.endsWith(".json"))) {
+      try {
+        const r = JSON.parse(await fsp.readFile(path.join(REVIEW_DIR, n), "utf8"));
+        list.push({ id: r.id, title: r.title, createdAt: r.createdAt, reviewers: r.seats.length });
+      } catch { /* skip unreadable file */ }
+    }
+    return send(res, 200, list.sort((a, b) => b.createdAt - a.createdAt));
+  }
+  const id = safeId(p.slice("/api/reviews/".length));
+  if (!id) return send(res, 404, { error: "Not found" });
+  const file = path.join(REVIEW_DIR, `${id}.json`);
+  if (req.method === "GET") {
+    try { return send(res, 200, JSON.parse(await fsp.readFile(file, "utf8"))); } catch { return send(res, 404, { error: "That review wasn't found." }); }
+  }
+  if (req.method === "PUT") {
+    const body = await readBody(req);
+    if (!Array.isArray(body.seats)) return send(res, 400, { error: "Bad review." });
+    await writeJsonAtomic(file, { ...body, id });
+    return send(res, 200, { ok: true });
+  }
+  if (req.method === "DELETE") {
+    await fsp.rm(file, { force: true });
+    return send(res, 200, { ok: true });
+  }
+  return send(res, 404, { error: "Not found" });
+}
+
+async function handleVault(req, res, p) {
+  if (p === "/api/vault" && req.method === "GET") return send(res, 200, await vault.view());
+  if (req.method !== "POST") return send(res, 404, { error: "Not found" });
+  const body = await readBody(req);
+  if (p === "/api/vault/open") {
+    const { bytes, type } = await openPicture((await vault.shareFile(body.path)).full);
+    res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+    return res.end(bytes);
+  }
+  if ((p === "/api/vault/page" && openFile) || (p === "/api/vault/folder" && reveal)) {
+    const file = await vault.page();
+    if (p === "/api/vault/page") await openFile(file); else reveal(file);
+    return send(res, 200, await vault.view());
+  }
+  if (p === "/api/vault/save") await vault.save(body);
+  else if (p === "/api/vault/sync") await vault.sync();
+  else if (p === "/api/vault/share") await vault.share(body);
+  else if (p === "/api/vault/unshare") await vault.unshare(body.file);
+  else return send(res, 404, { error: "Not found" });
+  return send(res, 200, await vault.view());
+}
+
+/** A real file inside the workspace, organized, or reference folder, for previews. Links that lead outside are refused. */
+async function workspaceFile(rel, place = "") {
+  const config = place ? await readOrganizer() : null;
+  const workspaceFolder = place === "organized" ? config.destination : place === "reference" ? config.reference : (await readSettings()).workspaceFolder;
+  const file = workspaceFolder && insideWorkspace(workspaceFolder, rel || "");
+  const real = file && (await fsp.realpath(file).catch(() => ""));
+  if (!real || !organizer.within(real, await fsp.realpath(workspaceFolder)) || !(await fsp.stat(real)).isFile()) throw Object.assign(new Error("That file isn't in your chosen folder."), { status: 400 });
+  return real;
+}
+
+// ---------- iPhone ----------
+
+/** Answers with one JSON line per update, then a line with the result or an error. */
+async function handlePhone(req, res, p) {
+  if (req.method !== "POST") return send(res, 404, { error: "Not found" });
+  const body = await readBody(req);
+  let closed = false;
+  res.on("close", () => { closed = true; if (p === "/api/phone/look" && !res.writableFinished) phone.close(); });
+  const line = (value) => {
+    if (!res.headersSent) res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" });
+    if (!closed) res.write(JSON.stringify(value) + "\n");
+  };
+  try {
+    if (p === "/api/phone/look") line({ result: await phone.look(body, (seen) => line({ seen })) });
+    else if (p === "/api/phone/copy") line({ result: await phone.copy(body.ids, (photo) => line({ photo }), () => closed) });
+    else return send(res, 404, { error: "Not found" });
+  } catch (err) {
+    if (!res.headersSent) throw err;
+    line({ error: err.message });
+  }
+  return res.end();
+}
+
+// ---------- lectures ----------
+
+function openLectures(speech) {
+  lectures = createLectures({ dir: path.join(DATA_DIR, "lectures"), getConfig: readOrganizer, speech });
+  lectures.resume().catch(() => {});
+}
+
+/** Send a sound file, or the part the player asks for when skipping around. */
+function sendAudio(req, res, { full, size }) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
+  const partial = !!m && !!(m[1] || m[2]);
+  let start = 0;
+  let end = size - 1;
+  if (partial && m[1]) {
+    start = Number(m[1]);
+    if (m[2]) end = Math.min(end, Number(m[2]));
+  } else if (partial) {
+    start = Math.max(0, size - Number(m[2]));
+  }
+  if (start > end) return send(res, 416, "", { "Content-Range": `bytes */${size}` });
+  res.writeHead(partial ? 206 : 200, {
+    "Content-Type": "audio/wav", "Accept-Ranges": "bytes", "Content-Length": end - start + 1, "Cache-Control": "no-store", "Cross-Origin-Resource-Policy": "same-origin",
+    ...(partial ? { "Content-Range": `bytes ${start}-${end}/${size}` } : {}),
+  });
+  const file = fs.createReadStream(full, { start, end });
+  file.on("error", () => res.destroy());
+  res.on("close", () => file.destroy());
+  file.pipe(res);
+}
+
+async function handleLectures(req, res, url) {
+  const [id = "", action = ""] = url.pathname.slice("/api/lectures".length).split("/").filter(Boolean);
+  if (req.method === "GET") {
+    if (!id) {
+      const config = await readOrganizer();
+      const today = organizer.toIsoDate(new Date());
+      const classes = config.classes.filter((c) => !c.semester).map((c) => ({ code: c.code, name: c.name, lecture: organizer.estimateLecture(config, c, today) }));
+      const course = organizer.classNow(config);
+      return send(res, 200, {
+        lectures: await lectures.list(), classes, canTranscribe: lectures.canTranscribe(), folder: config.destination, isSample: organizerView(config).isSample,
+        now: { course, lecture: classes.find((c) => c.code === course)?.lecture || "" },
+      });
+    }
+    if (!action) return send(res, 200, await lectures.details(id));
+    if (action === "related") return send(res, 200, await lectures.related(id));
+    if (action === "audio") return sendAudio(req, res, await lectures.locate(id));
+  }
+  if (req.method === "POST") {
+    if (action === "audio") return send(res, 200, await lectures.append(id, Number(url.searchParams.get("offset")), await readRaw(req, 4 * 1024 * 1024)));
+    const body = await readBody(req);
+    if (id === "start" && !action) return send(res, 200, await lectures.start());
+    if (action === "finish") return send(res, 200, await lectures.finish(id, body));
+    if (action === "discard") return send(res, 200, await lectures.discard(id));
+    if (action === "retry") return send(res, 200, await lectures.retry(id));
+    if (action === "show" && reveal) {
+      reveal((await lectures.locate(id, body.path)).full);
+      return send(res, 200, { ok: true });
+    }
+  }
+  return send(res, 404, { error: "Not found" });
+}
+
+// ---------- API handlers ----------
+
+async function handleApi(req, res, url) {
+  const p = url.pathname;
+
+  if (p === "/api/organizer" || p.startsWith("/api/organizer/")) return handleOrganizer(req, res, p);
+  if (p.startsWith("/api/phone/")) return handlePhone(req, res, p);
+  if (p === "/api/find" && req.method === "POST") return handleFind(req, res);
+  if (p === "/api/reviews" || p.startsWith("/api/reviews/")) return handleReviews(req, res, p);
+  if (p === "/api/vault" || p.startsWith("/api/vault/")) return handleVault(req, res, p);
+  if (p === "/api/file/picture" && req.method === "GET") {
+    const { bytes, type } = await openPicture(await workspaceFile(url.searchParams.get("path"), url.searchParams.get("place") || ""));
+    res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin" });
+    return res.end(bytes);
+  }
+  if (p === "/api/file/show" && req.method === "POST" && reveal) {
+    const body = await readBody(req);
+    reveal(await workspaceFile(body.path, body.place));
+    return send(res, 200, { ok: true });
+  }
+  if (p === "/api/file/open" && req.method === "POST" && openFile) {
+    const body = await readBody(req);
+    const file = await workspaceFile(body.path, body.place);
+    if (!OPENABLE.has(path.extname(file).toLowerCase())) return send(res, 400, { error: "DAJ only opens documents and pictures in other apps. Use Show in folder for this one." });
+    await openFile(file);
+    return send(res, 200, { ok: true });
+  }
+  if (p === "/api/course" && req.method === "GET") return send(res, 200, await courses.view(url.searchParams.get("code")));
+  if (p === "/api/course/examples" && req.method === "POST") {
+    const body = await readBody(req);
+    const classes = await courses.withExamples(body.code, body.folder);
+    await writeJsonAtomic(ORGANIZER_FILE, organizer.normalizeConfig({ classes }, await readOrganizer()));
+    return send(res, 200, await courses.view(body.code));
+  }
+  if (p === "/api/course/locate" && req.method === "POST") {
+    const body = await readBody(req);
+    return send(res, 200, await courses.locate(String(body.query || "").slice(0, 300), body.course));
+  }
+  if (p === "/api/title" && req.method === "POST") {
+    const body = await readBody(req);
+    return send(res, 200, { title: readTitle(await askLocalJson(titleRequest(body), typeof body.model === "string" ? body.model : "")) });
+  }
+  if (p === "/api/lectures" || p.startsWith("/api/lectures/")) return handleLectures(req, res, url);
+
+  if (p === "/api/settings" && req.method === "GET") {
+    return send(res, 200, await readSettings());
+  }
+
+  if (p === "/api/settings" && req.method === "PUT") {
+    const body = await readBody(req);
+    const current = await readSettings();
+    const next = { ...current };
+    if (typeof body.serverUrl === "string") {
+      const base = cleanBase(body.serverUrl);
+      if (base && !isLocalUrl(base)) return send(res, 400, { error: "Only localhost model servers are allowed." });
+      next.serverUrl = base;
+    }
+    if (typeof body.model === "string") next.model = body.model;
+    if (typeof body.visionModel === "string") next.visionModel = body.visionModel;
+    for (const key of ["councilOn", "introSeen", "introAlways", "introSound"]) if (typeof body[key] === "boolean") next[key] = body[key];
+    if (Array.isArray(body.councilModels)) next.councilModels = body.councilModels.filter((m) => typeof m === "string");
+    if (typeof body.workspaceFolder === "string") next.workspaceFolder = body.workspaceFolder.trim().replace(/^"(.*)"$/, "$1");
+    await writeJsonAtomic(SETTINGS_FILE, next);
+    return send(res, 200, next);
+  }
+
+  // Status of the configured server, or auto-detect if none is configured.
+  if (p === "/api/status" && req.method === "GET") {
+    const settings = await readSettings();
+    if (!settings.serverUrl && engine) {
+      const view = { runtime: "DAJ's built-in AI", builtIn: true, detail: "" };
+      try {
+        const { base } = await modelServer(settings);
+        return send(res, 200, { ...view, serverUrl: base, ok: true, models: engine.models() });
+      } catch (err) {
+        return send(res, 200, { ...view, serverUrl: "", ok: false, models: [], detail: err.message });
+      }
+    }
+    if (settings.serverUrl) {
+      const r = await probe(settings.serverUrl);
+      return send(res, 200, { serverUrl: settings.serverUrl, runtime: runtimeName(settings.serverUrl), ...r });
+    }
+    for (const s of KNOWN_SERVERS) {
+      const r = await probe(s.url);
+      if (r.ok) {
+        const next = { ...settings, serverUrl: s.url };
+        if (!next.model && r.models[0]) next.model = r.models[0];
+        await writeJsonAtomic(SETTINGS_FILE, next);
+        return send(res, 200, { serverUrl: s.url, runtime: s.name, autoDetected: true, ...r });
+      }
+    }
+    return send(res, 200, {
+      serverUrl: "",
+      runtime: "",
+      ok: false,
+      models: [],
+      detail: "No local model server found on port 1234 (LM Studio) or 11434 (Ollama).",
+    });
+  }
+
+  if (p === "/api/vision" && req.method === "GET") return send(res, 200, await visionModels());
+
+  // Stream a chat answer from one local model. Body: { model, messages }
+  if (p === "/api/chat" && req.method === "POST") {
+    const body = await readBody(req);
+    let server;
+    try {
+      server = await modelServer(await readSettings());
+    } catch (err) {
+      return send(res, 502, { error: err.message });
+    }
+    const { base } = server;
+    if (!base || !isLocalUrl(base)) {
+      return send(res, 400, { error: "No local model server is connected. DAJ never falls back to a cloud model." });
+    }
+    if (typeof body.model !== "string" || !Array.isArray(body.messages)) {
+      return send(res, 400, { error: "model and messages are required." });
+    }
+    const upstreamController = new AbortController();
+    res.on("close", () => upstreamController.abort());
+    let upstream;
+    try {
+      upstream = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...server.headers },
+        body: JSON.stringify({ model: body.model, messages: body.messages, stream: true }),
+        signal: upstreamController.signal,
+      });
+    } catch (err) {
+      return send(res, 502, { error: `Could not reach the local model server at ${base}.` });
+    }
+    if (!upstream.ok || !upstream.body) {
+      const text = await upstream.text().catch(() => "");
+      return send(res, 502, { error: `The local server returned HTTP ${upstream.status}. ${text.slice(0, 300)}` });
+    }
+    res.writeHead(200, {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-DAJ-Server": base,
+      "X-DAJ-Model": body.model,
+    });
+    const decoder = new TextDecoder();
+    let buffer = "";
+    try {
+      for await (const chunk of upstream.body) {
+        buffer += decoder.decode(chunk, { stream: true });
+        let idx;
+        while ((idx = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, idx).trim();
+          buffer = buffer.slice(idx + 1);
+          if (!line.startsWith("data:")) continue;
+          const data = line.slice(5).trim();
+          if (data === "[DONE]") continue;
+          try {
+            const json = JSON.parse(data);
+            const delta = json.choices?.[0]?.delta?.content;
+            if (delta) res.write(delta);
+          } catch {
+            /* ignore partial lines */
+          }
+        }
+      }
+    } catch (err) {
+      if (!upstreamController.signal.aborted) res.write("\n\n[DAJ: the stream from the local model was interrupted.]");
+    }
+    return res.end();
+  }
+
+  // ----- conversations (saved as JSON files in data/conversations) -----
+  if (p === "/api/conversations" && req.method === "GET") {
+    const names = (await fsp.readdir(CONV_DIR)).filter((n) => n.endsWith(".json"));
+    const list = [];
+    for (const n of names) {
+      try {
+        const c = JSON.parse(await fsp.readFile(path.join(CONV_DIR, n), "utf8"));
+        list.push({ id: c.id, title: c.title, updatedAt: c.updatedAt, course: c.course || "" });
+      } catch {
+        /* skip unreadable file */
+      }
+    }
+    list.sort((a, b) => b.updatedAt - a.updatedAt);
+    return send(res, 200, list);
+  }
+
+  const convMatch = p.match(/^\/api\/conversations\/([^/]+)$/);
+  if (convMatch) {
+    const id = safeId(convMatch[1]);
+    if (!id) return send(res, 400, { error: "Bad conversation id." });
+    const file = path.join(CONV_DIR, `${id}.json`);
+    if (req.method === "GET") {
+      try {
+        return send(res, 200, JSON.parse(await fsp.readFile(file, "utf8")));
+      } catch {
+        return send(res, 404, { error: "Conversation not found." });
+      }
+    }
+    if (req.method === "PUT") {
+      const body = await readBody(req);
+      body.id = id;
+      await writeJsonAtomic(file, body);
+      return send(res, 200, { ok: true });
+    }
+    if (req.method === "DELETE") {
+      await fsp.rm(file, { force: true });
+      return send(res, 200, { ok: true });
+    }
+  }
+
+  // Text of a PDF or Word file picked in the browser. The file itself isn't saved.
+  if (p === "/api/extract" && req.method === "POST") {
+    return send(res, 200, await reader.extractText(await readRaw(req, reader.MAX_BYTES), fileNameOf(req), { maxChars: MAX_FILE_CHARS }));
+  }
+
+  // ----- workspace folder: read-only listing and preview of ONE user-chosen folder -----
+  if (p === "/api/files" && req.method === "GET") {
+    const settings = await readSettings();
+    if (!settings.workspaceFolder) return send(res, 200, { folder: "", entries: [] });
+    const dir = insideWorkspace(settings.workspaceFolder, url.searchParams.get("path") || ".");
+    if (!dir) return send(res, 400, { error: "That path is outside your chosen folder." });
+    try {
+      const dirents = await fsp.readdir(dir, { withFileTypes: true });
+      const entries = [];
+      for (const d of dirents.slice(0, MAX_LIST)) {
+        if (d.name.startsWith(".")) continue;
+        const full = path.join(dir, d.name);
+        let size = 0;
+        try {
+          size = d.isFile() ? (await fsp.stat(full)).size : 0;
+        } catch {
+          /* ignore */
+        }
+        const ext = path.extname(d.name).toLowerCase();
+        entries.push({
+          name: d.name,
+          path: path.relative(path.resolve(settings.workspaceFolder), full).split(path.sep).join("/"),
+          dir: d.isDirectory(),
+          size,
+          readable: d.isFile() && (TEXT_EXTENSIONS.has(ext) || reader.DOC_EXT.has(ext)),
+          picture: d.isFile() && PICTURE_EXT.has(ext),
+        });
+      }
+      entries.sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1));
+      return send(res, 200, {
+        folder: settings.workspaceFolder,
+        path: path.relative(path.resolve(settings.workspaceFolder), dir).split(path.sep).join("/"),
+        entries,
+        truncated: dirents.length > MAX_LIST,
+      });
+    } catch (err) {
+      return send(res, 400, { error: `DAJ could not open that folder: ${err.code || err.message}` });
+    }
+  }
+
+  if (p === "/api/file" && req.method === "GET") {
+    const file = await workspaceFile(url.searchParams.get("path"), url.searchParams.get("place") || "");
+    const ext = path.extname(file).toLowerCase();
+    if (reader.DOC_EXT.has(ext)) {
+      try {
+        return send(res, 200, { name: path.basename(file), ...(await reader.extractFile(file, { maxChars: MAX_FILE_CHARS })) });
+      } catch (err) {
+        return send(res, err.status || 400, { error: err.status ? err.message : `DAJ could not read that file: ${err.code || err.message}` });
+      }
+    }
+    if (!TEXT_EXTENSIONS.has(ext)) {
+      return send(res, 415, { error: `DAJ can read plain-text, PDF, and Word (.docx) files. ${ext || "This file type"} is not supported yet.` });
+    }
+    try {
+      const text = await fsp.readFile(file, "utf8");
+      return send(res, 200, {
+        name: path.basename(file),
+        text: text.slice(0, MAX_FILE_CHARS),
+        truncated: text.length > MAX_FILE_CHARS,
+        totalChars: text.length,
+      });
+    } catch (err) {
+      return send(res, 400, { error: `DAJ could not read that file: ${err.code || err.message}` });
+    }
+  }
+
+  return send(res, 404, { error: "Not found" });
+}
+
+// ---------- static files ----------
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".json": "application/json",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".wasm": "application/wasm",
+};
+
+async function serveStatic(req, res, url) {
+  const rel = url.pathname === "/" ? "/index.html" : url.pathname;
+  const vendor = "/vendor/pdfjs/";
+  const dir = rel.startsWith(vendor) ? PDFJS_DIR : PUBLIC_DIR;
+  const file = insideWorkspace(dir, "./" + decodeURIComponent(rel.startsWith(vendor) ? rel.slice(vendor.length) : rel));
+  if (!file) return send(res, 403, "Forbidden");
+  try {
+    const data = await fsp.readFile(file);
+    res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream" });
+    res.end(data);
+  } catch {
+    send(res, 404, "Not found");
+  }
+}
+
+// ---------- server ----------
+
+const server = http.createServer(async (req, res) => {
+  // Only answer to DAJ's own address, so a website can't reach it under another name.
+  if (![`127.0.0.1:${PORT}`, `localhost:${PORT}`].includes(req.headers.host)) {
+    return send(res, 403, { error: "Unknown host." });
+  }
+  // Block other websites in your browser from calling DAJ's API.
+  const origin = req.headers.origin;
+  if (origin && origin !== `http://127.0.0.1:${PORT}` && origin !== `http://localhost:${PORT}`) {
+    return send(res, 403, { error: "Cross-site requests are not allowed." });
+  }
+  const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
+  try {
+    if (url.pathname.startsWith("/api/")) return await handleApi(req, res, url);
+    return await serveStatic(req, res, url);
+  } catch (err) {
+    if (!res.headersSent) send(res, err.status || 500, { error: err.message || "Server error" });
+    else res.end();
+  }
+});
+
+/** Used by the desktop app. Port 0 picks any free port. Returns the port in use. */
+async function startServer(options) {
+  engine = options.engine || null;
+  reveal = options.reveal || null;
+  openFile = options.openFile || null;
+  onNewFiles = options.onNewFiles || null;
+  await ensureDirs();
+  openLectures(options.speech);
+  inbox.start();
+  vault.auto();
+  await new Promise((resolve, reject) => server.once("error", reject).listen(options.port, "127.0.0.1", resolve));
+  PORT = server.address().port;
+  return PORT;
+}
+
+if (require.main === module) {
+  server.on("error", (err) => {
+    if (err.code === "EADDRINUSE") {
+      console.log(`DAJ seems to be running already. Open http://127.0.0.1:${PORT} in your browser.`);
+    } else {
+      console.error("DAJ could not start:", err.message);
+    }
+    process.exit(1);
+  });
+  ensureDirs().then(() => {
+    openLectures(null); // the speech engine comes with the desktop app
+    inbox.start();
+    server.listen(PORT, "127.0.0.1", () => {
+      console.log(`DAJ is running at http://127.0.0.1:${PORT}`);
+      console.log("It only listens on this computer and only talks to local model servers.");
+      console.log("Press Ctrl+C to stop.");
+    });
+  });
+}
+
+module.exports = { isLocalUrl, insideWorkspace, startServer, stopHelpers: () => { inbox.close(); phone.close(); if (lectures) lectures.close(); } };
