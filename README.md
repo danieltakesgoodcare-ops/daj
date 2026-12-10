@@ -175,16 +175,18 @@ Ask your professor first. Some classes and schools don't allow recording.
 
 ## How DAJ was made
 
-**Daniel Johnson** came up with DAJ, wrote the original plan, chose the features, and directed the build through prompts, feedback, and reworks. AI tools wrote the code.
+**Daniel Johnson** came up with DAJ, wrote the original plan, chose the features, and directed every version through prompts, testing, feedback, and reworks. AI tools wrote the code. Getting here took a lot of tries:
 
-1. **The plan:** a local file assistant that sorts class files, records lectures, and has several AI models review a draft, with a DJ being chased by a bomb as the intro.
-2. **Add-on version:** a file organizer designed to run inside [LibreChat](https://github.com/LibreChat-AI/LibreChat), made with OpenAI's Codex (GPT-6 Luna). It shaped the copy-only rules and the list of features, but it isn't part of this app.
-3. **This app:** one program with everything inside, so people don't have to install developer tools. Claude (Opus 5.5), in [Claude Code](https://claude.com/claude-code), wrote the code, tests, instructions, and video under Daniel's direction.
-4. **Reworks:** eight more features were added to the original plan, including the watched folder, model council, and Obsidian copies. Class pages, older semesters, and opening files by asking came after trying the app. The tour was recorded again with a new voice.
+1. **The plan:** Daniel worked through the first idea with Google's [Gemini](https://gemini.google.com): a local file assistant that sorts class files, records lectures, and has several AI models review a draft, with a DJ being chased by a bomb as the intro.
+2. **Training a model:** he used [Soup](https://github.com/MakazhanAlpamys/Soup) to fine-tune a small Qwen 2.5 model for sorting files. That model isn't in DAJ.
+3. **First prototypes:** with OpenAI's [Codex](https://openai.com/codex/), he tried a web page, a Windows app, a setup inside LM Studio's [Bionic](https://lmstudio.ai/docs/bionic/quick-start), and an add-on for [LibreChat](https://github.com/LibreChat-AI/LibreChat). These shaped the form for each file, the copy-only rules, and the idea of chat beside your files.
+4. **App builders:** he tried versions of the idea in [Base44](https://base44.com), [Dyad](https://www.dyad.sh), [Lovable](https://lovable.dev), [Blink](https://blink.new), [Freebuff](https://freebuff.com), and [Google AI Studio](https://aistudio.google.com).
+5. **The starting point for this app:** [Perplexity Computer](https://www.perplexity.ai/computer) built the first DAJ v0.1, based on the Lovable chat page. It had local chat, text attachments, the model council, and a read-only folder view.
+6. **This app:** Claude (Opus 5.5), in [Claude Code](https://claude.com/claude-code), built on that v0.1. It added the organizer, PDF and photo reading, built-in AI, lectures, draft reviews, Obsidian copies, class pages, and the DJ intro, and packed it all into one Windows app. It also made the tests, instructions, and tour video.
 
 ## Credits
 
-DAJ stands on other people's open-source work. Thank you to everyone who makes these. They didn't work on DAJ directly and don't endorse it.
+DAJ stands on other people's work. Thank you to everyone who made these projects, tools, and posts. Being listed here doesn't mean they worked with Daniel or endorse DAJ.
 
 **Inside the app**
 
@@ -208,6 +210,26 @@ DAJ stands on other people's open-source work. Thank you to everyone who makes t
 
 - [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad (Apache 2.0) is the narrator's voice.
 - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) by the k2-fsa team (Apache 2.0) runs it.
+
+**Tools used along the way**
+
+None of these run inside DAJ today. Code from Perplexity Computer's v0.1 is still part of the app.
+
+| Tool | Made by | What it was used for |
+|---|---|---|
+| Gemini and Google AI Studio | Google | Planning, and a prototype |
+| [Soup](https://github.com/MakazhanAlpamys/Soup) (Apache 2.0) | Alpamys Makazhan | Fine-tuning a test model |
+| ChatGPT and Codex | OpenAI | Early prototypes and the project brief |
+| LM Studio and Bionic | LM Studio | Testing local models, and the idea for the layout |
+| [LibreChat](https://github.com/LibreChat-AI/LibreChat) (MIT) | LibreChat contributors | The app an earlier add-on was designed for |
+| [Dyad](https://github.com/dyad-sh/dyad) | Dyad and contributors | Trying to build the app |
+| Base44, Lovable, Blink, and Freebuff | Their own teams | Prototypes |
+| Perplexity Computer | Perplexity | The first DAJ v0.1 |
+| Claude Code | Anthropic | This app |
+
+**Posts saved during the research**
+
+Thanks to the people sharing AI tools and tips on Instagram: [@alex.nex.tech](https://www.instagram.com/reel/Dgq9fI7Ie9U/) (a post about Soup), [@aziskig](https://www.instagram.com/p/DgtNleCE2x4/), [@stilesai](https://www.instagram.com/reel/DgaPiT5BgbB/), [@studyingwithjake](https://www.instagram.com/reel/DgtXpHgtzPy/), [@aadit.yaai](https://www.instagram.com/reel/Dgr-mIqiVeq/), [@ai_vanta_ai](https://www.instagram.com/reel/DgteMXqIa2A/), [@andrew.collins.ai](https://www.instagram.com/reel/DguVAnTMuHO/), [@maxtalkstech_](https://www.instagram.com/p/DeNzwjAs-MS/), [@rahul_codes](https://www.instagram.com/p/DeNzxAuMa96/), [@lindseysznn](https://www.instagram.com/reel/DgskHmKhTjK/), [@polyai57](https://www.instagram.com/p/DgskCu0MOUu/), [@perplexity](https://www.instagram.com/p/DcU3HEjAxFU/), [@lovable.dev](https://www.instagram.com/p/DgfVxzmg3Mk/), [@freebuffhq](https://www.instagram.com/p/Dgjc9efALi2/), [@superappai](https://www.instagram.com/p/Df1yB39g0MA/), and [@workshopai_](https://www.instagram.com/p/DgplqtigdtP/).
 
 **Works with or inspired by:** DAJ can copy files to [Obsidian](https://obsidian.md) and use models from [LM Studio](https://lmstudio.ai) or Ollama. The DJ intro was inspired by the game Jetpack Joyride, but uses its own drawings.
 
