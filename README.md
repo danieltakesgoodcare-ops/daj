@@ -8,6 +8,8 @@ A free, open-source assistant for your class files. DAJ sorts them into class fo
 
 This is version 0.1, an early version. It has been tested mostly with made-up files, so check its suggestions.
 
+See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it uses](#credits).
+
 ## Get DAJ (Windows)
 
 You need 64-bit Windows 10 or 11 and about 5 GB of free space. A graphics card makes the AI much faster.
@@ -170,3 +172,43 @@ Ask your professor first. Some classes and schools don't allow recording.
 - Encrypted sharing links for files and chats, emailing yourself a file, and due-date reminders.
 - Copying new files without asking you first.
 - A Mac app, and phone import for Android and Mac.
+
+## How DAJ was made
+
+**Daniel Johnson** came up with DAJ, wrote the original plan, chose the features, and directed the build through prompts, feedback, and reworks. AI tools wrote the code.
+
+1. **The plan:** a local file assistant that sorts class files, records lectures, and has several AI models review a draft, with a DJ being chased by a bomb as the intro.
+2. **Add-on version:** a file organizer designed to run inside [LibreChat](https://github.com/LibreChat-AI/LibreChat), made with OpenAI's Codex (GPT-6 Luna). It shaped the copy-only rules and the list of features, but it isn't part of this app.
+3. **This app:** one program with everything inside, so people don't have to install developer tools. Claude (Opus 5.5), in [Claude Code](https://claude.com/claude-code), wrote the code, tests, instructions, and video under Daniel's direction.
+4. **Reworks:** eight more features were added to the original plan, including the watched folder, model council, and Obsidian copies. Class pages, older semesters, and opening files by asking came after trying the app. The tour was recorded again with a new voice.
+
+## Credits
+
+DAJ stands on other people's open-source work. Thank you to everyone who makes these. They didn't work on DAJ directly and don't endorse it.
+
+**Inside the app**
+
+| Project | Made by | What it does in DAJ | License |
+|---|---|---|---|
+| [Electron](https://github.com/electron/electron) 45.7.0 | OpenJS Foundation and Electron contributors | The app window. It includes Chromium and Node.js. | MIT |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) b13132 | Georgi Gerganov and the ggml authors | Runs the AI models on your computer | MIT |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) b5907 | Georgi Gerganov and the ggml authors | Runs the lecture transcripts | MIT |
+| [Whisper](https://github.com/openai/whisper) small.en | OpenAI | The speech-to-text model | MIT |
+| [Silero VAD](https://github.com/snakers4/silero-vad) 6.2.0 | Silero Team | Finds the parts of a recording with speech | MIT |
+| [PDF.js](https://github.com/mozilla/pdf.js) 6.5.438 | Mozilla and contributors | Reads PDFs | Apache 2.0 |
+
+**AI models**
+
+| Model | Made by | How it's used | License |
+|---|---|---|---|
+| [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B) | Qwen team, Alibaba | The default model, downloaded by **Get the AI model** from [Ollama](https://github.com/ollama/ollama)'s library | Apache 2.0 |
+| [Gemma 4 12B](https://huggingface.co/google/gemma-4-12B-it) | Google DeepMind | An optional second model, used in testing and in the tour. It isn't included in the download. | Apache 2.0 |
+
+**The tour video**
+
+- [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad (Apache 2.0) is the narrator's voice.
+- [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) by the k2-fsa team (Apache 2.0) runs it.
+
+**Works with or inspired by:** DAJ can copy files to [Obsidian](https://obsidian.md) and use models from [LM Studio](https://lmstudio.ai) or Ollama. The DJ intro was inspired by the game Jetpack Joyride, but uses its own drawings.
+
+DAJ's own code uses the [MIT license](LICENSE). The full license texts for the parts inside the app come with the download.
