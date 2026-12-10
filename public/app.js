@@ -1,4 +1,4 @@
-// DAJ v0.1 front end. Plain JavaScript, no build step.
+// DAJ front end. Plain JavaScript, no build step.
 "use strict";
 
 const TEXT_EXTENSIONS = [

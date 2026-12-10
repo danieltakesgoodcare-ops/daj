@@ -6,15 +6,15 @@ A free, open-source assistant for your class files. DAJ sorts them into class fo
 
 **[▶ Watch the 6-minute tour](https://danieltakesgoodcare-ops.github.io/daj/)** · **[Download for Windows](https://github.com/danieltakesgoodcare-ops/daj/releases/latest)** · **[Join the Discord](https://discord.gg/xYjCWYP59t)** · **[Report a problem or ask for a feature](https://github.com/danieltakesgoodcare-ops/daj/issues)**
 
-This is version 0.1, an early version. It has been tested mostly with made-up files, so check its suggestions.
+This is version 0.2, an early version. It has been tested mostly with made-up files, so check its suggestions.
 
 See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it uses](#credits).
 
 ## Get DAJ (Windows)
 
-You need 64-bit Windows 10 or 11 and about 5 GB of free space. A graphics card makes the AI much faster.
+You need 64-bit Windows 10 or 11 and about 6 GB of free space. A graphics card makes the AI much faster.
 
-1. Download `DAJ-0.1.0-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
+1. Download `DAJ-0.2.0-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
 2. In the `DAJ` folder, double-click **Get the AI model**. It downloads the AI once, about 3.3 GB. After that, DAJ works offline.
 3. Double-click **DAJ**.
 
@@ -55,9 +55,9 @@ Then run **Get the AI model** in the new folder. To add other models, put each o
 
 Developers can still run `node server.js` (Node.js 22.13 or newer) with LM Studio or Ollama and open http://127.0.0.1:4747.
 
-To post a new version, change `version` in `package.json` and the text in `RELEASE_NOTES.md`, then push a matching tag such as `v0.1.1`. GitHub builds the app and adds it to the Releases page.
+To post a new version, change `version` in `package.json` and the text in `RELEASE_NOTES.md`, then push a matching tag such as `v0.2.1`. GitHub builds the app and adds it to the Releases page.
 
-## What works in v0.1 (tested)
+## What works (tested)
 
 | Feature | How it behaves |
 |---|---|
@@ -168,7 +168,7 @@ Ask your professor first. Some classes and schools don't allow recording.
 
 ## Talk to DAJ
 
-*New in the code. It will be in the next download, after 0.1.0.*
+*New in 0.2.0.*
 
 - Click **🎤 Talk**, ask your question, then click **Done talking**. Your words appear in the message box so you can fix them before you send. Press Esc to cancel. Questions can be up to two minutes long, in English.
 - Click **Read aloud** on any answer to hear it, or turn on **Read answers** to hear each new one. It's off at first, and DAJ never starts reading by itself while a lecture is recording.
@@ -177,7 +177,7 @@ Ask your professor first. Some classes and schools don't allow recording.
 
 ## Online models (optional)
 
-*New in the code. It will be in the next download, after 0.1.0.*
+*New in 0.2.0.*
 
 DAJ uses the AI on your computer unless you change it. If you want a bigger model, you can add your own key in **Settings and privacy**, **Online models**:
 
@@ -193,7 +193,7 @@ DAJ uses the AI on your computer unless you change it. If you want a bigger mode
 - Your key is locked to your Windows account and only sent to the service it's for. Never share it or post it.
 - Check each service's age rules and your school's AI rules first.
 
-This was tested with a pretend service, not yet with real keys.
+Online models were tested with a pretend service, not yet with real keys.
 
 ## Not built yet
 

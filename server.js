@@ -1,4 +1,4 @@
-// DAJ v0.1 - local-first research and project assistant.
+// DAJ - local-first research and project assistant.
 // Zero dependencies: needs only Node.js 18 or newer.
 // The server listens on 127.0.0.1 only and talks to model servers on this computer. The one exception is online.js,
 // which stays off until the user adds their own key and picks an online model.
