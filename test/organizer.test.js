@@ -6,7 +6,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const o = require("../organizer");
-const { createSample } = require("../sample");
+const { createSample } = require("./sample");
 
 async function setup(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "daj-test-")));
@@ -177,4 +177,50 @@ test("AI suggestions must name a real class", () => {
   for (const reply of ['{"course":"unknown","kind":"other","reason":""}', '{"course":"FAKE-1","kind":"notes"}', "sorry", ""]) {
     assert.equal(o.readSuggestion(config, "a.txt", reply).course, "", reply);
   }
+});
+
+test("a school schedule with several semesters keeps each one's classes, names, times and dates", () => {
+  const terms = o.parseTerms(`Sam Student 1234567
+Last Term Attended: 2026 Fall Semester School Status: Active
+2026 Fall Semester - Class Schedule
+Course Description Instructor Credits Grade Start Date End Date Status
+ABC-101 Intro to Maps Reed, Ana 4.00 A- 9/8/2026 12/20/2026 Completed
+ABC-102 Dropped Topics Reed, Ana 4.00 W 9/8/2026 12/20/2026 Dropped
+ABC-120L History of Design and Stone,
+Lee 1.00 9/8/2026 12/20/2026 Current
+
+Making Lab
+2027 Spring Semester - Class Schedule
+Course Description Section Instructor Meeting Day Meeting Time Start Date End date Building Room #
+XYZ-302 Advanced Kites
+& Lab WF700A Reed,
+Ana Wed/Fri 7:00 AM - 9:30 AM 1/4/2027 4/25/2027 Hall 1-337
+XYZ-441
+Wind Systems
+TR1000A Staff, Faculty Tue/Thu 10:00 AM - 11:20
+AM 1/4/2027 4/25/2027 Hall 1-235
+XYZ-474 Kite Design
+Project I TEMP Staff, Faculty Mon 7:00 AM - 7:05 AM 1/4/2027 4/25/2027 Campus 1`);
+  const none = { days: [], start: "", end: "" };
+  assert.deepEqual(terms, [
+    { semester: "Fall Semester - 2026", start: "2026-09-08", end: "2026-12-20", classes: [{ code: "ABC-101", name: "Intro to Maps", ...none }, { code: "ABC-120L", name: "History of Design and Making Lab", ...none }] },
+    { semester: "Spring Semester - 2027", start: "2027-01-04", end: "2027-04-25", classes: [
+      { code: "XYZ-302", name: "Advanced Kites & Lab", days: ["Wed", "Fri"], start: "07:00", end: "09:30" },
+      { code: "XYZ-441", name: "Wind Systems", days: ["Tue", "Thu"], start: "10:00", end: "11:20" },
+      { code: "XYZ-474", name: "Kite Design Project I", ...none },
+    ] },
+  ]);
+  assert.deepEqual(o.parseTerms("STG-242 Statics\nFall 2026\nMWF 10:00-11:15 AM"), [], "a syllabus isn't a schedule");
+  assert.deepEqual(o.parseSchedule("XYZ-302 Kites WF700A Wed/Fri 7:00 AM - 9:30 AM").map((c) => c.code), ["XYZ-302"]);
+});
+
+test("app and code folders are skipped, unless one is the folder being organized", async (t) => {
+  const { config } = await setup(t);
+  const repo = path.join(config.inbox, "My app", "code");
+  fs.mkdirSync(path.join(repo, ".git"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "STG-242.test.js"), "STG-242");
+  const scan = await o.scan(config);
+  assert.equal(scan.files.length, 13);
+  assert.deepEqual(scan.skipped.software, [path.join("My app", "code")]);
+  assert.deepEqual((await o.scan({ ...config, inbox: repo })).files.map((f) => f.path), ["STG-242.test.js"]);
 });

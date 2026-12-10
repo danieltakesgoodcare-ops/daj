@@ -63,7 +63,7 @@ function createVault({ dir, getConfig, obsidianList = process.env.APPDATA ? path
     if (path.parse(folder).root === folder) throw fail(`Pick a specific folder for the ${what}, not a whole drive.`);
     const destination = config.destination ? await organizer.realish(config.destination) : "";
     if (destination && (organizer.within(destination, folder) || organizer.within(folder, destination))) throw fail(`The ${what} and your organized files need to be in separate folders.`);
-    if (config.inbox && organizer.within(folder, await organizer.realish(config.inbox))) throw fail(`The ${what} can't be inside the folder you're organizing, or DAJ would see its own copies as new files.`);
+    for (const source of [config.inbox, ...(config.sources || [])].filter(Boolean)) if (organizer.within(folder, await organizer.realish(source))) throw fail(`The ${what} can't be inside the folder you're organizing, or DAJ would see its own copies as new files.`);
     if (config.reference && organizer.within(folder, await organizer.realish(config.reference))) throw fail("Your reference folder is protected, so DAJ can't save files inside it.");
     if (other && (organizer.within(folder, other) || organizer.within(other, folder))) throw fail("Keep your private vault and the shared library in separate folders, so private notes are never shared by accident.");
     return folder;

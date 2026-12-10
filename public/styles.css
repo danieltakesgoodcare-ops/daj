@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light dark; /* scrollbars and pickers follow the theme too */
   --bg: #f7f6f3;
   --panel: #ffffff;
   --sidebar: #efede8;
@@ -313,3 +314,14 @@ body.dropping::after { content: "Drop files here"; position: fixed; inset: 12px;
 .online-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .online-controls input { width: 80px; }
 .online-paid { display: block; margin-top: 8px; font-size: 13px; }
+
+.organizer { position: relative; } /* keeps hidden file pickers inside, so the page gets no second scrollbar */
+.org-terms { display: grid; gap: 10px; }
+.org-terms .org-check { align-items: flex-start; margin: 0; }
+.org-terms .hint { margin: 0; }
+.org-terms .org-replace { border-top: 1px solid var(--border); padding-top: 10px; }
+.org-source { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.org-source input { flex: 1 1 100%; }
+.org-add-source { margin: 8px 0; }
+.org-aka { display: flex; align-items: center; gap: 8px; flex: 1; font-size: 14px; white-space: nowrap; }
+.org-aka input { flex: 1; min-width: 0; }

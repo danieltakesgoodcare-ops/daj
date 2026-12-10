@@ -11,9 +11,7 @@ const crypto = require("crypto");
 const organizer = require("./organizer");
 const reader = require("./reader");
 const { openPicture, PICTURE_EXT } = require("./photo");
-const { createSample } = require("./sample");
 const { createLectures } = require("./lectures");
-const { createPhone } = require("./phone");
 const { createInbox } = require("./inbox");
 const { createVault } = require("./vault");
 const search = require("./search");
@@ -31,11 +29,10 @@ const DATA_DIR = process.env.DAJ_DATA || path.join(ROOT, "data");
 const CONV_DIR = path.join(DATA_DIR, "conversations");
 const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
 const ORGANIZER_FILE = path.join(DATA_DIR, "organizer.json");
-const SAMPLE_DIR = path.join(DATA_DIR, "sample");
+const SAMPLE_DIR = path.join(DATA_DIR, "sample"); // made by DAJ 0.2 and older
 let lectures = null;
 let voice = createVoice({ dir: path.join(DATA_DIR, "voice") }); // the engines come with the desktop app
 let online = createOnline({ file: path.join(DATA_DIR, "online.json") }); // off without the desktop app, which protects the keys
-const phone = createPhone({ dir: DATA_DIR, getConfig: readOrganizer, root: process.env.DAJ_PHONE_ROOT || "" }); // the folder is only for tests
 const vault = createVault({ dir: DATA_DIR, getConfig: readOrganizer });
 const REVIEW_DIR = path.join(DATA_DIR, "reviews");
 let onNewFiles = null; // gets your attention, when running as the desktop app
@@ -231,7 +228,9 @@ async function readOrganizer() {
     throw err;
   }
   try {
-    return organizer.normalizeConfig(JSON.parse(raw));
+    const config = organizer.normalizeConfig(JSON.parse(raw));
+    // DAJ used to offer made-up files to try. A setup still using them starts fresh.
+    return config.inbox && insideWorkspace(SAMPLE_DIR, config.inbox) !== null ? organizer.normalizeConfig({}) : config;
   } catch {
     throw Object.assign(new Error(`DAJ's saved organizer setup can't be read. Fix or remove ${ORGANIZER_FILE}.`), { status: 500 });
   }
@@ -239,11 +238,7 @@ async function readOrganizer() {
 
 const courses = createCourses({ getConfig: readOrganizer });
 
-const organizerView = (config) => ({
-  config,
-  kinds: organizer.KINDS,
-  isSample: !!config.inbox && insideWorkspace(SAMPLE_DIR, config.inbox) !== null,
-});
+const organizerView = (config) => ({ config, kinds: organizer.KINDS });
 
 /** Which local models can look at pictures, and which one DAJ will use. */
 async function visionModels() {
@@ -307,26 +302,16 @@ async function handleOrganizer(req, res, p) {
     await inbox.seen(body.files);
     return send(res, 200, await inbox.view());
   }
-  if (p === "/api/organizer/sample") {
-    if ((await readOrganizer()).inbox) return send(res, 409, { error: "The organizer is already set up." });
-    const config = organizer.normalizeConfig(await createSample(SAMPLE_DIR));
-    await writeJsonAtomic(ORGANIZER_FILE, config);
-    inbox.check();
-    return send(res, 200, organizerView(config));
-  }
-  if (p === "/api/organizer/reset") {
-    await writeJsonAtomic(ORGANIZER_FILE, organizer.normalizeConfig({}));
-    inbox.check();
-    return send(res, 200, organizerView(await readOrganizer()));
-  }
   if (p === "/api/organizer/check") {
-    await organizer.resolveRoots(await readOrganizer());
+    const { missing } = await organizer.resolveRoots(await readOrganizer());
+    if (missing.length) return send(res, 400, { error: `This folder was not found: ${missing.join(", ")}. If it's a cloud folder, make sure its app is running.` });
     return send(res, 200, { ok: true });
   }
   if (p === "/api/organizer/names") return send(res, 200, organizer.exampleNames(await readOrganizer(), body.templates));
   if (p === "/api/organizer/schedule") {
     const text = String(body.text || "").slice(0, 200000);
-    return send(res, 200, { classes: body.document ? organizer.classesFromDocument(text) : organizer.parseSchedule(text) });
+    const terms = organizer.parseTerms(text);
+    return send(res, 200, { terms, classes: terms.length ? [] : body.document ? organizer.classesFromDocument(text) : organizer.parseSchedule(text) });
   }
   if (p === "/api/organizer/scan") return send(res, 200, await organizer.scan(await readOrganizer(), { protect: [ROOT, DATA_DIR], only: body.onlyNew ? (await inbox.view()).files : null }));
   if (p === "/api/organizer/suggest") {
@@ -477,29 +462,6 @@ async function workspaceFile(rel, place = "") {
   return real;
 }
 
-// ---------- iPhone ----------
-
-/** Answers with one JSON line per update, then a line with the result or an error. */
-async function handlePhone(req, res, p) {
-  if (req.method !== "POST") return send(res, 404, { error: "Not found" });
-  const body = await readBody(req);
-  let closed = false;
-  res.on("close", () => { closed = true; if (p === "/api/phone/look" && !res.writableFinished) phone.close(); });
-  const line = (value) => {
-    if (!res.headersSent) res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" });
-    if (!closed) res.write(JSON.stringify(value) + "\n");
-  };
-  try {
-    if (p === "/api/phone/look") line({ result: await phone.look(body, (seen) => line({ seen })) });
-    else if (p === "/api/phone/copy") line({ result: await phone.copy(body.ids, (photo) => line({ photo }), () => closed) });
-    else return send(res, 404, { error: "Not found" });
-  } catch (err) {
-    if (!res.headersSent) throw err;
-    line({ error: err.message });
-  }
-  return res.end();
-}
-
 // ---------- lectures ----------
 
 function openLectures(speech) {
@@ -539,7 +501,7 @@ async function handleLectures(req, res, url) {
       const classes = config.classes.filter((c) => !c.semester).map((c) => ({ code: c.code, name: c.name, lecture: organizer.estimateLecture(config, c, today) }));
       const course = organizer.classNow(config);
       return send(res, 200, {
-        lectures: await lectures.list(), classes, canTranscribe: lectures.canTranscribe(), folder: config.destination, isSample: organizerView(config).isSample,
+        lectures: await lectures.list(), classes, canTranscribe: lectures.canTranscribe(), folder: config.destination,
         now: { course, lecture: classes.find((c) => c.code === course)?.lecture || "" },
       });
     }
@@ -595,7 +557,6 @@ async function handleApi(req, res, url) {
   if (p === "/api/organizer" || p.startsWith("/api/organizer/")) return handleOrganizer(req, res, p);
   if (p === "/api/voice" || p.startsWith("/api/voice/")) return handleVoice(req, res, p);
   if (p === "/api/online" || p.startsWith("/api/online/")) return handleOnline(req, res, p);
-  if (p.startsWith("/api/phone/")) return handlePhone(req, res, p);
   if (p === "/api/find" && req.method === "POST") return handleFind(req, res);
   if (p === "/api/reviews" || p.startsWith("/api/reviews/")) return handleReviews(req, res, p);
   if (p === "/api/vault" || p.startsWith("/api/vault/")) return handleVault(req, res, p);
@@ -822,7 +783,7 @@ async function handleApi(req, res, url) {
         truncated: dirents.length > MAX_LIST,
       });
     } catch (err) {
-      return send(res, 400, { error: `DAJ could not open that folder: ${err.code || err.message}` });
+      return send(res, 400, { error: err.code === "ENOENT" ? "This folder was moved, renamed, or deleted. Press Browse to choose another, or Open my organized files." : err.code === "EPERM" || err.code === "EACCES" ? "Windows won't let DAJ open this folder. Choose another one." : `DAJ could not open that folder: ${err.code || err.message}` });
     }
   }
 
@@ -942,4 +903,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { isLocalUrl, insideWorkspace, startServer, stopHelpers: () => { inbox.close(); phone.close(); voice.close(); if (lectures) lectures.close(); } };
+module.exports = { isLocalUrl, insideWorkspace, startServer, stopHelpers: () => { inbox.close(); voice.close(); if (lectures) lectures.close(); } };

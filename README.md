@@ -14,7 +14,7 @@ See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it use
 
 You need 64-bit Windows 10 or 11 and about 6 GB of free space. A graphics card makes the AI much faster.
 
-1. Download `DAJ-0.2.0-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
+1. Download `DAJ-0.2.1-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
 2. In the `DAJ` folder, double-click **Get the AI model**. It downloads the AI once, about 3.3 GB. After that, DAJ works offline.
 3. Double-click **DAJ**.
 
@@ -55,7 +55,7 @@ Then run **Get the AI model** in the new folder. To add other models, put each o
 
 Developers can still run `node server.js` (Node.js 22.13 or newer) with LM Studio or Ollama and open http://127.0.0.1:4747.
 
-To post a new version, change `version` in `package.json` and the text in `RELEASE_NOTES.md`, then push a matching tag such as `v0.2.1`. GitHub builds the app and adds it to the Releases page.
+To post a new version, change `version` in `package.json` and the text in `RELEASE_NOTES.md`, then push a matching tag such as `v0.2.2`. GitHub builds the app and adds it to the Releases page.
 
 ## What works (tested)
 
@@ -78,46 +78,45 @@ To post a new version, change `version` in `package.json` and the text in `RELEA
 | Lectures | Records a class, makes a transcript, and shows related notes. See below. |
 | Privacy | The DAJ server listens on 127.0.0.1 only and blocks requests from other websites. |
 
-Run `npm test` to check the organizer, file reading, lectures, iPhone import, search, course pages, draft comparison, and Obsidian copies (it uses temporary folders only). Run `npm run test:app` while DAJ is running to check chat and the local model connection.
+Run `npm test` to check the organizer, file reading, lectures, search, course pages, draft comparison, and Obsidian copies (it uses temporary folders only). Run `npm run test:app` while DAJ is running to check chat and the local model connection.
 
 ## Organize files
 
-Click **Organize files**. To try it safely, choose **Use sample files**, which makes a few made-up class files inside DAJ's `data` folder.
+Click **Organize files**.
 
-1. **Folders:** pick the folder to organize, where copies go (by default, a `DAJ` folder in Downloads), and the semester. You can also name a reference folder, which DAJ never organizes or changes.
-2. **Classes and projects:** add a project by name for anything that isn't a class; its files go in `Projects`. For classes, choose your schedule or syllabus files (PDF, Word, or text), paste the text, or add classes by hand. Check the days and times DAJ found. For an older schedule, type its semester first, and those classes get their own semester folder.
+1. **Folders:** pick the folder to organize, add more folders if you want, where copies go (by default, a `DAJ` folder in Downloads), and the semester. You can also name a reference folder, which DAJ never organizes or changes.
+2. **Classes and projects:** add a project by name for anything that isn't a class; its files go in `Projects`. For classes, choose your schedule or syllabus files (PDF, Word, or text), paste the text, or add classes by hand. Check the days and times DAJ found. If a schedule covers several semesters, DAJ asks which ones you want and fills in the semester dates. Classes from another semester get their own semester folder. In **Also called**, add nicknames you use for a class, such as DOE, so files and folders with that name match it.
 3. **Names:** set a naming rule for each type of file. The default photo rule makes names like `STG-242L8T5-11-22.jpg`.
-4. **iPhone photos (optional):** bring in class photos over USB. See below.
-5. **Review and copy:** check the suggestions, see every new path, then approve the copies.
+4. **Review and copy:** check the suggestions, see every new path, then approve the copies.
 
 Copies go into folders like **Spring Semester - 2027 / STG-242 / Class Photos**.
 
-**How files are matched:** a class code in the filename or folder, a class code near the start of a text, PDF, or Word file, the class name, or a photo taken during class time. Only files with the code in their filename or folder are ticked for you. **Ask AI** sends the names and first lines of unmatched files, and small copies of photos and scanned PDFs (first page), to the AI on your computer. It suggests a class and type, and flags photos that don't look like class material. Its guesses are never ticked for you, so check them.
+**How files are matched:** a class code or nickname in the filename or folder, a class code near the start of a text, PDF, or Word file, the class name, or a photo taken during class time. Only files with the code or nickname in their filename or folder are ticked for you. **Ask AI** sends the names and first lines of unmatched files, and small copies of photos and scanned PDFs (first page), to the AI on your computer. It suggests a class and type, and flags photos that don't look like class material. Its guesses are never ticked for you, so check them.
 
 **Safety:** originals are never moved, renamed, changed, or deleted. Existing files are never overwritten. Each copy is compared with its original and listed in `DAJ_Copy_Log.csv`. Exact duplicates are flagged and left unticked.
 
-**Limits:** up to 2,000 files per scan. PowerPoint and older .doc files can't be read yet, so they're matched by name or folder. iPhone HEIC photos need Windows' HEIF and HEVC extensions from the Microsoft Store. For PDFs, the organizer checks the first two pages. Files over 50 MB aren't read, but can still be organized. Lecture numbers marked "estimate" are counted from the first day of the semester and don't subtract holidays. Files that are only in OneDrive or iCloud are skipped.
+**Limits:** up to 2,000 files per scan. Folders that hold an app or a code project are skipped. To sort one, choose it as the folder to organize. PowerPoint and older .doc files can't be read yet, so they're matched by name or folder. iPhone HEIC photos need Windows' HEIF and HEVC extensions from the Microsoft Store. For PDFs, the organizer checks the first two pages. Files over 50 MB aren't read, but can still be organized. Lecture numbers marked "estimate" are counted from the first day of the semester and don't subtract holidays. Files that are only in OneDrive or iCloud are skipped.
 
 ## Add files
 
-Press **Add files**, or drop files anywhere on the Organize files screen. DAJ copies them into the folder you're organizing and shows them ready to sort. Dropping files on chat attaches them to your message instead, and dropping one on Review a draft opens it as your draft.
+Press **Add files**, or drop files anywhere on the Organize files screen. DAJ copies them into the first folder you're organizing and shows them ready to sort. Dropping files on chat attaches them to your message instead, and dropping one on Review a draft opens it as your draft.
 
 ## New files
 
-While DAJ is open, it checks the folder you're organizing every 10 seconds. Once a file has finished arriving (usually within 20 seconds), **Organize files** shows how many are new and the taskbar button lights up. Press **Sort new files** to set the class, type, lecture, topic, and date for just those, then approve the copies as usual. Files that arrived while DAJ was closed show up the next time you open it.
+While DAJ is open, it checks the folders you're organizing about every 10 seconds. Once a file has finished arriving (usually within 20 seconds), **Organize files** shows how many are new and the taskbar button lights up. Press **Sort new files** to set the class, type, lecture, topic, and date for just those, then approve the copies as usual. Files that arrived while DAJ was closed show up the next time you open it.
 
-Pick Downloads as the folder if you save email attachments there or send photos with Phone Link. DAJ doesn't connect to your email. To turn this off, untick **Tell me when new files arrive in this folder** in the Folders step.
+Pick Downloads as the folder if you save email attachments there or send photos with Phone Link. DAJ doesn't connect to your email. To turn this off, untick **Tell me when new files arrive in these folders** in the Folders step.
 
-## Bring in iPhone photos (Windows)
+## Notes from Squid, Google Drive, or OneDrive
 
-1. Fill in your folders and classes first, with class days and times.
-2. Plug the iPhone in with its cable, unlock it, and tap **Trust** or **Allow** if it asks.
-3. In **Organize files**, open **iPhone photos**, choose the dates, and press **Look for photos**. DAJ ticks the ones taken during class. You can also show the others and tick those.
-4. Press **Copy**. The photos go in a `From iPhone` folder inside the folder you're organizing, and DAJ opens the review step, where its AI can check what's in them.
+DAJ can organize any folder that syncs to this computer. It doesn't sign in to your cloud account.
 
-DAJ only copies. It never changes or deletes anything on the phone, and it remembers what it already copied.
+1. Install your cloud's app, such as Google Drive for desktop, and let the files sync to this computer.
+2. In **Organize files**, step 1, press **Add another folder** and choose the folder with your notes.
 
-**Limits:** listing photos worked with a real iPhone, but the phone often stopped sharing its photos. Copying is tested only with a folder laid out like one. A phone with thousands of photos can take a few minutes to list. Photos stored only in iCloud aren't on the phone, so DAJ can't see them. Videos are skipped. If photos won't copy, set **Transfer to Mac or PC** to **Keep Originals** in the iPhone's Photos settings.
+For [Squid](https://squidnotes.com), choose the folder where it exports PDFs. DAJ skips Squid's own `.squidnote` backups, because only Squid can open them. Handwritten notes have no text to search, so name the note or its folder after the class, or use **Ask AI**.
+
+If you change a note after DAJ copied it, press **Scan again**. The new version is saved beside the old one, because DAJ never overwrites a file.
 
 ## Classes and projects
 
@@ -201,7 +200,7 @@ Online models were tested with a pretend service, not yet with real keys.
 - Connecting to email directly. For now, save attachments to the folder DAJ watches, or drop them on DAJ.
 - Encrypted sharing links for files and chats, emailing yourself a file, and due-date reminders.
 - Copying new files without asking you first.
-- A Mac app, and phone import for Android and Mac.
+- A Mac app, and bringing in photos straight from a phone. For now, use Phone Link, or email them to yourself.
 
 ## How DAJ was made
 

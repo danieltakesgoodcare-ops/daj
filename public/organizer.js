@@ -3,15 +3,14 @@
 
 (() => {
   const root = $("organizer");
-  const STEPS = [["folders", "1. Folders"], ["classes", "2. Classes and projects"], ["names", "3. Names"], ["phone", "4. iPhone photos"], ["review", "5. Review and copy"]];
+  const STEPS = [["folders", "1. Folders"], ["classes", "2. Classes and projects"], ["names", "3. Names"], ["review", "4. Review and copy"]];
   const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  const org = { config: null, kinds: {}, isSample: false, step: "folders", message: null, busy: "", scan: null, plan: null, results: null, summary: null, stopAi: false, vision: { models: [], model: "" }, looks: new Map(), phone: { from: "", to: "", found: null, all: false }, fresh: { watching: false, problem: "", files: [] }, onlyNew: false };
+  const org = { config: null, kinds: {}, step: "folders", message: null, busy: "", scan: null, plan: null, results: null, summary: null, stopAi: false, vision: { models: [], model: "" }, looks: new Map(), terms: null, fresh: { watching: false, problem: "", files: [] }, onlyNew: false };
 
   const call = (name, body = {}) => api(`/api/organizer/${name}`, { method: "POST", body: JSON.stringify(body) });
   const plural = (n, word, many = `${word}s`) => `${n.toLocaleString()} ${n === 1 ? word : many}`;
-  const take = (view) => { org.config = view.config; org.kinds = view.kinds; org.isSample = view.isSample; window.showCourses(view.config); };
+  const take = (view) => { org.config = view.config; org.kinds = view.kinds; window.showCourses(view.config); };
   const save = async (patch) => take(await api("/api/organizer", { method: "PUT", body: JSON.stringify(patch) }));
-  const forgetPhone = () => { org.phone = { from: "", to: "", found: null, all: false }; };
   const clearScan = () => { org.scan = org.plan = org.results = org.summary = null; };
 
   // ---------- pictures ----------
@@ -73,14 +72,18 @@
   }
 
   // ---------- screens ----------
+  const sourceHtml = (folder) => `<div class="org-source"><input type="text" data-source aria-label="Another folder to organize" value="${esc(folder)}" placeholder="C:\\Users\\you\\My Drive\\Notes" /><button type="button" class="btn btn-ghost" data-act="removeSource">Remove</button></div>`;
+  const allSources = () => [org.config.inbox, ...org.config.sources].filter(Boolean);
   function foldersHtml() {
     const c = org.config;
     return `<div class="org-form">
-      ${c.inbox ? "" : `<div class="org-msg org-banner"><span>Want to see how it works first? Try it on made-up class files.</span><button class="btn btn-outline" data-act="sample">Use sample files</button></div>`}
       <label class="field">Folder to organize
         <input type="text" id="orgInbox" value="${esc(c.inbox)}" placeholder="C:\\Users\\you\\Downloads" /></label>
+      <div id="orgSources">${c.sources.map(sourceHtml).join("")}</div>
+      <div class="org-add-source"><button type="button" class="btn btn-outline" data-act="addSource">Add another folder</button></div>
+      <p class="hint">You can add cloud folders that sync to this computer, such as Google Drive or OneDrive. Files you drop on DAJ go in the first folder.</p>
       <p class="hint">Subfolders are included. Originals stay exactly where they are. Downloads is a good choice, because that's where email attachments and Phone Link files usually land.</p>
-      <label class="org-check"><input type="checkbox" id="orgWatch" ${c.watch ? "checked" : ""} /> Tell me when new files arrive in this folder</label>
+      <label class="org-check"><input type="checkbox" id="orgWatch" ${c.watch ? "checked" : ""} /> Tell me when new files arrive in these folders</label>
       <label class="field">Where organized copies go
         <input type="text" id="orgDestination" value="${esc(c.destination)}" /></label>
       <label class="field">Reference folder (optional)
@@ -96,13 +99,38 @@
       <div class="org-actions"><button class="btn btn-primary" data-act="saveFolders">Save and continue</button></div></div>`;
   }
 
+  // ---------- a schedule with several semesters ----------
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const isNow = (t) => !!t.start && t.start <= today() && today() <= t.end;
+  const SEASONS = { Winter: "01", Spring: "02", Summer: "06", Fall: "09", Autumn: "09" };
+  const termOrder = (t) => t.start || `${t.semester.slice(-4)}-${SEASONS[t.semester.split(" ")[0]]}`;
+  /** The semester you're in: the one going on today, or else the next one, or else the latest. */
+  const mainTerm = (terms) => {
+    const sorted = [...terms].sort((a, b) => termOrder(a).localeCompare(termOrder(b)));
+    return sorted.find(isNow) || sorted.find((t) => termOrder(t) > today()) || sorted.at(-1);
+  };
+  function offerTerms(terms) {
+    const main = mainTerm(terms);
+    const soon = (t) => t.start > today() && new Date(t.start) - Date.now() < 45 * 86400000;
+    org.terms = terms.map((t) => ({ ...t, on: t === main || soon(t) }));
+  }
+  function termsHtml() {
+    const had = org.config.classes.filter((c) => !c.project).length;
+    const main = mainTerm(org.terms.filter((t) => t.on));
+    return `<div class="org-msg org-terms"><b>${org.terms.length > 1 ? `This schedule has ${org.terms.length} semesters. Which ones do you want?` : "Add this semester?"}</b>
+      ${org.terms.map((t, i) => `<label class="org-check"><input type="checkbox" data-term="${i}" ${t.on ? "checked" : ""} /> <span><b>${esc(t.semester)}</b>${t === main ? " (your main semester)" : ""}<br /><span class="hint">${esc(t.classes.map((c) => c.code).join(", "))}</span></span></label>`).join("")}
+      ${had ? `<label class="org-check org-replace"><input type="checkbox" id="orgReplace" ${org.replace ? "checked" : ""} /> <span>Remove the ${plural(had, "class", "classes")} already listed first. Projects and files stay.</span></label>` : ""}
+      <div class="org-actions"><button class="btn btn-primary" data-act="useTerms" ${main ? "" : "disabled"}>Use ${plural(org.terms.filter((t) => t.on).length, "semester")}</button><button class="btn btn-ghost" data-act="dropTerms">Cancel</button></div></div>`;
+  }
+
   function classesHtml() {
     return `<div class="org-form">
+      ${org.terms ? termsHtml() : ""}
       <div class="org-msg org-banner"><span>Add your class schedule or syllabi (PDF, Word, or text).</span>
         <input id="orgSyllabus" type="file" multiple class="sr-only" tabindex="-1" aria-hidden="true" accept=".pdf,.docx,.txt,.md,.csv" /><button class="btn btn-outline" data-act="pickSyllabus">Choose files</button></div>
       <label class="field">Or paste the text
         <textarea id="orgSchedule" placeholder="STG-242 Statics  MWF 10:00-11:15 AM"></textarea></label>
-      <label class="field">Is this an older schedule? Type its semester first
+      <label class="field">Is this for another semester? Type its name first
         <input type="text" id="orgOld" placeholder="Leave blank for this semester" value="${esc(org.oldSemester || "")}" /></label>
       <div class="org-actions" style="margin-top:8px"><button class="btn btn-outline" data-act="findClasses">Find classes</button>
         <span class="hint" style="margin:0">You can also add classes by hand.</span></div>
@@ -111,11 +139,12 @@
         <button class="btn btn-outline" data-act="addProject">Add a project</button>
         <button class="btn btn-primary" data-act="saveClasses">Save and continue</button></div></div>`;
   }
+  const akaHtml = (c) => `<div class="org-row"><label class="org-aka">Also called <input type="text" data-f="aka" placeholder="Nicknames or folder names, with commas between" value="${esc(c.aka || "")}" /></label></div>`;
   function classHtml(c) {
     if (c.project) {
       return `<div class="org-class" data-project><div class="org-row"><span class="hint" style="margin:0">Project</span><input type="text" data-f="code" aria-label="Project name" placeholder="Garden shed" value="${esc(c.code)}" />
         <input type="text" class="grow" data-f="name" aria-label="What the project is about" placeholder="What it's about (optional, helps the AI)" value="${esc(c.name)}" />
-        <button class="btn btn-ghost sm" data-act="removeClass">Remove</button></div></div>`;
+        <button class="btn btn-ghost sm" data-act="removeClass">Remove</button></div>${akaHtml(c)}</div>`;
     }
     return `<div class="org-class">
       <div class="org-row"><input type="text" class="code" data-f="code" aria-label="Class code" placeholder="STG-242" value="${esc(c.code)}" />
@@ -123,7 +152,7 @@
         <button class="btn btn-ghost sm" data-act="removeClass">Remove</button></div>
       <div class="org-row"><div class="chips">${DAYS.map((d) => `<button type="button" class="chip ${c.days.includes(d) ? "on" : ""}" data-day="${d}" aria-pressed="${c.days.includes(d)}">${d}</button>`).join("")}</div>
         <input type="time" data-f="start" aria-label="Start time" value="${esc(c.start)}" /> to <input type="time" data-f="end" aria-label="End time" value="${esc(c.end)}" /></div>
-      <div class="org-row"><label class="org-semester">Semester <input type="text" data-f="semester" placeholder="${esc(org.config.semester || "This semester")}" value="${esc(c.semester || "")}" /></label><span class="hint" style="margin:0">Only for older classes. Photos aren't matched to their times.</span></div></div>`;
+      <div class="org-row"><label class="org-semester">Semester <input type="text" data-f="semester" placeholder="${esc(org.config.semester || "This semester")}" value="${esc(c.semester || "")}" /></label><span class="hint" style="margin:0">Only if it's a different semester. Photos aren't matched to its times.</span></div>${akaHtml(c)}</div>`;
   }
   const readClasses = () => [...root.querySelectorAll(".org-class")].map((el) => ({
     ...Object.fromEntries([...el.querySelectorAll("[data-f]")].map((i) => [i.dataset.f, i.value.trim()])),
@@ -147,68 +176,6 @@
       if (!r) continue;
       el.textContent = r.error || `Example: ${r.name}`;
       el.classList.toggle("error", !!r.error);
-    }
-  }
-
-  // ---------- iPhone ----------
-  const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  /** Start with the last two weeks, or the whole semester when today is outside it. */
-  function phoneDates() {
-    const { semesterStart: first, semesterEnd: last } = org.config;
-    const today = isoDay(new Date());
-    const ago = isoDay(new Date(Date.now() - 13 * 86400000));
-    if (first && last && (today < first || today > last)) return { from: first, to: last };
-    return { from: first && first > ago && first <= today ? first : ago, to: today };
-  }
-  const shownPhotos = () => org.phone.found.photos.map((f, i) => [f, i]).filter(([f]) => org.phone.all || f.course);
-  const copyLabel = () => { const n = org.phone.found.photos.filter((f) => f.on).length; return `Copy ${plural(n, "photo")}`; };
-
-  function phoneHtml() {
-    const p = org.phone;
-    if (!p.from) Object.assign(p, phoneDates());
-    const others = p.found ? p.found.photos.filter((f) => !f.course).length : 0;
-    const during = p.found ? p.found.photos.length - others : 0;
-    return `<div class="org-form">
-      <p class="lead">Bring in class photos with your charging cable. DAJ only copies: nothing on your iPhone is changed or deleted.</p>
-      <ol class="org-list"><li>Plug your iPhone into this computer and unlock it.</li><li>If it asks, tap <b>Trust</b> or <b>Allow</b>.</li><li>Choose the dates, then look for photos. Keep the iPhone unlocked until it's done.</li></ol>
-      <div class="org-two"><label class="field">From <input type="date" id="phoneFrom" value="${esc(p.from)}" /></label><label class="field">To <input type="date" id="phoneTo" value="${esc(p.to)}" /></label></div>
-      <div class="org-actions"><button class="btn ${p.found ? "btn-outline" : "btn-primary"}" data-act="phoneLook">${p.found ? "Look again" : "Look for photos"}</button><button class="btn btn-ghost" data-act="phoneSkip">Skip this step</button></div></div>
-      ${!p.found ? "" : `<h2 class="org-found">Found ${plural(p.found.total, "photo")}, ${during} taken during class</h2>
-        <p class="hint">${p.found.total > p.found.photos.length ? "Only the newest 2,000 are shown. Pick fewer days to see the rest. " : ""}Ticked photos are copied to ${esc(p.found.folder)}. After that, DAJ's AI can check what's in them.</p>
-        <div class="org-actions"><button class="btn btn-primary" data-act="phoneCopy" ${p.found.photos.some((f) => f.on) ? "" : "disabled"}>${copyLabel()}</button>
-          ${others ? `<button class="btn btn-outline" data-act="phoneAll">${p.all ? "Show class photos only" : `Show ${plural(others, "other photo")}`}</button>` : ""}</div>
-        ${shownPhotos().length ? `<div class="org-table-wrap"><table class="org-table"><thead><tr><th></th><th>Photo</th><th>Taken</th><th>Class</th></tr></thead><tbody>${shownPhotos().map(([f, i]) => `<tr>
-          <td><input type="checkbox" data-photo="${i}" aria-label="Copy ${esc(f.name)}" ${f.on ? "checked" : ""} /></td><td class="name">${esc(f.name)} <span class="why">${fmtSize(f.size)}</span>${f.had ? `<div class="why dup">Already copied before</div>` : ""}</td>
-          <td>${esc(new Date(f.taken).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</td><td>${f.course ? esc(f.course) : `<span class="why">Not during class</span>`}</td></tr>`).join("")}</tbody></table></div>` : ""}`}`;
-  }
-
-  /** Follow DAJ's updates from the iPhone until the result arrives. Stop ends it. */
-  async function phoneCall(name, body, onUpdate) {
-    const stop = new AbortController();
-    org.stopper = () => stop.abort();
-    render();
-    try {
-      const r = await fetch(`/api/phone/${name}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: stop.signal });
-      if (!r.ok) throw new Error((await r.json()).error);
-      const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
-      let buffer = "";
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) throw new Error("The connection to the iPhone stopped. Try again.");
-        const lines = (buffer + value).split("\n");
-        buffer = lines.pop();
-        for (const text of lines) {
-          const m = JSON.parse(text);
-          if (m.error) throw new Error(m.error);
-          if (m.result) return m.result;
-          onUpdate(m);
-        }
-      }
-    } catch (e) {
-      if (e.name === "AbortError") return null;
-      throw e;
-    } finally {
-      org.stopper = null;
     }
   }
 
@@ -248,8 +215,8 @@
     if (org.results) return resultsHtml();
     if (org.plan) return planHtml();
     if (!org.scan) {
-      return `<p class="lead">DAJ will look through <b>${esc(org.config.inbox || "(no folder chosen)")}</b> and suggest a class and type for each file. Nothing is copied yet.</p>
-        ${org.fresh.problem ? `<p class="hint">DAJ can't watch for new files right now. ${esc(org.fresh.problem)}</p>` : org.fresh.watching ? `<p class="hint">While DAJ is open, it also watches this folder and tells you when new files arrive.</p>` : ""}
+      return `<p class="lead">DAJ will look through <b>${esc(allSources().join(" and ") || "(no folder chosen)")}</b> and suggest a class and type for each file. Nothing is copied yet.</p>
+        ${org.fresh.problem ? `<p class="hint">DAJ can't watch every folder right now. ${esc(org.fresh.problem)}</p>` : org.fresh.watching ? `<p class="hint">While DAJ is open, it also watches for new files and tells you when new files arrive.</p>` : ""}
         <div class="org-actions"><button class="btn btn-primary" data-act="scan">Scan files</button></div>`;
     }
     const { files, skipped, truncated } = org.scan;
@@ -258,13 +225,15 @@
     const pictures = forAi.filter((f) => f.canLook).length;
     const blind = !org.vision.model && files.some((f) => f.canLook && !f.duplicateOf && (!f.course || f.byTime));
     const notes = [
+      org.scan.missing.length && `Not found, so not checked: ${org.scan.missing.join(", ")}. If it's a cloud folder, make sure its app is running.`,
       truncated && "Only the first 2,000 files are shown. Organize these, or pick a smaller folder.",
       skipped.cloudOnly && `${plural(skipped.cloudOnly, "cloud-only file")} skipped because they aren't downloaded to this computer.`,
       skipped.unreadable && `${plural(skipped.unreadable, "item")} couldn't be read.`,
       skipped.tooDeep && `${plural(skipped.tooDeep, "deeply nested folder")} not searched.`,
+      skipped.software.length && `${plural(skipped.software.length, "app or code folder")} skipped: ${skipped.software.slice(0, 3).join(", ")}${skipped.software.length > 3 ? ", and more" : ""}. To sort one, choose it as the folder in step 1.`,
       skipped.unsupported && `${plural(skipped.unsupported, "app, shortcut, or temporary file")} ignored.`,
     ].filter(Boolean);
-    return `<p class="lead">${files.length ? `Found ${plural(files.length, org.onlyNew ? "new file" : "file")}. DAJ ticked the ones with a class code or project name in the filename or folder. Check the rest, then tick what you want copied.` : org.onlyNew ? "No new files right now." : "No files found in that folder."}</p>
+    return `<p class="lead">${files.length ? `Found ${plural(files.length, org.onlyNew ? "new file" : "file")}. DAJ ticked the ones with a class code or project name in the filename or folder. Check the rest, then tick what you want copied.` : org.onlyNew ? "No new files right now." : allSources().length > 1 ? "No files found in those folders." : "No files found in that folder."}</p>
       ${notes.length ? `<p class="hint">${notes.map(esc).join(" ")}</p>` : ""}
       <div class="org-actions">
         <button class="btn btn-primary" data-act="plan" ${ticked ? "" : "disabled"}>Review ${plural(ticked, "copy", "copies")}</button>
@@ -283,7 +252,7 @@
   function rowHtml(f, i) {
     const options = (pairs, value) => pairs.map(([v, l]) => `<option value="${esc(v)}" ${v === value ? "selected" : ""}>${esc(l)}</option>`).join("");
     const why = f.duplicateOf ? `${f.alreadyOrganized ? "Already organized as" : "Duplicate of"} ${f.duplicateOf}` : f.reason;
-    const label = esc(f.path);
+    const label = esc(f.shown);
     return `<tr data-i="${i}">
       <td><input type="checkbox" data-e="on" aria-label="Copy ${label}" ${f.on ? "checked" : ""} ${f.course ? "" : "disabled title=\"Choose a class first\""} /></td>
       <td class="name">${f.thumb ? `<img class="thumb" src="${f.thumb}" alt="" />` : ""}${label} <span class="why">${fmtSize(f.size)}</span><div class="why ${f.duplicateOf ? "dup" : ""}">${esc(why)}</div></td>
@@ -299,7 +268,7 @@
     return `<h2>Copy ${plural(p.entries.length, "file")} (${fmtSize(p.bytes)})?</h2>
       <p class="lead">Copies go to <b>${esc(p.destination)}</b>. Your originals stay put and nothing is overwritten.</p>
       <div class="org-table-wrap"><table class="org-table"><thead><tr><th>Original</th><th>New copy</th></tr></thead>
-        <tbody>${p.entries.map((e) => `<tr><td class="name">${esc(e.from)}</td><td class="name">${esc(e.to)}</td></tr>`).join("")}</tbody></table></div>
+        <tbody>${p.entries.map((e) => `<tr><td class="name">${esc(e.shown)}</td><td class="name">${esc(e.to)}</td></tr>`).join("")}</tbody></table></div>
       <div class="org-actions"><button class="btn btn-primary" data-act="apply">Copy ${plural(p.entries.length, "file")}</button><button class="btn btn-outline" data-act="backToScan">Back to edit</button></div>`;
   }
 
@@ -309,25 +278,24 @@
     return `<h2 aria-live="polite">${heading}</h2>
       ${s || org.busy ? "" : `<p class="lead">Some files may not have been copied. Scan again to see what's left.</p>`}
       <div class="org-table-wrap"><table class="org-table"><thead><tr><th>Original</th><th>Result</th></tr></thead>
-        <tbody>${org.results.map((r) => `<tr><td class="name">${esc(r.from)}</td><td class="name">${r.ok ? `<span class="good">Copied</span> to ${esc(r.to)}${r.warning ? `<div class="why dup">${esc(r.warning)}</div>` : ""}` : `<span class="bad">Not copied: ${esc(r.error)}</span>`}</td></tr>`).join("")}</tbody></table></div>
+        <tbody>${org.results.map((r) => `<tr><td class="name">${esc(r.shown)}</td><td class="name">${r.ok ? `<span class="good">Copied</span> to ${esc(r.to)}${r.warning ? `<div class="why dup">${esc(r.warning)}</div>` : ""}` : `<span class="bad">Not copied: ${esc(r.error)}</span>`}</td></tr>`).join("")}</tbody></table></div>
       ${org.busy ? "" : `<div class="org-actions"><button class="btn btn-primary" data-act="scan">Scan again</button></div>`}`;
   }
 
   function render() {
     if (!org.config) return;
-    const screen = { folders: foldersHtml, classes: classesHtml, names: namesHtml, phone: phoneHtml, review: reviewHtml }[org.step];
+    const screen = { folders: foldersHtml, classes: classesHtml, names: namesHtml, review: reviewHtml }[org.step];
     root.innerHTML = `<div class="org-head"><div><h1>Organize files</h1><p class="lead">DAJ makes named copies in class and project folders. It never moves, renames, or deletes your originals.</p></div>
         <div class="org-new-buttons">${org.config.inbox ? `<input id="orgAdd" type="file" multiple class="sr-only" tabindex="-1" aria-hidden="true" /><button class="btn btn-outline" data-act="addFiles" title="You can also drop files anywhere on this screen">Add files</button>` : ""}<button class="btn btn-outline" data-act="close">Back to chat</button></div></div>
-      ${org.isSample ? `<div class="org-msg org-banner"><span>You're using sample files.</span><button class="btn btn-outline sm" data-act="reset">Set up my own files</button></div>` : ""}
       <nav class="org-steps" aria-label="Organizer steps">${STEPS.map(([id, label]) => `<button class="btn btn-outline" data-step="${id}" ${id === org.step ? 'aria-current="step"' : ""}>${label}</button>`).join("")}</nav>
       ${org.message ? `<div class="org-msg ${org.message.error ? "error" : ""}" role="${org.message.error ? "alert" : "status"}">${esc(org.message.text)}</div>` : ""}
-      ${org.busy ? `<div class="org-msg org-banner" role="status"><span>${esc(org.busy)}</span>${org.aiRunning || org.stopper ? `<button class="btn btn-outline sm" data-act="stopAi">Stop</button>` : ""}</div>` : ""}
+      ${org.busy ? `<div class="org-msg org-banner" role="status"><span>${esc(org.busy)}</span>${org.aiRunning ? `<button class="btn btn-outline sm" data-act="stopAi">Stop</button>` : ""}</div>` : ""}
       <div id="orgNew"></div>
       <div>${screen()}</div>`;
     showNew();
     if (org.busy) for (const el of root.querySelectorAll("button, input, select, textarea")) if (el.dataset.act !== "stopAi") el.disabled = true;
     if (org.step === "names" && !org.busy) showExamples();
-    if (org.step === "folders" && !org.busy) for (const id of ["orgInbox", "orgDestination", "orgReference"]) addBrowse($(id));
+    if (org.step === "folders" && !org.busy) for (const input of [$("orgInbox"), $("orgDestination"), $("orgReference"), ...root.querySelectorAll("[data-source]")]) addBrowse(input);
   }
 
   // ---------- actions ----------
@@ -336,10 +304,15 @@
   const actions = {
     close: () => showScreen(null),
     addFiles: () => $("orgAdd").click(),
-    sample: () => run("Making sample files…", async () => { take(await call("sample")); clearScan(); forgetPhone(); forgetLooks(); go("review"); }),
-    reset: () => run("Clearing the sample setup…", async () => { take(await call("reset")); clearScan(); forgetPhone(); forgetLooks(); go("folders"); }),
+    addSource: () => {
+      $("orgSources").insertAdjacentHTML("beforeend", sourceHtml(""));
+      const input = $("orgSources").lastElementChild.querySelector("input");
+      addBrowse(input);
+      input.focus();
+    },
+    removeSource: (el) => el.closest(".org-source").remove(),
     saveFolders: () => {
-      const patch = { watch: $("orgWatch").checked, inbox: $("orgInbox").value, destination: $("orgDestination").value, reference: $("orgReference").value, semester: $("orgSemester").value, semesterStart: $("orgStart").value, semesterEnd: $("orgEnd").value };
+      const patch = { watch: $("orgWatch").checked, inbox: $("orgInbox").value, sources: [...root.querySelectorAll("[data-source]")].map((i) => i.value.trim()).filter(Boolean), destination: $("orgDestination").value, reference: $("orgReference").value, semester: $("orgSemester").value, semesterStart: $("orgStart").value, semesterEnd: $("orgEnd").value };
       const before = org.config;
       // A new semester: keep last semester's classes, with their files where they are.
       if (before.semester && patch.semester.trim() && patch.semester.trim() !== before.semester && before.classes.some((c) => !c.project && !c.semester)
@@ -350,7 +323,6 @@
       run("Checking folders…", async () => {
         await save(patch);
         clearScan();
-        forgetPhone();
         forgetLooks();
         await call("check");
         go("classes");
@@ -367,7 +339,13 @@
         for (const f of files) {
           try {
             const { text } = await readPickedFile(f);
-            const found = older((await call("schedule", { text, document: true })).classes);
+            const read = await call("schedule", { text, document: true });
+            if (read.terms.length) {
+              offerTerms(read.terms);
+              notes.push(`${f.name}: found ${plural(read.terms.length, "semester")}. Choose which to use below.`);
+              continue;
+            }
+            const found = older(read.classes);
             const added = found.filter((c) => !classes.some((x) => x.code.toUpperCase() === c.code));
             // A syllabus can fill in what's missing for a class already listed, but never replaces what's there.
             for (const c of found) {
@@ -383,7 +361,7 @@
             notes.push(`${f.name}: ${e.message}`);
           }
         }
-        org.message = { text: `${notes.join(" ")} Check names, days, and times before saving.` };
+        org.message = { text: `${notes.join(" ")}${org.terms ? "" : " Check names, days, and times before saving."}` };
       });
     },
     findClasses: () => {
@@ -392,11 +370,37 @@
       const typed = readClasses().filter((c) => c.code || c.name);
       org.config.classes = typed;
       run("Looking for classes…", async () => {
-        const classes = older((await call("schedule", { text })).classes);
+        const read = await call("schedule", { text });
+        if (read.terms.length) return offerTerms(read.terms);
+        const classes = older(read.classes);
         const known = new Set(typed.map((c) => c.code.toUpperCase()));
         const added = classes.filter((c) => !known.has(c.code));
         org.config.classes = [...typed, ...added];
         org.message = { text: added.length ? `Added ${plural(added.length, "class", "classes")}. Check the days and times before saving.` : "No new classes found. Add them by hand below." };
+      });
+    },
+    dropTerms: () => { org.config.classes = readClasses().filter((c) => c.code || c.name); org.terms = null; org.message = null; render(); },
+    useTerms: () => {
+      const before = org.config;
+      const listed = readClasses().filter((c) => c.code || c.name);
+      const chosen = org.terms.filter((t) => t.on);
+      const main = mainTerm(chosen);
+      const added = new Map(); // each code once: your main semester first, then the newest
+      for (const t of [main, ...chosen.filter((t) => t !== main).sort((a, b) => termOrder(b).localeCompare(termOrder(a)))]) {
+        for (const c of t.classes) if (!added.has(c.code)) added.set(c.code, t === main ? c : { ...c, semester: t.semester });
+      }
+      for (const [code, c] of added) { const aka = listed.find((x) => x.code.toUpperCase() === code)?.aka; if (aka) added.set(code, { ...c, aka }); }
+      const kept = listed.filter((c) => c.project || (!org.replace && !added.has(c.code.toUpperCase())))
+        .map((c) => (c.project || c.semester || !before.semester || before.semester === main.semester ? c : { ...c, semester: before.semester }));
+      const classes = [...added.values(), ...kept];
+      org.config = { ...before, classes: listed }; // keep what was typed if saving fails
+      run("Saving classes…", async () => {
+        await save({ classes, semester: main.semester, semesterStart: main.start, semesterEnd: main.end });
+        org.terms = null;
+        org.replace = false;
+        clearScan();
+        forgetLooks();
+        org.message = { text: `Saved ${plural(added.size, "class", "classes")}. ${main.semester} is your main semester. Check the days and times below.` };
       });
     },
     addClass: () => {
@@ -417,7 +421,6 @@
         if (!org.config.semester && classes.some((c) => !c.project && !c.semester)) throw new Error("Name the semester in step 1 first, for example Spring Semester - 2027.");
         await save({ classes });
         clearScan();
-        forgetPhone();
         forgetLooks();
         go("names");
       });
@@ -425,35 +428,8 @@
     saveNames: () => {
       const templates = readTemplates();
       org.config.templates = templates;
-      run("Saving names…", async () => { await save({ templates }); org.plan = null; go("phone"); });
+      run("Saving names…", async () => { await save({ templates }); org.plan = null; go("review"); });
     },
-    phoneSkip: () => { go("review"); render(); },
-    phoneAll: () => { org.phone.all = !org.phone.all; render(); },
-    phoneLook: () => run("Looking at the iPhone. Keep it unlocked…", async () => {
-      org.phone.found = null;
-      const found = await phoneCall("look", { from: org.phone.from, to: org.phone.to }, (m) => { org.busy = `Looking at the iPhone. Checked ${plural(m.seen, "item")}…`; render(); });
-      if (!found) { org.message = { text: "Stopped. Nothing was copied." }; return; }
-      for (const f of found.photos) f.on = !!f.course && !f.had;
-      Object.assign(org.phone, { found, all: false });
-    }),
-    phoneCopy: () => run("Copying from the iPhone. Keep it unlocked…", async () => {
-      const chosen = org.phone.found.photos.filter((f) => f.on);
-      const failed = [];
-      let done = 0;
-      const result = await phoneCall("copy", { ids: chosen.map((f) => f.id) }, ({ photo }) => {
-        done++;
-        if (!photo.ok) failed.push(`${photo.name}: ${photo.error}.`);
-        org.busy = `Copied ${done} of ${plural(chosen.length, "photo")}. Keep the iPhone unlocked…`;
-        render();
-      });
-      forgetPhone();
-      if (result && !result.copied && !result.already) throw new Error(`No photos were copied. ${failed[0] || ""}`);
-      org.busy = "Scanning files…";
-      go("review");
-      render();
-      await scanNow();
-      org.message = { error: failed.length > 0, text: `${result ? `${plural(result.copied, "photo")} copied from your iPhone${result.already ? `, ${result.already} already here` : ""}` : `Stopped after ${plural(done, "photo")}`}.${failed.length ? ` ${failed.length} didn't copy. ${failed[0]}` : ""} They're in the list below.` };
-    }),
     scan: () => run("Scanning files…", () => scanNow()),
     scanNew: () => run("Looking at new files…", async () => { go("review"); await scanNow(true); }),
     dismissNew: () => run("Updating the list…", async () => {
@@ -473,7 +449,7 @@
         try {
           for (const f of list) {
             if (org.stopAi) break;
-            org.busy = `${f.canLook ? org.vision.model : state.settings.model} is checking file ${asked + 1} of ${list.length}: ${f.path}`;
+            org.busy = `${f.canLook ? org.vision.model : state.settings.model} is checking file ${asked + 1} of ${list.length}: ${f.shown}`;
             render();
             asked++;
             if (f.canLook) {
@@ -500,7 +476,7 @@
         org.message = { text: `The AI suggested a class for ${matched} of ${plural(asked, "file")}.${unopened ? ` ${plural(unopened, "picture")} couldn't be opened.` : ""} Its suggestions aren't ticked, so check each one first.` };
       });
     },
-    stopAi: () => { org.stopAi = true; org.stopper?.(); },
+    stopAi: () => { org.stopAi = true; },
     plan: () => run("Preparing the list…", async () => {
       const items = org.scan.files.filter((f) => f.on).map(({ path, course, kind, lecture, topic, date }) => ({ path, course, kind, lecture, topic, date }));
       org.plan = await call("plan", { items });
@@ -546,14 +522,6 @@
   root.addEventListener("change", (e) => {
     if (e.target.id === "orgSyllabus") return actions.readSyllabi(e.target);
     if (e.target.id === "orgAdd") return window.addToInbox([...e.target.files]);
-    if (e.target.id === "phoneFrom" || e.target.id === "phoneTo") { org.phone[e.target.id === "phoneFrom" ? "from" : "to"] = e.target.value; return; }
-    if (e.target.dataset.photo) {
-      org.phone.found.photos[Number(e.target.dataset.photo)].on = e.target.checked;
-      const b = root.querySelector('[data-act="phoneCopy"]');
-      b.textContent = copyLabel();
-      b.disabled = !org.phone.found.photos.some((f) => f.on);
-      return;
-    }
     if (e.target.id === "orgVision") {
       const model = e.target.value;
       return run("Switching models…", async () => {
@@ -563,6 +531,13 @@
         forgetLooks();
         for (const f of org.scan.files) if (f.before && f.confidence !== "user" && !f.on) { Object.assign(f, f.before); delete f.before; }
       });
+    }
+    if (e.target.dataset.term || e.target.id === "orgReplace") {
+      if (e.target.id === "orgReplace") org.replace = e.target.checked;
+      else org.terms[Number(e.target.dataset.term)].on = e.target.checked;
+      const focus = e.target.id ? "#orgReplace" : `[data-term="${e.target.dataset.term}"]`;
+      root.querySelector(".org-terms").outerHTML = termsHtml(); // only this box, so typed classes stay
+      return root.querySelector(focus).focus();
     }
     const key = e.target.dataset.e;
     const row = e.target.closest("tr[data-i]");

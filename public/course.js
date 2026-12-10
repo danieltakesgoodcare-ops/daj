@@ -12,7 +12,7 @@
     const older = view.classes.filter((c) => c.semester);
     const open = $("courseList").querySelector("details")?.open || older.some((c) => c.code === state.course);
     $("courseList").innerHTML = view.classes.length
-      ? `<ul>${view.classes.filter((c) => !c.semester).map(item).join("")}</ul>${older.length ? `<details ${open ? "open" : ""}><summary>Older classes</summary>${[...new Set(older.map((c) => c.semester))].map((s) => `<p class="hint">${esc(s)}</p><ul>${older.filter((c) => c.semester === s).map(item).join("")}</ul>`).join("")}</details>` : ""}`
+      ? `<ul>${view.classes.filter((c) => !c.semester).map(item).join("")}</ul>${older.length ? `<details ${open ? "open" : ""}><summary>Other semesters</summary>${[...new Set(older.map((c) => c.semester))].map((s) => `<p class="hint">${esc(s)}</p><ul>${older.filter((c) => c.semester === s).map(item).join("")}</ul>`).join("")}</details>` : ""}`
       : `<p class="hint">Add classes in Organize files and they show up here.</p>`;
   }
 

@@ -96,3 +96,41 @@ test("scanning only new files still spots duplicates of older ones", async (t) =
   assert.equal((await o.scan(s.config)).files.length, 3);
   assert.equal((await o.scan(s.config, { only: [] })).files.length, 0);
 });
+
+test("several folders are organized together, and a missing one doesn't stop the rest", async (t) => {
+  const { s, at, open, add } = setup(t);
+  fs.mkdirSync(at("Cloud STG-242", "PDFs", "DOE"), { recursive: true }); // only the chosen folder's own name counts, not the ones above it
+  const notes = at("Cloud STG-242", "PDFs");
+  fs.writeFileSync(path.join(notes, "DOE", "hw1.pdf"), "first");
+  fs.writeFileSync(path.join(notes, "DOE", "hw1.squidnote"), "backup");
+  const box = open();
+  await box.check();
+  s.config = o.normalizeConfig({ sources: [notes, notes, at("inbox"), ""], classes: [{ code: "STG-242" }, { code: "ESG-374", aka: "DOE, design of experiments, x" }] }, s.config);
+  assert.deepEqual(s.config.sources, [notes]);
+  assert.equal(s.config.classes[1].aka, "DOE, design of experiments");
+  assert.deepEqual(await twice(box), [], "files already in a folder you add aren't new");
+
+  const hw = path.join(notes, "DOE", "hw2.pdf");
+  fs.writeFileSync(hw, "second");
+  add("lab.txt");
+  assert.deepEqual(await twice(box), [hw, "lab.txt"].sort());
+  const scan = await o.scan(s.config);
+  const found = scan.files.map((f) => [f.shown, f.course, f.confidence]).sort();
+  assert.deepEqual(found, [[path.join("PDFs", "DOE", "hw1.pdf"), "ESG-374", "sure"], [path.join("PDFs", "DOE", "hw2.pdf"), "ESG-374", "sure"], ["lab.txt", "", "none"], ["old.txt", "", "none"]]);
+
+  const plan = await o.makePlan(s.config, [{ ...scan.files.find((f) => f.path === hw) }]);
+  assert.equal((await o.applyPlan(plan.id)).copied, 1);
+  assert.equal(fs.readFileSync(path.join(s.config.destination, plan.entries[0].to), "utf8"), "second");
+  assert.equal(fs.readFileSync(hw, "utf8"), "second");
+  await assert.rejects(o.makePlan(s.config, [{ ...scan.files[0], course: "STG-242", path: at("other", "x.txt") }]), /Outside/);
+  await assert.rejects(o.resolveRoots({ ...s.config, sources: [at("inbox", "DAJ", "x")] }), /overlap|destination/);
+  await assert.rejects(o.resolveRoots({ ...s.config, sources: [at()] }), /overlap|destination/);
+
+  fs.renameSync(at("Cloud STG-242"), at("away"));
+  assert.deepEqual((await o.scan(s.config)).missing, [notes]);
+  add("more.txt");
+  assert.ok((await twice(box)).includes("more.txt"));
+  assert.match((await box.view()).problem, /Not found/);
+  fs.renameSync(at("away"), at("Cloud STG-242"));
+  assert.deepEqual(await twice(open()), [hw, "lab.txt", "more.txt"].sort(), "nothing is called new again when the folder comes back");
+});

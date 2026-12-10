@@ -175,7 +175,7 @@
   }
 
   function recorderHtml() {
-    const { classes, isSample, folder, canTranscribe } = view.info;
+    const { classes, folder, canTranscribe } = view.info;
     const off = view.busy ? "disabled" : "";
     return `<div class="lec-card">
       <div class="org-two">
@@ -196,7 +196,7 @@
         ? `<button class="btn btn-primary" data-act="stop" ${off}>${view.busy ? "Working…" : "Stop and save"}</button><button class="btn btn-outline" data-act="${rec.mic ? "pause" : "resume"}" ${off}>${rec.mic ? "Pause" : "Resume"}</button>`
         : `<button class="btn btn-primary" data-act="start" ${off}>${view.busy ? "Working…" : "Start recording"}</button>`}</div>
       <p class="hint">${rec ? "Keep the laptop lid open. You can use the rest of DAJ while it records." : "Ask your professor before you record. Some classes and schools don't allow it."}</p>
-      <p class="hint">${isSample ? "You're using sample files, so recordings go in the sample folder: " : "Saves in "}${esc(folder)}. About 115 MB an hour.${canTranscribe ? "" : " This copy of DAJ has no speech engine, so it saves audio only."}</p>
+      <p class="hint">Saves in ${esc(folder)}. About 115 MB an hour.${canTranscribe ? "" : " This copy of DAJ has no speech engine, so it saves audio only."}</p>
     </div>`;
   }
 

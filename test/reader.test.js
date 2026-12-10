@@ -6,7 +6,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { extractText } = require("../reader");
-const { tinyPdf, tinyDocx, wordLines } = require("../sample");
+const { tinyPdf, tinyDocx, wordLines } = require("./sample");
 const o = require("../organizer");
 
 test("PDF text is read line by line", async () => {

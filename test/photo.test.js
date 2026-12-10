@@ -7,7 +7,7 @@ const os = require("os");
 const path = require("path");
 const o = require("../organizer");
 const { openPicture } = require("../photo");
-const { createSample } = require("../sample");
+const { createSample } = require("./sample");
 
 const tempDir = (t) => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "daj-test-")));
@@ -69,7 +69,7 @@ test("only prepared JPEGs of files inside the chosen folder are sent to the mode
 
 test("photos open as they are; other files are refused", async (t) => {
   const dir = tempDir(t);
-  const jpg = path.join(__dirname, "..", "sample-photos", "board1.jpg");
+  const jpg = path.join(__dirname, "sample-photos", "board1.jpg");
   assert.deepEqual(await openPicture(jpg), { bytes: fs.readFileSync(jpg), type: "image/jpeg" });
   const txt = path.join(dir, "a.txt");
   fs.writeFileSync(txt, "x");

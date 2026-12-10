@@ -1,4 +1,4 @@
-// Notices files that arrive in the folder you're organizing, while DAJ is open or since it was last open.
+// Notices files that arrive in the folders you're organizing, while DAJ is open or since it was last open.
 // It only looks at names, sizes, and dates here. Nothing is opened, moved, or copied until you review it.
 "use strict";
 
@@ -11,7 +11,7 @@ const MAX_FILES = 20000;
 /** onNew(count) is called when files arrive. Set `every` to 0 to check only when asked (for tests). */
 function createInbox({ dir, getConfig, protect = [], onNew = () => {}, every = 10000 }) {
   const stateFile = path.join(dir, "inbox.json");
-  let state = null; // { inbox, known: Set of paths, fresh: Set of paths }
+  let state = null; // { inbox, sources: folders seen before, known: Set of paths, fresh: Set of paths }
   let settling = new Map(); // files seen once, which may still be downloading
   let problem = "";
   let timer = null;
@@ -30,11 +30,12 @@ function createInbox({ dir, getConfig, protect = [], onNew = () => {}, every = 1
     let saved = {};
     try { saved = JSON.parse(await fsp.readFile(stateFile, "utf8")); } catch { /* first run, or damaged: start over */ }
     const list = (v) => new Set(Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
-    state = { inbox: typeof saved?.inbox === "string" ? saved.inbox : "", known: list(saved?.known), fresh: list(saved?.fresh) };
+    const inbox = typeof saved?.inbox === "string" ? saved.inbox : "";
+    state = { inbox, sources: Array.isArray(saved?.sources) ? [...list(saved.sources)] : [inbox], known: list(saved?.known), fresh: list(saved?.fresh) };
   }
   async function store() {
     const tmp = `${stateFile}.${process.pid}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify({ inbox: state.inbox, known: [...state.known], fresh: [...state.fresh] }), "utf8");
+    await fsp.writeFile(tmp, JSON.stringify({ inbox: state.inbox, sources: state.sources, known: [...state.known], fresh: [...state.fresh] }), "utf8");
     await fsp.rename(tmp, stateFile);
   }
 
@@ -44,22 +45,26 @@ function createInbox({ dir, getConfig, protect = [], onNew = () => {}, every = 1
     problem = "";
     if (!config.inbox || !config.watch) {
       // Forget the old list, so turning this on later doesn't call everything new.
-      if (state.inbox) { state = { inbox: "", known: new Set(), fresh: new Set() }; await store(); }
+      if (state.inbox) { state = { inbox: "", sources: [], known: new Set(), fresh: new Set() }; await store(); }
       settling.clear();
       return;
     }
     const roots = await organizer.resolveRoots(config);
-    const found = await organizer.walk(roots.inbox, { exclude: organizer.excluded(roots, protect), maxFiles: MAX_FILES });
-    const now = new Map(found.files.map((f) => [path.relative(roots.inbox, f.full), f]));
+    const found = await organizer.walkSources(roots, { protect, maxFiles: MAX_FILES });
+    const now = new Map(found.files.map((f) => [organizer.idOf(roots, f.full), f]));
 
     if (state.inbox !== roots.inbox) {
       // A newly chosen folder: what's already there isn't "new".
-      state = { inbox: roots.inbox, known: new Set(now.keys()), fresh: new Set() };
+      state = { inbox: roots.inbox, sources: roots.sources, known: new Set(now.keys()), fresh: new Set() };
       settling.clear();
       return store();
     }
     let changed = false;
     let arrived = 0;
+    const added = roots.sources.filter((s) => !state.sources.includes(s));
+    for (const [rel, f] of now) if (added.some((s) => organizer.within(f.full, s))) { state.known.add(rel); changed = true; }
+    const sources = [...roots.sources, ...roots.missing.filter((s) => state.sources.includes(s))];
+    if (sources.join("|") !== state.sources.join("|")) { state.sources = sources; changed = true; }
     const waiting = new Map();
     for (const [rel, f] of now) {
       if (state.known.has(rel)) continue;
@@ -73,9 +78,10 @@ function createInbox({ dir, getConfig, protect = [], onNew = () => {}, every = 1
     }
     settling = waiting;
     // Drop files that are gone, unless part of the folder couldn't be read this time.
-    if (!found.truncated && !found.skipped.unreadable) {
+    if (!found.truncated && !found.skipped.unreadable && !roots.missing.length) {
       for (const rel of state.known) if (!now.has(rel)) { state.known.delete(rel); state.fresh.delete(rel); changed = true; }
     }
+    if (roots.missing.length) problem = `Not found right now: ${roots.missing.join(", ")}.`;
     if (changed) await store();
     if (arrived) onNew(arrived);
   }

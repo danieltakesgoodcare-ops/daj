@@ -22,7 +22,7 @@ Copy-Item (Join-Path $Electron 'electron.exe') $exe -Force
 $app = Join-Path $Out 'resources\app'
 if (Test-Path $app) { Remove-Item $app -Recurse -Force }
 New-Item -ItemType Directory -Force $app | Out-Null
-foreach ($item in 'main.js', 'preload.js', 'engine.js', 'server.js', 'organizer.js', 'reader.js', 'reader-worker.js', 'photo.js', 'sample.js', 'lectures.js', 'phone.js', 'inbox.js', 'search.js', 'overlap.js', 'vault.js', 'site.js', 'courses.js', 'voice.js', 'speakable.js', 'pronounce.json', 'online.js', 'package.json', 'icon.ico', 'LICENSE', 'README.md', 'public', 'vendor', 'sample-photos') {
+foreach ($item in 'main.js', 'preload.js', 'engine.js', 'server.js', 'organizer.js', 'reader.js', 'reader-worker.js', 'photo.js', 'lectures.js', 'inbox.js', 'search.js', 'overlap.js', 'vault.js', 'site.js', 'courses.js', 'voice.js', 'speakable.js', 'pronounce.json', 'online.js', 'package.json', 'icon.ico', 'LICENSE', 'README.md', 'public', 'vendor') {
   Copy-Item (Join-Path $project $item) $app -Recurse
 }
 
