@@ -42,6 +42,11 @@ test("turns what was read into due dates, leaving out items with no due date", (
   assert.deepEqual(events[0], { title: "Final Exam", date: "2026-12-20T23:59", course: "ESG-374-WF700A", opens: "2026-12-14T00:00", points: 150, status: "Upcoming" });
   assert.equal(events.find((e) => e.title.startsWith("AFM")).status, "Submitted");
   assert.deepEqual(haloEvents(null), []);
+  const named = haloEvents({ items: [
+    { id: "x", label: "Final Exam: Stochastic | (0 pts) | ESG-384-M1200A | Upcoming", course: "ESG-384-M1200A", title: "0pts", due: "Dec 20, 2026, 11:59 PM" },
+    { id: "y", label: "(0 pts) | ESG-384-M1200A", course: "ESG-384-M1200A", title: "0pts", due: "Dec 20, 2026, 11:59 PM" },
+  ] });
+  assert.deepEqual(named.map((e) => e.title), ["Final Exam: Stochastic"], "a name that shows only as points comes from the label, or the item is left out");
 });
 
 function setup(t, halo) {

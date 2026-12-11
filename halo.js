@@ -75,9 +75,13 @@ function haloEvents(read) {
   const events = [];
   for (const it of (read && read.items) || []) {
     const date = haloDate(it.due);
-    if (!date || !it.title) continue;
+    // Halo's details box sometimes shows only the points, such as "0pts", where the name goes. The item's label starts with its name.
+    const notName = (s) => !s || /^\(?\d+(?:\.\d+)?\s*pts?\)?$/i.test(s) || /^due\b/i.test(s);
+    const fromLabel = String(it.label || "").split("|")[0].trim();
+    const title = !notName(String(it.title || "").trim()) ? String(it.title).trim() : !notName(fromLabel) ? fromLabel : "";
+    if (!date || !title) continue;
     const points = /\((\d+(?:\.\d+)?)\s*pts?\)/i.exec(it.label || "");
-    const e = { title: String(it.title).slice(0, 160), date, course: String(it.course || "").slice(0, 40) };
+    const e = { title: title.slice(0, 160), date, course: String(it.course || "").slice(0, 40) };
     const start = haloDate(it.start);
     if (start && start.slice(0, 10) !== date.slice(0, 10)) e.opens = start;
     if (points) e.points = +points[1];
