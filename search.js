@@ -77,8 +77,18 @@ function rank(query, docs, limit = 12) {
   return found.sort((a, b) => b.score - a.score || a.path.localeCompare(b.path)).slice(0, limit);
 }
 
+/** No question, just "the whole class" (study tools): the start of each file, notes, slides and lecture transcripts first. */
+const FIRST = /(^|[\\/])(notes?|slides?|lectures?|transcripts?|study guides?)([\\/]|$)|notes|slides|lecture|chapter/i;
+function survey(docs) {
+  return docs
+    .filter((d) => d.text.trim().length > 40)
+    .sort((a, b) => Number(FIRST.test(b.path)) - Number(FIRST.test(a.path)) || b.text.length - a.text.length || a.path.localeCompare(b.path))
+    .slice(0, 12)
+    .map(({ text, ...d }) => ({ ...d, score: 1, matched: [], best: text.slice(0, 400), excerpt: text.slice(0, EXCERPT).trim(), whole: text.length <= EXCERPT, totalChars: text.length }));
+}
+
 /** Search places: [{ label, root, exclude }], or { label, root, files } when the files are already listed. Folders that don't exist are skipped. */
-async function find(query, places, { onProgress = () => {}, shouldStop = () => false } = {}) {
+async function find(query, places, { onProgress = () => {}, shouldStop = () => false, overview = false } = {}) {
   const files = new Map();
   let truncated = false;
   for (const place of places) {
@@ -94,6 +104,7 @@ async function find(query, places, { onProgress = () => {}, shouldStop = () => f
     if (text) docs.push({ path: f.path, place: f.label, text });
     if (++done % 10 === 0) onProgress(done, files.size);
   }
+  if (overview) return { results: survey(docs), searched: docs.length, skipped: files.size - docs.length, truncated };
   return { results: rank(query, docs), searched: docs.length, skipped: files.size - docs.length, truncated };
 }
 

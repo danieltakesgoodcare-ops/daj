@@ -208,6 +208,8 @@ async function modelServer(settings) {
 async function streamAnswer(upstream, res, signal, where) {
   const decoder = new TextDecoder();
   let buffer = "";
+  const sources = new Map(); // web pages an online model (such as Perplexity's Sonar) searched, listed under its answer
+  const addSource = (url, title) => { if (typeof url === "string" && /^https?:\/\//.test(url) && !sources.has(url)) sources.set(url, String(title || "").replace(/[\[\]\n]/g, " ").trim().slice(0, 120)); };
   try {
     for await (const chunk of upstream.body) {
       buffer += decoder.decode(chunk, { stream: true });
@@ -222,6 +224,8 @@ async function streamAnswer(upstream, res, signal, where) {
           const json = JSON.parse(data);
           const delta = json.choices?.[0]?.delta?.content;
           if (delta) res.write(delta);
+          for (const url of Array.isArray(json.citations) ? json.citations : []) addSource(url);
+          for (const a of json.choices?.[0]?.delta?.annotations || json.choices?.[0]?.message?.annotations || []) if (a?.type === "url_citation") addSource(a.url_citation?.url, a.url_citation?.title);
         } catch {
           /* ignore partial lines */
         }
@@ -230,6 +234,7 @@ async function streamAnswer(upstream, res, signal, where) {
   } catch (err) {
     if (!signal.aborted) res.write(`\n\n[DAJ: the stream from the ${where} model was interrupted.]`);
   }
+  if (sources.size) res.write("\n\n**Sources from the web**\n" + [...sources].slice(0, 12).map(([url, title], i) => `${i + 1}. [${title || new URL(url).hostname}](${url})`).join("\n"));
   return res.end();
 }
 
@@ -502,6 +507,49 @@ function openLectures(speech) {
   lectures.resume().catch(() => {});
 }
 
+/** Read an audio overview script aloud with DAJ's voice and save it as one .wav in the class's "Study tools" folder. */
+async function saveAudioOverview(body, onProgress, shouldStop) {
+  if (!voice.canSpeak()) throw Object.assign(new Error("DAJ's voice isn't installed in this copy of DAJ."), { status: 400 });
+  const text = String(body.text || "").slice(0, 20000);
+  const code = String(body.course || "");
+  const parts = voice.read(text);
+  if (!parts.length) throw Object.assign(new Error("There's nothing to read."), { status: 400 });
+  const config = await readOrganizer();
+  const root = await organizer.destinationRoot(config);
+  const known = config.classes.some((c) => c.code === code);
+  const dir = path.join(root, ...(known ? organizer.folderFor(config, code) : []), "Study tools");
+  const sounds = [];
+  let format = null;
+  for (const [i, part] of parts.entries()) {
+    if (shouldStop()) throw new Error("Stopped.");
+    onProgress(i, parts.length);
+    const wav = await voice.say(part);
+    const at = wav.indexOf("data", 12);
+    if (at < 0) continue;
+    format ||= wav.subarray(0, at + 8);
+    sounds.push(wav.subarray(at + 8, at + 8 + wav.readUInt32LE(at + 4)));
+  }
+  if (!format) throw new Error("DAJ's voice didn't make any sound.");
+  const pcm = Buffer.concat(sounds);
+  const head = Buffer.from(format);
+  head.writeUInt32LE(head.length - 8 + pcm.length, 4);
+  head.writeUInt32LE(pcm.length, head.length - 4);
+  await organizer.safeMkdir(root, dir);
+  const topic = String(body.title || "").replace(/[<>:"/\\|?*\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  const stem = `Audio overview - ${known ? code : courseTitle(code)}${topic ? ` - ${topic}` : ""} ${organizer.toIsoDate(new Date())}`;
+  for (let n = 1; n < 50; n++) {
+    const full = path.join(dir, `${stem}${n > 1 ? ` (${n})` : ""}.wav`);
+    try {
+      await fsp.writeFile(full, Buffer.concat([head, pcm]), { flag: "wx" }); // never overwrites
+      return { path: path.relative(root, full).split(path.sep).join("/"), name: path.basename(full), seconds: Math.round(pcm.length / head.readUInt32LE(28)) };
+    } catch (err) {
+      if (err.code !== "EEXIST") throw err;
+    }
+  }
+  throw new Error("There are too many audio overviews with that name today.");
+}
+const courseTitle = (code) => (code === "@*" ? "General inquiries" : String(code).replace(/^@/, "")).replace(/[<>:"/\\|?*]/g, " ");
+
 /** Send a sound file, or the part the player asks for when skipping around. */
 function sendAudio(req, res, { full, size }) {
   const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
@@ -660,7 +708,7 @@ async function handleApi(req, res, url) {
     res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" });
     const line = (value) => { if (!closed) res.write(JSON.stringify(value) + "\n"); };
     try {
-      const found = await courses.context(String(body.query || ""), String(body.course || ""), { onProgress: (done, total) => line({ done, total }), shouldStop: () => closed });
+      const found = await courses.context(String(body.query || ""), String(body.course || ""), { onProgress: (done, total) => line({ done, total }), shouldStop: () => closed, overview: body.overview === true });
       line({ result: { ...found, dueDates: await calendars.forChat(String(body.course || "")).catch(() => "") } });
     } catch (err) {
       line({ error: err.message });
@@ -687,6 +735,28 @@ async function handleApi(req, res, url) {
     const body = await readBody(req);
     await calendars.refresh(true);
     return send(res, 200, await calendars.view(String(body.code || "")));
+  }
+  // Audio overview (study tools): DAJ's voice reads the script, and the sound is saved in the class's "Study tools" folder.
+  if (p === "/api/course/audio" && req.method === "POST") {
+    let closed = false;
+    res.on("close", () => { closed = true; });
+    res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" });
+    const line = (value) => { if (!closed) res.write(JSON.stringify(value) + "\n"); };
+    try {
+      line({ result: await saveAudioOverview(await readBody(req), (done, total) => line({ done, total }), () => closed) });
+    } catch (err) {
+      line({ error: err.message });
+    }
+    return res.end();
+  }
+  if (p === "/api/course/audio" && req.method === "GET") {
+    const config = await readOrganizer();
+    const root = await organizer.destinationRoot(config);
+    const full = path.resolve(root, String(url.searchParams.get("path") || ""));
+    if (!organizer.within(full, root) || path.extname(full).toLowerCase() !== ".wav") return send(res, 404, { error: "Not found" });
+    const st = await fsp.stat(full).catch(() => null);
+    if (!st?.isFile()) return send(res, 404, { error: "That sound file was moved or deleted." });
+    return sendAudio(req, res, { full, size: st.size });
   }
   if (p === "/api/course/locate" && req.method === "POST") {
     const body = await readBody(req);

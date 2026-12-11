@@ -135,14 +135,14 @@ function createCourses({ getConfig }) {
    * What the AI gets to read for one question in a class or semester chat: the passages of its files that fit the question best,
    * and the names of all its files. Files are only read, and nothing leaves this computer here.
    */
-  async function context(query, code, { onProgress, shouldStop } = {}) {
+  async function context(query, code, { onProgress, shouldStop, overview = false } = {}) {
     const config = await getConfig();
     const group = groupOf(config, code);
     const found = await gather(config, group);
     const places = placesOf(found);
     const names = places.flatMap((p) => p.files.map((f) => ({ path: f.path, place: p.label, where: p.label === "organized" ? "My files" : "Examples" })));
     if (!names.length) return { files: [], classes: [], list: [], total: 0, searched: 0, skipped: 0 };
-    const { results, searched, skipped } = await search.find(String(query).slice(0, 2000), places, { onProgress, shouldStop });
+    const { results, searched, skipped } = await search.find(String(query).slice(0, 2000), places, { onProgress, shouldStop, overview });
     const files = [];
     const same = new Set(); // organized copies and the originals they came from read the same
     let size = 0;
@@ -150,9 +150,10 @@ function createCourses({ getConfig }) {
       const key = `${r.totalChars}|${r.excerpt.slice(0, 300)}`;
       if (same.has(key)) continue;
       same.add(key);
-      const room = Math.min(6000, MAX_CONTEXT - size);
-      if (room < 800 || files.length >= 5) break;
-      if (files.length && r.score < results[0].score / 4) break; // much weaker matches only add noise
+      // A whole-class overview takes a little of many files; a question takes more of the few that fit it.
+      const room = Math.min(overview ? 2600 : 6000, MAX_CONTEXT - size);
+      if (room < 800 || files.length >= (overview ? 8 : 5)) break;
+      if (!overview && files.length && r.score < results[0].score / 4) break; // much weaker matches only add noise
       const text = r.excerpt.slice(0, room);
       size += text.length;
       files.push({ name: path.basename(r.path), path: slashes(r.path), place: r.place, text, part: !r.whole || text.length < r.excerpt.length, picture: PICTURE_EXT.has(path.extname(r.path).toLowerCase()) });

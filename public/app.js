@@ -93,6 +93,8 @@ function renderMarkdown(text) {
         let b = block
           .replace(/`([^`]+)`/g, "<code>$1</code>")
           .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+          // [title](https://...) links, such as the web sources Perplexity lists. They open in the normal browser.
+          .replace(/\[([^\]\n]{1,200})\]\((https:\/\/[^\s()<>"']{1,500})\)/g, (_, t, u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`)
           .replace(/^#{1,6}\s+(.*)$/gm, "<b>$1</b>");
         if (/^\s*([-*]|\d+\.)\s/m.test(b) && b.split("\n").every((l) => /^\s*([-*]|\d+\.)\s/.test(l) || !l.trim())) {
           return "<ul>" + b.split("\n").filter((l) => l.trim()).map((l) => `<li>${l.replace(/^\s*([-*]|\d+\.)\s/, "")}</li>`).join("") + "</ul>";
@@ -159,6 +161,7 @@ const onlineProvider = (model) => state.onlineInfo.providers.find((p) => p.id ==
 function modelName(model) {
   if (!isOnline(model)) return model;
   const [, id, ...name] = model.split(":");
+  if (/^perplexity\/sonar/.test(name.join(":"))) return `Perplexity ${name.join(":").slice(11).replace(/-/g, " ").replace(/^sonar/, "Sonar")} (searches the web, ${onlineProvider(model)?.name || id})`;
   return `${name.join(":")} (${onlineProvider(model)?.name || id}, online)`;
 }
 async function loadOnline() { state.onlineInfo = await api("/api/online").catch(() => state.onlineInfo); }
@@ -381,13 +384,53 @@ function contextHtml(m, mi) {
 }
 const courseLabel = (code) => (code === "@*" ? "General inquiries" : String(code).startsWith("@") ? String(code).slice(1) : String(code));
 
+// ---------- study tools (on each class page): study guide, flashcards, practice quiz, audio overview ----------
+const STUDY = {
+  guide: (c, t) => `Make a study guide for ${c}${t ? `, on ${t}` : ""}, from my class files. Include the main ideas in order, key terms with short definitions, important formulas or steps, and one worked example if my files have one. Use headings and short lists. Only use what's in my files, and say which file each part comes from.`,
+  cards: (c, t) => `Make 15 flashcards for ${c}${t ? `, on ${t}` : ""}, from my class files. Write each one as two lines: "**Q:** question" then "A: answer". Keep answers short. Cover the most important ideas, terms and formulas in my files.`,
+  quiz: (c, t) => `Make a 10-question practice quiz for ${c}${t ? `, on ${t}` : ""}, from my class files. Use multiple choice with options A to D, and mix easy and hard questions. Don't show the answers next to the questions: put an "Answer key" at the very end, with one line explaining each answer, so I can test myself first.`,
+  audio: (c, t) => `Write an audio overview of ${c}${t ? `, on ${t}` : ""}, from my class files: a friendly script for one narrator that takes about three minutes to read aloud. Write only the words to be spoken: no headings, lists, symbols, tables or links, and say formulas in words. Start with what it's about, explain the key ideas in a sensible order with a simple example, and end with a short recap.`,
+};
+/** A study tool button: start a new chat in this class with the tool's request. With no topic, DAJ reads a little of every file. */
+window.startStudy = async (kind, topic) => {
+  if (state.busy || !state.course || !STUDY[kind]) return;
+  if (!targets().length) { $("sendNote").textContent = "Pick a model at the top first."; return; }
+  state.current = null;
+  renderMessages();
+  renderChatList();
+  state.study = { kind, topic: String(topic || "").trim().slice(0, 120) };
+  $("input").value = STUDY[kind](courseLabel(state.course), state.study.topic);
+  await sendMessage(true);
+};
+/** After an audio overview's script is written: DAJ's voice reads it into a sound file in the class folder, and it plays here. */
+async function makeAudio(chat, answer, study) {
+  answer.audio = { state: "making", done: 0, total: 0 };
+  renderMessages();
+  try {
+    const result = await streamLines("/api/course/audio", { course: chat.course, text: answer.content, title: study.topic }, (v) => { answer.audio.done = v.done; answer.audio.total = v.total; if (state.current === chat) renderMessages(); });
+    if (!result) throw new Error("DAJ's voice stopped.");
+    answer.audio = { state: "done", ...result };
+  } catch (e) {
+    answer.audio = { state: "error", error: e.message };
+  }
+  await persist(chat);
+  if (state.current === chat) renderMessages();
+}
+function audioHtml(a) {
+  const x = a.audio;
+  if (!x) return "";
+  if (x.state === "making") return `<p class="hint" role="status">🎧 DAJ's voice is reading this into a sound file${x.total ? ` (part ${x.done + 1} of ${x.total})` : ""}…</p>`;
+  if (x.state === "error") return `<p class="hint">🎧 The sound file couldn't be made: ${esc(x.error)}</p>`;
+  return `<div class="audio-overview"><audio controls preload="metadata" src="/api/course/audio?path=${encodeURIComponent(x.path)}"></audio><p class="hint">🎧 Saved in your class folder: ${esc(x.path)}</p></div>`;
+}
+
 /** Find the parts of this class's files that fit the question. Returns null when there's nothing to read. */
-async function readClassFiles(text, history, chat) {
+async function readClassFiles(text, history, chat, study = null) {
   const course = chat.course;
-  if (!course || !state.classFiles) return null;
+  if (!course || (!state.classFiles && !study)) return null;
   const before = history.filter((m) => m.role === "user").slice(-2, -1).map((m) => m.content).join("\n");
   $("sendNote").textContent = `Looking through your ${courseLabel(course)} files…`;
-  const result = await streamLines("/api/course/context", { course, query: `${text}\n${before}` }, (v) => { $("sendNote").textContent = `Reading your ${courseLabel(course)} files (${v.done} of ${v.total}). The first time takes longest.`; }, state.abort.signal);
+  const result = await streamLines("/api/course/context", study ? { course, query: study.topic || "", overview: !study.topic } : { course, query: `${text}\n${before}` }, (v) => { $("sendNote").textContent = `Reading your ${courseLabel(course)} files (${v.done} of ${v.total}). The first time takes longest.`; }, state.abort.signal);
   return result && (result.total || result.dueDates) ? { course, classes: result.classes, files: result.files, list: result.list, total: result.total, dueDates: result.dueDates || "" } : null;
 }
 
@@ -428,7 +471,7 @@ function answerHtml(a, label, key, isComparison = false) {
   const body = a.state === "error" ? esc(a.error || "Something went wrong.") : a.content ? renderMarkdown(a.content) : `<span class="hint">${a.state === "waiting" ? "Waiting for its turn…" : ""}</span>`;
   return `<div class="answer ${a.state === "error" ? "error" : ""} ${isComparison ? "comparison" : ""}">
     <div class="answer-head"><span>${esc(label)} · <b>${esc(modelName(a.model))}</b></span><span>${stateLabel}${a.state === "done" && a.content ? `<button class="lec-link" data-copy="${key}" title="Copy this answer. It keeps its headings and lists when you paste into Word or Google Docs.">Copy</button>` : ""}${window.voice?.button(a, key) || ""}</span></div>
-    <div class="answer-body">${body}</div>${a.auto ? `<p class="hint">${esc(a.auto)}</p>` : ""}</div>`;
+    <div class="answer-body">${body}</div>${audioHtml(a)}${a.auto ? `<p class="hint">${esc(a.auto)}</p>` : ""}</div>`;
 }
 /** Copy an answer as formatted text (for Word and Docs) and as plain text (for everything else). */
 $("messages").addEventListener("click", async (e) => {
@@ -572,6 +615,8 @@ async function sendMessage(toAi = false) {
     && !confirm(`Send this to ${far.name} over the internet?\n\nIt includes ${[reads && `the parts of your ${courseLabel(state.course)} files that fit your question, and their names`, state.attachments.length && `the text of ${state.attachments.map((f) => f.name).join(", ")}`, state.current?.messages.length && "everything earlier in this chat, with its attached files"].filter(Boolean).join(", and ")}.`)) return;
   const auto = t[0] === AUTO ? await autoPick(text) : null;
   if (auto && !auto.model) return;
+  const study = state.study; // a study tool started this message (see startStudy)
+  state.study = null;
   const now = startChat(text);
   const user = { id: uid(), role: "user", content: text, files: state.attachments, createdAt: now, ...(far ? { sentTo: far.id } : {}) };
   const chat = state.answering = state.current;
@@ -589,8 +634,8 @@ async function sendMessage(toAi = false) {
   await loadChats();
 
   state.abort = new AbortController();
-  if (chat.course && state.classFiles) {
-    try { user.context = await readClassFiles(text, history, chat); } catch (e) { if (e.name !== "AbortError") state.fileWarning = `DAJ couldn't read your class files: ${e.message}`; }
+  if (chat.course && (state.classFiles || study)) {
+    try { user.context = await readClassFiles(text, history, chat, study); } catch (e) { if (e.name !== "AbortError") state.fileWarning = `DAJ couldn't read your class files: ${e.message}`; }
     renderMessages();
     renderNote();
     await persist(chat);
@@ -610,7 +655,8 @@ async function sendMessage(toAi = false) {
     renderStatus();
   }
   renderMessages();
-  window.voice?.answered(chat, assistant);
+  if (study?.kind === "audio" && assistant.answers[0]?.state === "done") makeAudio(chat, assistant.answers[0], study).catch(() => {});
+  else window.voice?.answered(chat, assistant);
   const answered = assistant.answers.findLast((a) => a.state === "done");
   // Names always come from the local AI, so they never use up online messages.
   const namer = answered && (isOnline(answered.model) ? state.status.ok && state.settings.model : answered.model);

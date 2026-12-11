@@ -10,7 +10,7 @@ const PROVIDERS = {
 const MAX_LIMIT = 1000;
 const PREFIX = "online:";
 const NOT_CHAT = /whisper|orpheus|guard|tts|embed|compound|toolcall|image|audio|lyria/i;
-const BIG_NAMES = /^(openai|anthropic|google|meta|meta-llama|mistralai|deepseek|qwen|x-ai|moonshotai|z-ai|nvidia)\//;
+const BIG_NAMES = /^(openai|anthropic|google|meta|meta-llama|mistralai|deepseek|qwen|x-ai|moonshotai|z-ai|nvidia|perplexity)\//;
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const today = () => new Date().toLocaleDateString("en-CA");
 

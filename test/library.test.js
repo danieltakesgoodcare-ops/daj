@@ -85,3 +85,17 @@ test("overlap finds shared wording and leaves out quotations", () => {
   compare("a b c d e f ".repeat(5000), "a b c d e f ".repeat(5000));
   assert.ok(Date.now() - started < 5000);
 });
+
+test("a whole-class overview reads a little of every file, notes first", async (t) => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const search = require("../search");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-survey-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, "Notes"));
+  fs.writeFileSync(path.join(dir, "Notes", "trusses.txt"), "Trusses: two-force members, method of joints and method of sections.");
+  fs.writeFileSync(path.join(dir, "Notes", "friction.txt"), "Dry friction: static friction is at most mu_s times the normal force.");
+  fs.writeFileSync(path.join(dir, "syllabus.txt"), "Course syllabus with grading and office hours, a longer file than the notes are.");
+  const { results } = await search.find("", [{ label: "organized", root: dir }], { overview: true });
+  require("node:assert/strict").deepEqual(results.map((r) => r.path.replace(/\\/g, "/")).slice(0, 2).sort(), ["Notes/friction.txt", "Notes/trusses.txt"]);
+  require("node:assert/strict").equal(results.length, 3);
+});

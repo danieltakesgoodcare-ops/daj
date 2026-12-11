@@ -18,7 +18,7 @@
       ${p.problem ? `<p class="warn">${esc(p.problem)}</p>` : ""}
       ${p.connected ? `<div class="online-controls"><label>Messages a day <input type="number" min="1" max="1000" value="${p.limit}" data-limit /></label>
         <button type="button" class="btn btn-outline sm" data-save>Save limit</button><button type="button" class="btn btn-ghost sm" data-remove>Remove key</button></div>
-        ${p.id === "openrouter" ? `<label class="online-paid"><input type="checkbox" data-paid ${p.paid ? "checked" : ""} /> Also show paid models, such as GPT, Claude, and Gemini. These spend your OpenRouter credit.</label>` : ""}`
+        ${p.id === "openrouter" ? `<label class="online-paid"><input type="checkbox" data-paid ${p.paid ? "checked" : ""} /> Also show paid models, such as Perplexity's Sonar (searches the web and lists its sources), GPT, Claude, and Gemini. These spend your OpenRouter credit.</label>` : ""}`
       : `<div class="folder-row"><input type="password" autocomplete="off" spellcheck="false" placeholder="Paste your ${esc(p.name)} key" aria-label="${esc(p.name)} key" data-key /><button type="button" class="btn btn-outline" data-connect>Connect</button></div>`}
     </div>`).join("")}<p class="${message?.error ? "warn" : "hint"}" role="status">${esc(message?.text || "")}</p>`;
   }

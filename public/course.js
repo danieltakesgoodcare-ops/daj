@@ -59,6 +59,12 @@
     const isProject = view.classes.find((c) => c.code === v.code)?.project;
     panel.innerHTML = `<div class="course-head"><b>${esc(courseLabel(v.code))} files</b><button class="btn btn-ghost sm" data-refresh>Refresh</button></div>
       ${isProject ? "" : `<div class="course-head"><h3>Due dates</h3><button class="btn btn-ghost sm" data-due-add>Add</button></div><div id="courseDue"></div>`}
+      <h3>Study tools</h3>
+      <div class="study-tools">
+        <input id="studyTopic" type="text" placeholder="Topic (optional), such as trusses" aria-label="Topic for the study tools" />
+        <div class="study-buttons"><button class="btn btn-outline sm" data-study="guide">📘 Study guide</button><button class="btn btn-outline sm" data-study="cards">🃏 Flashcards</button><button class="btn btn-outline sm" data-study="quiz">❓ Practice quiz</button><button class="btn btn-outline sm" data-study="audio">🎧 Audio overview</button></div>
+        <p class="hint">Made from ${esc(courseLabel(v.code))}'s files, in a new chat. Leave the topic empty to cover everything. The audio overview is read by DAJ's voice and saved in the class folder.</p>
+      </div>
       <input id="courseFilter" type="search" placeholder="Filter by name" aria-label="Filter files by name" value="${esc(view.filter)}" />
       <h3>My files <span class="hint">${v.mineTotal}</span></h3><div id="courseMine"></div>
       <h3>Examples <span class="hint">${v.examplesTotal}</span></h3>
@@ -228,6 +234,8 @@
   $("allChats").addEventListener("click", () => { if (state.current?.course) state.current = null; renderMessages(); window.setCourse(""); });
   panel.addEventListener("click", (e) => {
     if (e.target.closest("[data-refresh]")) return load(state.course);
+    const tool = e.target.closest("[data-study]");
+    if (tool) return window.startStudy(tool.dataset.study, $("studyTopic")?.value);
     if (e.target.closest("[data-due-add]")) return openDue();
     if (e.target.closest("[data-due-more]")) { view.dueAll = true; return renderDue(); }
     const f = e.target.closest("[data-open]");
