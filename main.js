@@ -71,6 +71,8 @@ async function start() {
     onNewFiles: () => { if (win && !win.isFocused()) win.flashFrame(true); }, // the taskbar button lights up
     speech: { exe: speech(process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli"), model: speech("ggml-small.en-q5_1.bin"), vad: speech("ggml-silero-v6.2.0.bin") },
     voice: path.join(HOME, "voice"),
+    // Halo due dates: you sign in yourself in a Halo window, and DAJ reads the calendar out of sight. See halo.js.
+    halo: require("./halo").createHalo({ electron: require("electron"), parent: () => win }),
     // Keys for online models are saved only in a form this Windows account can open.
     lock: safeStorage.isEncryptionAvailable() ? { lock: (text) => safeStorage.encryptString(text).toString("base64"), unlock: (text) => safeStorage.decryptString(Buffer.from(text, "base64")) } : null,
   });

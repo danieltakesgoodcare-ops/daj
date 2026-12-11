@@ -128,6 +128,8 @@ test("each class's examples are copied into its Examples folder once, and record
   const view = await courses.view("STG-242");
   assert.ok(!view.examples.some((f) => f.name === "plan.txt"), "a copied example is listed once, with your files");
   assert.ok(view.mine.some((f) => f.name === "plan.txt" && f.group === "Examples"));
+  const asked = await courses.locate("open my example plan", "STG-242");
+  assert.deepEqual(asked.files.map((f) => [f.place, f.name]), [["organized", "plan.txt"]], "a copied example is still found when you ask for it");
   s.config = o.normalizeConfig({ classes: s.config.classes.map((c) => (c.code === "STG-242" ? { ...c, examples: "Junior/STG 242/CLC Projects" } : c)) }, s.config);
   assert.equal((await courses.withExamples("STG-242", "Junior/STG 242/CLC Projects")).find((c) => c.code === "STG-242").examples, "Junior/STG 242/CLC Projects");
   await assert.rejects(courses.withExamples("STG-242", "Junior/../out"), /Pick a folder/);

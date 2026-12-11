@@ -77,7 +77,9 @@ function createCourses({ getConfig }) {
   /** Places for search.find: your files, then the examples from each reference folder. */
   const placesOf = (found, onlyExamples = false, mine = true) => {
     const places = [];
-    if (!onlyExamples && mine && found.own.files.length) places.push({ label: "organized", root: found.destination, files: found.own.files });
+    // Examples copied into a class's Examples folder count as examples too.
+    const own = onlyExamples ? found.own.files.filter((f) => f.path.split("/").includes(EXAMPLES)) : found.own.files;
+    if (mine && own.length) places.push({ label: "organized", root: found.destination, files: own });
     for (const r of found.roots) {
       const files = found.examples.filter((f) => f.place === r.place);
       if (files.length) places.push({ label: r.place, root: r.root, files });

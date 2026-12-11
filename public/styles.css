@@ -340,3 +340,5 @@ body.dropping::after { content: "Drop files here"; position: fixed; inset: 12px;
 .attach-picture { display: inline-flex; align-items: center; gap: 6px; }
 .attach-picture img { max-height: 48px; max-width: 80px; border-radius: 4px; display: block; }
 .msg-files .attach-picture img { max-height: 160px; max-width: 240px; }
+.halo-row { display: flex; align-items: center; gap: 12px; margin: 12px 0 4px; }
+.halo-row .btn { flex: none; }

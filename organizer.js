@@ -680,8 +680,12 @@ async function copyOne(destination, e) {
   }
 }
 
+// The copy log lives in DAJ's own data folder (set by the server), so it doesn't clutter your class folders.
+let logDir = "";
+const setLogDir = (dir) => { logDir = dir; };
 async function appendLog(destination, e) {
-  const file = path.join(destination, LOG_NAME);
+  await fsp.mkdir(logDir || destination, { recursive: true });
+  const file = path.join(logDir || destination, LOG_NAME);
   const st = await fsp.lstat(file).catch(() => null);
   if (st && !st.isFile()) throw new Error("The copy log is not a regular file");
   const row = [new Date().toISOString(), e.source, e.target, e.size, e.sha256].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",");
@@ -1019,7 +1023,7 @@ function readLook(config, { path: rel = "", timeCourse = "", date = "" }, text) 
 }
 
 module.exports = {
-  KINDS, DAYS, DEFAULT_CONFIG, LOG_NAME, normalizeConfig, resolveRoots, buildName, exampleNames, courseRegex, guessKind, guessNumbers, dateFromName,
+  KINDS, DAYS, DEFAULT_CONFIG, LOG_NAME, setLogDir, normalizeConfig, resolveRoots, buildName, exampleNames, courseRegex, guessKind, guessNumbers, dateFromName,
   exifDate, estimateLecture, scan, makePlan, applyPlan, parseSchedule, parseTerms, classesFromDocument, suggestRequest, readSuggestion, inboxFile, lookRequest, readLook,
   matchCourse, validDate, heicDate, walkSources, idOf, readOnly, weekFolder, folderFor, addFile, fileInto, destinationRoot, classNow, copyOne, safeMkdir, hashFile, walk, within, realish, toIsoDate, words,
 };

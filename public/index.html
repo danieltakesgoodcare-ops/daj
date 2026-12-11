@@ -161,7 +161,9 @@
   <dialog id="dueDialog" aria-labelledby="dueTitle">
     <form id="dueForm">
       <h2 id="dueTitle">Add due dates</h2>
-      <p class="hint"><b>From Halo:</b> open the class's calendar or assignments page, press Ctrl+A then Ctrl+C, and paste it here. Paste again when dates change.<br>
+      <div class="halo-row"><button type="button" id="dueHalo" class="btn btn-primary">Connect Halo</button>
+        <span id="dueHaloNote" class="hint">Sign in to Halo once, on GCU's own page. DAJ then reads all your classes' due dates by itself every few hours.</span></div>
+      <p class="hint"><b>Or paste them:</b> open a Halo page with due dates, press Ctrl+A then Ctrl+C, and paste it here.<br>
         <b>From Canvas:</b> open Calendar, click <b>Calendar Feed</b>, copy the link, and paste it here. DAJ checks it again every few hours.<br>
         Your school password is never needed. Everything stays on this computer.</p>
       <textarea id="dueText" aria-label="Paste due dates or a calendar link" placeholder="Paste the page or the calendar link here"></textarea>

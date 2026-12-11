@@ -14,7 +14,7 @@ See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it use
 
 You need 64-bit Windows 10 or 11 and about 6 GB of free space. A graphics card makes the AI much faster.
 
-1. Download `DAJ-0.2.2-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
+1. Download `DAJ-0.2.3-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
 2. In the `DAJ` folder, double-click **Get the AI model**. It downloads the AI once, about 3.3 GB. After that, DAJ works offline.
 3. Double-click **DAJ**.
 
@@ -75,7 +75,7 @@ To post a new version, change `version` in `package.json` and the text in `RELEA
 | Review a draft | Up to nine AI reviewers give separate feedback, then one writes a report. See below. |
 | Organize files | Suggests a class or project, type, and name for each file in one folder you pick, then copies the ones you approve. See below. |
 | Lectures | Records a class, makes a transcript, and shows related notes. See below. |
-| Privacy | The DAJ server listens on 127.0.0.1 only and blocks requests from other websites. The only school site it reads is a calendar link you add, such as Canvas's Calendar Feed. |
+| Privacy | The DAJ server listens on 127.0.0.1 only and blocks requests from other websites. The only school sites it reads are Halo, once you connect it, and calendar links you add, such as Canvas's Calendar Feed. |
 
 Run `npm test` to check the organizer, file reading, lectures, search, course pages, due dates, and draft comparison (it uses temporary folders only). Run `npm run test:app` while DAJ is running to check chat and the local model connection.
 
@@ -92,7 +92,7 @@ Copies go into folders like **Spring Semester - 2027 / STG-242 / Class Photos**.
 
 **How files are matched:** a class code or nickname in the filename or folder, a class code near the start of a text, PDF, or Word file, the class name, or a photo taken during class time. Only files with the code or nickname in their filename or folder are ticked for you. **Ask AI** sends the names and first lines of unmatched files, and small copies of photos and scanned PDFs (first page), to the AI on your computer. It suggests a class and type, and flags photos that don't look like class material. Its guesses are never ticked for you, so check them.
 
-**Safety:** originals are never moved, renamed, changed, or deleted. Existing files are never overwritten. Each copy is compared with its original and listed in `DAJ_Copy_Log.csv`. Exact duplicates are flagged and left unticked.
+**Safety:** originals are never moved, renamed, changed, or deleted. Existing files are never overwritten. Each copy is compared with its original and listed in `DAJ_Copy_Log.csv` in DAJ's `data` folder, not in your folders. Exact duplicates are flagged and left unticked.
 
 **Limits:** up to 2,000 files per scan. Folders that hold an app or a code project are skipped. To sort one, choose it as the folder to organize. PowerPoint and older .doc files can't be read yet, so they're matched by name or folder. iPhone HEIC photos need Windows' HEIF and HEVC extensions from the Microsoft Store. For PDFs, the organizer checks the first two pages. Files over 50 MB aren't read, but can still be organized. Lecture numbers marked "estimate" are counted from the first day of the semester and don't subtract holidays. Files that are only in OneDrive or iCloud are skipped.
 
@@ -139,7 +139,8 @@ Click a file to see it beside the chat, or press **Open in app** to open it in W
 
 Each class page has a **Due dates** list, so you can see what's coming up. Click **Add** beside it:
 
-- **Halo:** Halo has no calendar link to share, so copy the dates instead. Open the class's calendar or assignments page in Halo, press **Ctrl+A** then **Ctrl+C**, and paste it into the box. DAJ finds each date and the name of the item next to it. When dates change, paste the page again, and remove the old one under **Added so far**.
+- **Halo:** click **Connect Halo**. A Halo window opens inside DAJ. Sign in there the way you always do, on Halo's own sign-in page. When your calendar shows, the window closes by itself. DAJ then reads Halo's **Calendar (All Classes)** page out of sight: every class, this week and the next five, with each item's exact due date and time. It reads Halo again when it opens and every few hours while it's open. Press **Check Halo now** to read it right away. Reading takes a minute or two. If Halo signs you out, DAJ keeps the dates it has and asks you to click **Connect Halo** again. DAJ only reads Halo; it never submits or changes anything there.
+- **Or paste from Halo:** open a Halo page with due dates, press **Ctrl+A** then **Ctrl+C**, and paste it into the box. DAJ finds each date and the name next to it.
 - **Canvas:** open **Calendar**, click **Calendar Feed** at the bottom right, copy the link, and paste it into the box. DAJ checks the link again every few hours while it's open, so new due dates show up on their own. Press **Check links now** to check right away.
 - **Any other calendar:** choose a calendar file (.ics), such as one saved from Google or Outlook Calendar.
 
@@ -147,7 +148,7 @@ Each class page has a **Due dates** list, so you can see what's coming up. Click
 
 **Ask in chat:** in a class chat, ask "what's due this week?" DAJ gives the AI that class's due dates from last week to a few months ahead, sorted by week, along with today's date. The **All classes** chat gets the dates for every class in that semester. This works while **📚 Class files on** is on.
 
-**Privacy:** DAJ never asks for your school password. Your Canvas link works without signing in, so treat it like a password: don't share it. DAJ keeps it and your dates only on this computer, in `data/calendars.json`. To get a new Canvas link, use **Reset** in Canvas's Calendar Feed window, and the old link stops working.
+**Privacy:** DAJ never sees or keeps your school password. You type it only into Halo's own sign-in page. Afterward, Halo's sign-in is remembered in DAJ's window data on this computer, the way a web browser remembers it, kept apart from DAJ's own page. To make DAJ forget it, click **Remove** next to Halo under **Added so far**. Your Canvas link works without signing in, so treat it like a password: don't share it. DAJ keeps it and your dates only on this computer, in `data/calendars.json`. To get a new Canvas link, use **Reset** in Canvas's Calendar Feed window, and the old link stops working.
 
 **Files you attach in a class chat** are also copied into that class's folder, named and sorted like organized files, unless the same file is already there. **Copy** on any answer copies it with its headings and lists, ready to paste into Word or Google Docs.
 

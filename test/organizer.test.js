@@ -109,6 +109,12 @@ test("approved files are copied and logged, originals don't change, and a rescan
   assert.deepEqual(await o.applyPlan(plan.id), { copied: items.length, failed: 0, notStarted: 0 });
   for (const e of plan.entries) assert.equal(fs.readFileSync(path.join(config.destination, e.to), "utf8"), fs.readFileSync(path.join(config.inbox, e.from), "utf8"));
   assert.equal(fs.readFileSync(path.join(config.destination, o.LOG_NAME), "utf8").trim().split("\r\n").length, items.length + 1);
+  const logs = path.join(path.dirname(config.destination), "data");
+  o.setLogDir(logs);
+  t.after(() => o.setLogDir(""));
+  const more = await o.makePlan(config, [asItem(byName(await o.scan(config, {}), "grocery list"))].map((i) => ({ ...i, course: "STG-242", kind: "other" })));
+  await o.applyPlan(more.id);
+  assert.ok(fs.existsSync(path.join(logs, o.LOG_NAME)), "with a log folder set, the log goes there");
   assert.deepEqual(snapshot(config.inbox), before);
   await assert.rejects(o.applyPlan(plan.id), /already used/);
   const again = await o.scan(config);

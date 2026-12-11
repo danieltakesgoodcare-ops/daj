@@ -87,7 +87,12 @@
   }
   function renderSources() {
     const all = view.due?.sources || [];
-    const what = { link: "calendar link", pasted: "pasted", file: "calendar file" };
+    const what = { link: "calendar link", pasted: "pasted", file: "calendar file", halo: "read by itself from Halo" };
+    const halo = view.due?.halo || {};
+    $("dueHalo").textContent = halo.connected ? "Check Halo now" : "Connect Halo";
+    $("dueHalo").disabled = halo.available === false;
+    $("dueHaloNote").textContent = halo.available === false ? "Connecting Halo works in the DAJ app. Open DAJ from its desktop shortcut."
+      : halo.connected ? "Halo is connected. DAJ reads it every few hours while it's open." : "Sign in to Halo once, on Halo's own sign-in page. DAJ then reads all your classes' due dates by itself every few hours.";
     $("dueSources").innerHTML = all.length
       ? `<h3>Added so far</h3><ul class="due-sources">${all.map((s) => `<li><span>${esc(s.name)} <span class="hint">${esc(what[s.kind] || "")}${s.code ? `, for ${esc(s.code)}` : ""}, ${s.count} dates${s.error ? ` ⚠️ ${esc(s.error)}` : ""}</span></span><button type="button" class="btn btn-ghost sm" data-due-remove="${esc(s.id)}">Remove</button></li>`).join("")}</ul>${all.some((s) => s.kind === "link") ? `<button type="button" class="btn btn-ghost sm" data-due-refresh>Check links now</button>` : ""}`
       : "";
@@ -117,6 +122,16 @@
     } finally { $("dueAdd").disabled = false; }
   }
   $("dueCancel").addEventListener("click", () => $("dueDialog").close());
+  $("dueHalo").addEventListener("click", async () => {
+    const connected = view.due?.halo?.connected;
+    $("dueHalo").disabled = true;
+    const ok = connected
+      ? await sendDue("/api/calendar/refresh", {}, "Reading Halo. This takes a minute or two…")
+      : await sendDue("/api/calendar/halo", {}, "A Halo window opened. Sign in there; it closes by itself once your calendar shows. Then DAJ reads it, which takes a minute or two…");
+    $("dueHalo").disabled = false;
+    const problem = view.due?.sources.find((s) => s.kind === "halo")?.error;
+    if (ok) $("dueNote").textContent = problem || "Done. Your Halo due dates are on each class page.";
+  });
   $("dueForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const text = $("dueText").value;

@@ -202,7 +202,8 @@
 
   // Busy lectures always show. Saved ones show for this semester unless cleared.
   const busy = (m) => !["done", "failed"].includes(m.state);
-  const thisTerm = (m) => !view.info.semesterStart || new Date(m.startedAt) >= new Date(`${view.info.semesterStart}T00:00:00`);
+  // Before the semester starts, everything not cleared still shows.
+  const thisTerm = (m) => { const start = view.info.semesterStart && new Date(`${view.info.semesterStart}T00:00:00`); return !start || start > Date.now() || new Date(m.startedAt) >= start; };
   function listHtml() {
     const all = view.info.lectures.filter((m) => m.id !== rec?.id);
     const items = all.filter((m) => busy(m) || (view.showCleared ? m.hidden : !m.hidden && (view.showOlder || thisTerm(m))));

@@ -280,7 +280,7 @@ function renderNote() {
   $("classFilesBtn").classList.toggle("hidden", !state.course);
   $("classFilesBtn").setAttribute("aria-pressed", String(state.classFiles));
   $("classFilesBtn").textContent = state.classFiles ? "📚 Class files on" : "📚 Class files off";
-  const warn = state.fileWarning ? `<span class="${/Not /.test(state.fileWarning) ? "warn" : "hint"}">${esc(state.fileWarning)}</span>` : "";
+  const warn = state.fileWarning ? `<span class="${/Not /.test(state.fileWarning) ? "warn" : "hint"}">${esc(state.fileWarning)}</span> ` : "";
   $("sendNote").innerHTML = warn + (far ? `<span class="warn">${esc(note)}</span>` : esc(note));
   const okCount = state.settings.councilOn && !far ? t.length >= 2 : t.length === 1;
   $("sendBtn").disabled = !connected || state.busy || !okCount || !$("input").value.trim();

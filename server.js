@@ -266,6 +266,7 @@ async function readOrganizer() {
 }
 
 const courses = createCourses({ getConfig: readOrganizer });
+organizer.setLogDir(DATA_DIR); // DAJ_Copy_Log.csv: a record of every copy, kept out of your folders
 // Due dates from Halo (pasted), Canvas (its private calendar link) or .ics files. Kept only in DAJ's data folder.
 const calendars = createCalendars({ file: path.join(DATA_DIR, "calendars.json"), getConfig: readOrganizer });
 
@@ -647,6 +648,11 @@ async function handleApi(req, res, url) {
     await calendars.remove(String(body.id || ""));
     return send(res, 200, await calendars.view(String(body.code || "")));
   }
+  if (p === "/api/calendar/halo" && req.method === "POST") {
+    const body = await readBody(req);
+    await calendars.connectHalo();
+    return send(res, 200, await calendars.view(String(body.code || "")));
+  }
   if (p === "/api/calendar/refresh" && req.method === "POST") {
     const body = await readBody(req);
     await calendars.refresh(true);
@@ -955,6 +961,10 @@ async function startServer(options) {
   const test = process.env.DAJ_ONLINE_TEST; // only for tests, and only on this computer
   online = createOnline({ file: path.join(DATA_DIR, "online.json"), lock: options.lock, bases: test && isLocalUrl(test) ? { groq: `${test}/groq`, openrouter: `${test}/openrouter` } : {} });
   inbox.start();
+  // Due dates: Halo (in the desktop app) and calendar links are read again every few hours while DAJ is open.
+  calendars.setHalo(options.halo);
+  setTimeout(() => calendars.refresh().catch(() => {}), 15000).unref();
+  setInterval(() => calendars.refresh().catch(() => {}), 60 * 60 * 1000).unref();
   await new Promise((resolve, reject) => server.once("error", reject).listen(options.port, "127.0.0.1", resolve));
   PORT = server.address().port;
   return PORT;

@@ -6,6 +6,7 @@ const fsp = require("fs/promises");
 const path = require("path");
 const crypto = require("crypto");
 const organizer = require("./organizer");
+const { haloEvents } = require("./halo");
 
 const SEMESTER = "@"; // "@Fall Semester - 2026" is every class in that semester, as in courses.js
 const MAX_TEXT = 3 * 1024 * 1024; // a pasted page, a file, or one download
@@ -177,8 +178,12 @@ function parsePasted(text, now = new Date()) {
 
 /** The class an item is about, by its code (BIO-101, bio101), a nickname you added, or the class's full name. Returns the code or "". */
 function classFor(event, classes) {
-  const text = [event.title, event.where, event.note, event.course].filter(Boolean).join(" ");
   const real = classes.filter((c) => !c.project);
+  if (event.course) { // Halo says which class section each item is in, such as ESG-374-WF700A
+    const section = real.find((c) => organizer.courseRegex(c.code)?.test(event.course));
+    if (section) return section.code;
+  }
+  const text = [event.title, event.where, event.note, event.course].filter(Boolean).join(" ");
   const byCode = real.find((c) => organizer.courseRegex(c.code)?.test(text));
   if (byCode) return byCode.code;
   const w = organizer.words(text);
@@ -202,9 +207,10 @@ const hostOf = (url) => { try { return new URL(url).hostname; } catch { return "
 
 // ---------- the list you keep ----------
 
-function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () => new Date() }) {
+function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () => new Date(), halo = null }) {
   let cache = null;
   let refreshing = null;
+  let haloReader = halo; // { connect, read, disconnect } in the desktop app; null when DAJ runs without it
   const load = async () => {
     if (cache) return cache;
     try {
@@ -233,17 +239,51 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
       src.tried = now().toISOString();
     }
   }
-  /** Read links again that haven't been read for a while. */
+  /** Read Halo's calendar again, with the sign-in you gave in DAJ's Halo window. */
+  async function readHalo(src) {
+    try {
+      const result = await haloReader.read();
+      if (!result || !result.signedIn) {
+        src.signedOut = true;
+        src.error = "Halo signed you out. Click Connect Halo to sign in again.";
+      } else {
+        src.events = haloEvents(result).slice(0, MAX_EVENTS);
+        src.read = now().toISOString();
+        src.signedOut = false;
+        src.error = "";
+      }
+    } catch (e) {
+      src.error = `DAJ couldn't read Halo: ${String(e.message || e).slice(0, 160)}`;
+    }
+    src.tried = now().toISOString();
+  }
+  /** Read links and Halo again when they haven't been read for a while. */
   async function refresh(force = false) {
     if (refreshing) return refreshing;
     refreshing = (async () => {
       const data = await load();
-      const due = data.sources.filter((s) => s.kind === "link" && (force || !s.read || now() - new Date(s.tried || s.read) > STALE_MS));
+      const stale = (s) => force || !s.read || now() - new Date(s.tried || s.read) > STALE_MS;
+      const due = data.sources.filter((s) => (s.kind === "link" || (s.kind === "halo" && haloReader && !s.signedOut)) && stale(s));
       if (!due.length) return;
-      await Promise.all(due.map(readFeed));
+      await Promise.all(due.map((s) => (s.kind === "halo" ? readHalo(s) : readFeed(s))));
       await save();
     })().finally(() => { refreshing = null; });
     return refreshing;
+  }
+
+  /** Show Halo so you can sign in, then read your due dates from it. */
+  async function connectHalo() {
+    if (!haloReader) throw fail("Connecting Halo works in the DAJ app. Open DAJ from its desktop shortcut.");
+    const signedIn = await haloReader.connect();
+    if (!signedIn) throw fail("Halo wasn't connected. Click Connect Halo and sign in, then wait for your calendar to show.");
+    const data = await load();
+    let src = data.sources.find((s) => s.kind === "halo");
+    if (!src) { src = { id: "halo", kind: "halo", name: "Halo", code: "", added: now().toISOString(), events: [] }; data.sources.unshift(src); }
+    src.signedOut = false;
+    await readHalo(src);
+    await save();
+    if (src.error) throw fail(src.error);
+    return src;
   }
 
   /** Add a calendar link, or pasted text or an .ics file. Items with no class in them go to `code`, the class you added them for. */
@@ -274,6 +314,7 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
   }
   async function remove(id) {
     const data = await load();
+    if (id === "halo" && haloReader) await haloReader.disconnect().catch(() => {}); // DAJ forgets Halo's sign-in too
     data.sources = data.sources.filter((s) => s.id !== id);
     await save();
   }
@@ -315,6 +356,7 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
       upcoming: items.filter((e) => (e.end || e.date).slice(0, 10) >= today).slice(0, 200),
       recent: items.filter((e) => (e.end || e.date).slice(0, 10) < today && e.date.slice(0, 10) >= lately).slice(-20),
       sources: data.sources.map((s) => ({ id: s.id, kind: s.kind, name: s.name, code: s.code, count: (s.events || []).length, read: s.read || s.added, error: s.error || "", host: s.url ? hostOf(s.url) : "" })),
+      halo: { available: !!haloReader, connected: data.sources.some((s) => s.kind === "halo" && !s.signedOut) },
     };
   }
 
@@ -333,7 +375,7 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
       return `${short(d)}${time}`;
     };
     const many = new Set(items.map((e) => e.code)).size > 1 || code.startsWith(SEMESTER);
-    const line = (e) => `- ${e.from ? `${when(e.from)} to ` : ""}${e.end ? `${when(e.date)} to ${when(e.end)}` : when(e.date)}: ${many ? `${e.code || "No class matched"}: ` : ""}${e.title}`;
+    const line = (e) => `- ${e.from ? `${when(e.from)} to ` : ""}${e.end ? `${when(e.date)} to ${when(e.end)}` : when(e.date)}: ${many ? `${e.code || "No class matched"}: ` : ""}${e.title}${e.points ? ` (${e.points} pts)` : ""}${/submitted|completed|graded/i.test(e.status || "") ? ` [${e.status.toLowerCase()}]` : ""}`;
     const weeks = [
       { name: "Last week", from: at(-7), to: at(0) },
       { name: `This week (${short(at(0))} to ${short(at(6))})`, from: at(0), to: at(7) },
@@ -353,7 +395,7 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
     return `Today is ${DAY_NAMES[today.getDay()]}, ${MONTH_NAMES[today.getMonth()]} ${today.getDate()}, ${today.getFullYear()}. Due dates and events from my school calendars:\n\n${parts.join("\n\n")}`;
   }
 
-  return { add, remove, refresh, view, itemsFor, forChat };
+  return { add, remove, refresh, view, itemsFor, forChat, connectHalo, setHalo: (h) => { haloReader = h || null; } };
 }
 
 /** Download a calendar link: https only, at most 3 MB, given up after 20 seconds. */

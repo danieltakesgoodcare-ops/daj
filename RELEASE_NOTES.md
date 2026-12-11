@@ -1,6 +1,13 @@
-Class chats now read your class files, plus due dates from Halo and Canvas, a chat for the whole semester, and more AI models to choose from.
+DAJ now reads your due dates from Halo by itself, plus small fixes and a new tour video. Version 0.2.2 brought class chats that read your files, due dates from Halo and Canvas, a chat for the whole semester, and more AI models.
 
 **[▶ Watch the tour](https://danieltakesgoodcare-ops.github.io/daj/)** · **[Join the Discord](https://discord.gg/xYjCWYP59t)**
+
+**Fixed in 0.2.3**
+- `DAJ_Copy_Log.csv`, the record of every copy, is now kept in DAJ's `data` folder instead of your class folders.
+- Before your semester starts, the Lectures list shows all your recordings.
+- Asking for an example, such as "open my example for lab 2", finds examples you copied into a class's Examples folder.
+- **Due dates from Halo, by themselves:** on a class page, click Due dates, then Add, then Connect Halo, and sign in once on Halo's own sign-in page. After that, DAJ reads every class's due dates from Halo every few hours and shows them on each class page, so you can ask "what's due this week?" in a class chat or the All classes chat. DAJ never sees your password and only reads Halo.
+- New tour video for this version.
 
 **New in 0.2.2**
 - **Chats read your class files:** ask a question in a class chat and DAJ searches that class's files on your computer, sends the parts that fit, and lists what it read under your question. Before, the AI only saw file names.
