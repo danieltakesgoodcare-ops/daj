@@ -20,7 +20,7 @@ plist "Set :NSMicrophoneUsageDescription 'DAJ records lectures and listens when 
 
 # DAJ itself
 rm -f "$RES/default_app.asar"; mkdir -p "$RES/app"
-for item in main.js preload.js engine.js server.js organizer.js reader.js reader-worker.js photo.js lectures.js inbox.js search.js overlap.js courses.js calendar.js halo.js voice.js speakable.js pronounce.json online.js catalog.js updater.js package.json icon.ico LICENSE README.md public vendor; do
+for item in main.js preload.js engine.js server.js organizer.js reader.js reader-worker.js photo.js lectures.js inbox.js search.js overlap.js courses.js calendar.js halo.js voice.js speakable.js pronounce.json online.js catalog.js updater.js google.js gdrive.js calsync.js google-client.json package.json icon.ico LICENSE README.md public vendor; do
   cp -R "$PROJECT/$item" "$RES/app/"
 done
 # The app's icon, made from DAJ's Windows icon

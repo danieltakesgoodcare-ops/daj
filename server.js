@@ -21,21 +21,43 @@ const { createCatalog } = require("./catalog");
 const { createVoice } = require("./voice");
 const { createOnline } = require("./online");
 const { createCalendars } = require("./calendar");
+const { createGoogle } = require("./google");
+const { createDrive } = require("./gdrive");
+const { createCalSync } = require("./calsync");
 
 let PORT = Number(process.env.DAJ_PORT || 4747);
 let engine = null; // DAJ's built-in AI, when running as the desktop app
 let catalog = null; // more models to download for it
 let updater = null; // keeps the installed app up to date (updater.js)
+let google = null; // Google sign-in (google.js), only in the desktop app
+let gdrive = null; // class folders copied to Google Drive (gdrive.js)
+let planners = null; // due dates to Google Calendar, Google Tasks and iCloud Calendar (calsync.js)
 // The mirror folder (for example in Google Drive) gets a copy of every organized file: after each sort, and every 30 minutes.
 const mirrored = { at: 0, copied: 0, total: 0, problem: "", running: false };
 let mirrorTimer = null;
 async function runMirror() {
   const config = await readOrganizer();
-  if (!config.mirror || mirrored.running) return;
+  const toDrive = !!gdrive && (await google.has("drive").catch(() => false));
+  if ((!config.mirror && !toDrive) || mirrored.running) return;
   mirrored.running = true;
   try {
-    const r = await organizer.mirror(config);
-    Object.assign(mirrored, { at: Date.now(), copied: r.copied, total: r.copied + r.already, problem: r.failed.length ? `${r.failed.length} file(s) couldn't be copied, such as ${r.failed[0].path}: ${r.failed[0].error}` : "" });
+    const problems = [];
+    if (config.mirror) {
+      const r = await organizer.mirror(config);
+      Object.assign(mirrored, { at: Date.now(), copied: r.copied, total: r.copied + r.already });
+      if (r.failed.length) problems.push(`${r.failed.length} file(s) couldn't be copied, such as ${r.failed[0].path}: ${r.failed[0].error}`);
+    }
+    if (toDrive && config.destination) {
+      // Google Drive, straight from DAJ: no Drive app needed on this computer.
+      try {
+        const r = await gdrive.sync((await organizer.mirrorList(config)).files);
+        mirrored.drive = { at: Date.now(), copied: r.copied, total: r.copied + r.already };
+        if (r.failed.length) problems.push(`${r.failed.length} file(s) couldn't go to Google Drive, such as ${r.failed[0].path}: ${r.failed[0].error}`);
+      } catch (err) {
+        problems.push(`Google Drive: ${err.message}`);
+      }
+    }
+    mirrored.problem = problems.join(" ");
   } finally {
     mirrored.running = false;
   }
@@ -684,6 +706,27 @@ async function handleApi(req, res, url) {
     try { code = decodeURIComponent(String(req.headers["x-course"] || "")); } catch { /* not a class */ }
     return send(res, 200, await organizer.fileInto(await readOrganizer(), code, fileNameOf(req), req));
   }
+  // Google sign-in (Drive copy, and Calendar and Tasks for due dates), and Apple's iCloud Calendar.
+  if (p === "/api/google" && req.method === "GET") return send(res, 200, google ? await google.view() : { available: false });
+  if (p === "/api/google/connect" && req.method === "POST") {
+    if (!google) return send(res, 400, { error: "Google sign-in isn't set up in this copy of DAJ yet." });
+    const what = String((await readBody(req)).what || "");
+    const v = await google.connect(what);
+    if (what === "drive") mirrorSoon(0);
+    if (what === "calendar") await planners.setGoogle(true);
+    return send(res, 200, v);
+  }
+  if (p === "/api/google/disconnect" && req.method === "POST") {
+    if (!google) return send(res, 200, { available: false });
+    const v = await google.disconnect();
+    await gdrive.forget();
+    await planners.disconnect("google");
+    return send(res, 200, v);
+  }
+  if (p === "/api/planners" && req.method === "GET") return send(res, 200, planners ? await planners.view() : {});
+  if (p === "/api/planners/icloud" && req.method === "POST") { const b = await readBody(req); return send(res, 200, await planners.connectIcloud(b.appleId, b.password)); }
+  if (p === "/api/planners/disconnect" && req.method === "POST") return send(res, 200, await planners.disconnect(String((await readBody(req)).which || "")));
+  if (p === "/api/planners/run" && req.method === "POST") { await planners.run(); return send(res, 200, await planners.view()); }
   if (p === "/api/organizer/mirror" && req.method === "GET") return send(res, 200, mirrored);
   if (p === "/api/organizer/mirror" && req.method === "POST") {
     try { await runMirror(); } catch (err) { mirrored.problem = err.message; }
@@ -719,6 +762,7 @@ async function handleApi(req, res, url) {
   if (p === "/api/calendar" && req.method === "POST") {
     const body = await readBody(req, 4 * 1024 * 1024);
     await calendars.add({ text: body.text, code: String(body.code || ""), name: body.name });
+    planners?.run().catch(() => {}); // new due dates go on to your planners too
     return send(res, 200, await calendars.view(String(body.code || "")));
   }
   if (p === "/api/calendar/remove" && req.method === "POST") {
@@ -729,11 +773,13 @@ async function handleApi(req, res, url) {
   if (p === "/api/calendar/halo" && req.method === "POST") {
     const body = await readBody(req);
     await calendars.connectHalo();
+    planners?.run().catch(() => {});
     return send(res, 200, await calendars.view(String(body.code || "")));
   }
   if (p === "/api/calendar/refresh" && req.method === "POST") {
     const body = await readBody(req);
     await calendars.refresh(true);
+    planners?.run().catch(() => {});
     return send(res, 200, await calendars.view(String(body.code || "")));
   }
   // Audio overview (study tools): DAJ's voice reads the script, and the sound is saved in the class's "Study tools" folder.
@@ -1078,6 +1124,13 @@ async function startServer(options) {
   setInterval(() => mirrorSoon(0), 30 * 60 * 1000).unref?.();
   // Due dates: Halo (in the desktop app) and calendar links are read again every few hours while DAJ is open.
   calendars.setHalo(options.halo);
+  if (options.googleClient?.id && options.lock && options.openBrowser) {
+    google = createGoogle({ file: path.join(DATA_DIR, "google.json"), lock: options.lock, client: options.googleClient, openBrowser: options.openBrowser });
+    gdrive = createDrive({ google, file: path.join(DATA_DIR, "google-drive.json") });
+  }
+  planners = createCalSync({ file: path.join(DATA_DIR, "planners.json"), google, lock: options.lock || null, items: () => calendars.itemsFor("@*") });
+  setTimeout(() => planners.run().catch(() => {}), 60 * 1000).unref();
+  setInterval(() => planners.run().catch(() => {}), 2 * 60 * 60 * 1000).unref();
   setTimeout(() => calendars.refresh().catch(() => {}), 15000).unref();
   setInterval(() => calendars.refresh().catch(() => {}), 60 * 60 * 1000).unref();
   await new Promise((resolve, reject) => server.once("error", reject).listen(options.port, "127.0.0.1", resolve));

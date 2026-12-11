@@ -163,7 +163,7 @@
     <form id="dueForm">
       <h2 id="dueTitle">Add due dates</h2>
       <div class="halo-row"><button type="button" id="dueHalo" class="btn btn-primary">Connect Halo</button>
-        <span id="dueHaloNote" class="hint">Sign in to Halo once, on GCU's own page. DAJ then reads all your classes' due dates by itself every few hours.</span></div>
+        <span id="dueHaloNote" class="hint">Sign in to Halo once, on Halo's own sign-in page. DAJ then reads all your classes' due dates by itself every few hours.</span></div>
       <p class="hint"><b>Or paste them:</b> open a Halo page with due dates, press Ctrl+A then Ctrl+C, and paste it here.<br>
         <b>From Canvas:</b> open Calendar, click <b>Calendar Feed</b>, copy the link, and paste it here. DAJ checks it again every few hours.<br>
         Your school password is never needed. Everything stays on this computer.</p>
@@ -171,6 +171,7 @@
       <p class="hint">Or choose a calendar file (.ics): <input id="dueFile" type="file" accept=".ics,text/calendar" aria-label="Choose a calendar file" /></p>
       <p id="dueNote" class="hint" role="status"></p>
       <div id="dueSources"></div>
+      <div id="planners" class="planners"></div>
       <div class="dialog-row"><button type="button" id="dueCancel" class="btn btn-outline">Close</button><button id="dueAdd" class="btn btn-primary">Add</button></div>
     </form>
   </dialog>
@@ -262,6 +263,7 @@
   <script src="/online.js"></script>
   <script src="/models.js"></script>
   <script src="/update.js"></script>
+  <script src="/planners.js"></script>
   <script src="/course.js"></script>
   <script src="/organizer.js"></script>
   <script src="/lectures.js"></script>

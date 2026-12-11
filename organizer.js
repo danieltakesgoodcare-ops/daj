@@ -693,18 +693,29 @@ const NOT_MIRRORED = new Set([".wav", ".m4a", ".mp3", ".aac", ".wma", ".flac", "
  * Copy every organized file that isn't in the mirror folder yet, keeping the same folders. Nothing is ever deleted
  * or overwritten there. Returns { copied, already, left, failed: [{ path, error }] }.
  */
+/** Organized files a copy should have: { from, files: [{ full, rel (with "/"), size }], left } (recordings and the like are left out). */
+async function mirrorList(config, exclude = []) {
+  const from = await destinationRoot(config);
+  const { files } = await walk(from, { exclude, maxFiles: 50000 });
+  const out = [];
+  let left = 0;
+  for (const f of files) {
+    if (path.basename(f.full) === LOG_NAME || NOT_MIRRORED.has(path.extname(f.full).toLowerCase()) || path.basename(f.full).startsWith(".daj-")) { left++; continue; }
+    out.push({ full: f.full, rel: path.relative(from, f.full).split(path.sep).join("/"), size: f.size });
+  }
+  return { from, files: out, left };
+}
+
 async function mirror(config, { onProgress = () => {}, shouldStop = () => false } = {}) {
   if (!config.mirror) return { copied: 0, already: 0, left: 0, failed: [] };
-  const from = await destinationRoot(config);
   const to = path.resolve(config.mirror);
   if (!(await isDir(path.dirname(to)))) throw bad(`The folder that should hold the copy doesn't exist: ${path.dirname(to)}`);
   await fsp.mkdir(to, { recursive: true });
-  const { files } = await walk(from, { exclude: [to], maxFiles: 50000 });
-  const result = { copied: 0, already: 0, left: 0, failed: [] };
+  const { from, files, left } = await mirrorList(config, [to]);
+  const result = { copied: 0, already: 0, left, failed: [] };
   for (const [i, f] of files.entries()) {
     if (shouldStop()) break;
     const rel = path.relative(from, f.full);
-    if (path.basename(f.full) === LOG_NAME || NOT_MIRRORED.has(path.extname(f.full).toLowerCase()) || path.basename(f.full).startsWith(".daj-")) { result.left++; continue; }
     const target = path.join(to, rel);
     if (await fsp.lstat(target).then(() => true, () => false)) { result.already++; continue; }
     try {
@@ -1062,7 +1073,7 @@ function readLook(config, { path: rel = "", timeCourse = "", date = "" }, text) 
 }
 
 module.exports = {
-  KINDS, DAYS, DEFAULT_CONFIG, LOG_NAME, setLogDir, mirror, NOT_MIRRORED, normalizeConfig, resolveRoots, buildName, exampleNames, courseRegex, guessKind, guessNumbers, dateFromName,
+  KINDS, DAYS, DEFAULT_CONFIG, LOG_NAME, setLogDir, mirror, mirrorList, NOT_MIRRORED, normalizeConfig, resolveRoots, buildName, exampleNames, courseRegex, guessKind, guessNumbers, dateFromName,
   exifDate, estimateLecture, scan, makePlan, applyPlan, parseSchedule, parseTerms, classesFromDocument, suggestRequest, readSuggestion, inboxFile, lookRequest, readLook,
   matchCourse, validDate, heicDate, walkSources, idOf, readOnly, weekFolder, folderFor, addFile, fileInto, destinationRoot, classNow, copyOne, safeMkdir, hashFile, walk, within, realish, toIsoDate, words,
 };

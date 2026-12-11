@@ -1,0 +1,143 @@
+// Google sign-in, the Google Drive copy, and due dates to Google Calendar, Google Tasks and iCloud, against pretend servers.
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const http = require("node:http");
+const { createGoogle } = require("../google");
+const { createDrive } = require("../gdrive");
+const { createCalSync, icsEvent } = require("../calsync");
+
+const lock = { lock: (t) => `locked:${t}`, unlock: (t) => t.replace(/^locked:/, "") };
+
+function pretend(t) {
+  const seen = { calendars: [], events: new Map(), lists: [], tasks: new Map(), folders: [], uploads: [], ical: new Map(), token: [] };
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (d) => { body += d; });
+    req.on("end", () => {
+      const u = new URL(req.url, "http://x");
+      const json = (code, v, headers = {}) => { res.writeHead(code, { "Content-Type": "application/json", ...headers }); res.end(JSON.stringify(v)); };
+      if (u.pathname === "/token") {
+        const q = new URLSearchParams(body);
+        seen.token.push(q.get("grant_type"));
+        return json(200, { access_token: "A1", expires_in: 3600, refresh_token: q.get("grant_type") === "authorization_code" ? "R1" : undefined, scope: "openid email https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/tasks" });
+      }
+      if (u.pathname === "/user") return json(200, { email: "student@example.com" });
+      if (req.headers.authorization?.startsWith("Bearer") && req.headers.authorization !== "Bearer A1") return json(401, {});
+      // Google Drive
+      if (u.pathname === "/drive/files" && req.method === "POST") { const b = JSON.parse(body); seen.folders.push(b); return json(200, { id: `F${seen.folders.length}` }); }
+      if (u.pathname === "/upload/files" && req.method === "POST") { const b = JSON.parse(body); return json(200, {}, { Location: `http://127.0.0.1:${server.address().port}/put/${encodeURIComponent(b.name)}?parent=${b.parents[0]}` }); }
+      if (u.pathname.startsWith("/put/")) { seen.uploads.push({ name: decodeURIComponent(u.pathname.slice(5)), parent: u.searchParams.get("parent"), body }); return json(200, { id: `U${seen.uploads.length}` }); }
+      // Google Calendar and Tasks
+      if (u.pathname === "/cal/calendars") { seen.calendars.push(JSON.parse(body)); return json(200, { id: "cal1" }); }
+      let m = /^\/cal\/calendars\/cal1\/events(?:\/(\w+))?$/.exec(u.pathname);
+      if (m) { const b = JSON.parse(body); const id = m[1] || b.id; if (req.method === "POST" && seen.events.has(id)) return json(409, { error: { message: "exists" } }); seen.events.set(id, b); return json(200, b); }
+      if (u.pathname === "/tasks/users/@me/lists") { seen.lists.push(JSON.parse(body)); return json(200, { id: "list1" }); }
+      m = /^\/tasks\/lists\/list1\/tasks(?:\/(\w+))?$/.exec(u.pathname);
+      if (m) { const id = m[1] || `T${seen.tasks.size + 1}`; seen.tasks.set(id, JSON.parse(body)); return json(200, { id }); }
+      // iCloud (CalDAV)
+      if (u.pathname.startsWith("/ical")) {
+        if (req.headers.authorization !== `Basic ${Buffer.from("me@icloud.com:abcd-efgh-ijkl-mnop").toString("base64")}`) { res.writeHead(401); return res.end(); }
+        res.writeHead(req.method === "MKCALENDAR" ? 201 : req.method === "PUT" ? 201 : 207, { "Content-Type": "application/xml" });
+        if (req.method === "PROPFIND" && u.pathname === "/ical/") return res.end(`<d:multistatus xmlns:d="DAV:"><d:response><d:propstat><d:prop><d:current-user-principal><d:href>/ical/123/principal/</d:href></d:current-user-principal></d:prop></d:propstat></d:response></d:multistatus>`);
+        if (req.method === "PROPFIND") return res.end(`<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav"><d:response><d:propstat><d:prop><cal:calendar-home-set><d:href>/ical/123/calendars/</d:href></cal:calendar-home-set></d:prop></d:propstat></d:response></d:multistatus>`);
+        if (req.method === "PUT") seen.ical.set(u.pathname, body);
+        return res.end();
+      }
+      json(404, {});
+    });
+  });
+  t.after(() => server.close());
+  return new Promise((ok) => server.listen(0, "127.0.0.1", () => {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    ok({ base, seen });
+  }));
+}
+
+test("Google sign-in: the browser page comes back to DAJ, and the key is saved locked", async (t) => {
+  const { base, seen } = await pretend(t);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-google-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let asked = "";
+  // The "browser": follows Google's page straight back to DAJ with a code, like a person clicking Allow.
+  const openBrowser = async (url) => { asked = url; const u = new URL(url); const back = new URL(u.searchParams.get("redirect_uri")); back.searchParams.set("code", "C1"); back.searchParams.set("state", u.searchParams.get("state")); await fetch(back); };
+  const google = createGoogle({ file: path.join(dir, "google.json"), lock, client: { id: "client1", secret: "s" }, openBrowser, urls: { auth: `${base}/auth`, token: `${base}/token`, user: `${base}/user`, revoke: `${base}/revoke` } });
+  assert.equal((await google.view()).connected, false);
+  const v = await google.connect("drive");
+  assert.equal(v.connected, true);
+  assert.equal(v.email, "student@example.com");
+  assert.match(asked, /code_challenge_method=S256/);
+  assert.match(asked, /drive\.file/);
+  assert.doesNotMatch(asked, /auth%2Fdrive(?!\.file)/, "never asks for the whole Drive");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "google.json"), "utf8")).refresh, "locked:R1");
+  assert.ok(await google.has("drive"));
+
+  // The Drive copy: folders are made once, each file goes up once.
+  const out = path.join(dir, "out");
+  fs.mkdirSync(path.join(out, "Fall", "STG-242"), { recursive: true });
+  fs.writeFileSync(path.join(out, "Fall", "STG-242", "notes.txt"), "truss");
+  fs.writeFileSync(path.join(out, "Fall", "STG-242", "lab.txt"), "lab");
+  const drive = createDrive({ google, file: path.join(dir, "drive.json"), urls: { api: `${base}/drive`, upload: `${base}/upload` } });
+  const files = ["notes.txt", "lab.txt"].map((n) => ({ full: path.join(out, "Fall", "STG-242", n), rel: `Fall/STG-242/${n}`, size: fs.statSync(path.join(out, "Fall", "STG-242", n)).size }));
+  assert.deepEqual(await drive.sync(files), { copied: 2, already: 0, failed: [] });
+  assert.deepEqual(seen.folders.map((f) => f.name), ["DAJ School Folders", "Fall", "STG-242"]);
+  assert.deepEqual(seen.uploads.map((u) => [u.name, u.parent, u.body]).sort(), [["lab.txt", "F3", "lab"], ["notes.txt", "F3", "truss"]]);
+  assert.deepEqual(await drive.sync(files), { copied: 0, already: 2, failed: [] }, "nothing goes up twice");
+});
+
+test("due dates go to Google Calendar, Google Tasks and iCloud with 1-week and 1-day alerts, and moved dates are updated", async (t) => {
+  const { base, seen } = await pretend(t);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-plan-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, "google.json"), JSON.stringify({ refresh: "locked:R1", scopes: ["https://www.googleapis.com/auth/calendar.app.created", "https://www.googleapis.com/auth/tasks"], email: "s@example.com" }));
+  const google = createGoogle({ file: path.join(dir, "google.json"), lock, client: { id: "client1" }, openBrowser: () => {}, urls: { token: `${base}/token` } });
+  const soon = (n) => new Date(Date.now() + n * 86400000).toLocaleDateString("en-CA");
+  let items = [
+    { title: "Lab 2: Truss analysis", date: `${soon(10)}T23:59`, code: "STG-242", source: "Halo" },
+    { title: "Quiz 2", date: soon(4), code: "BIO-181", source: "Halo" },
+    { title: "Old homework", date: soon(-5), code: "STG-242", source: "Halo" },
+  ];
+  const plan = createCalSync({ file: path.join(dir, "planners.json"), google, lock, items: async () => items, urls: { calendar: `${base}/cal`, tasks: `${base}/tasks`, icloud: `${base}/ical` } });
+  await assert.rejects(plan.connectIcloud("me@icloud.com", "MyRealPassword1"), /app-specific password/);
+  await assert.rejects(plan.connectIcloud("me@icloud.com", "zzzz-zzzz-zzzz-zzzz"), /didn't accept/);
+  await plan.connectIcloud("me@icloud.com", "abcd efgh ijkl mnop");
+  await plan.setGoogle(true);
+  await plan.run();
+  assert.equal(seen.calendars[0].summary, "DAJ due dates");
+  assert.equal(seen.lists[0].title, "DAJ assignments");
+  assert.equal(seen.events.size, 2, "past assignments are left alone");
+  const lab = [...seen.events.values()].find((e) => e.summary === "STG-242: Lab 2: Truss analysis");
+  assert.deepEqual(lab.reminders.overrides.map((r) => r.minutes), [10080, 1440]);
+  assert.match(lab.start.dateTime, /T23:59:00$/);
+  assert.equal([...seen.events.values()].find((e) => e.summary === "BIO-181: Quiz 2").start.date, soon(4));
+  assert.equal(seen.tasks.size, 2);
+  assert.equal(seen.ical.size, 2);
+  const ics = [...seen.ical.values()].find((x) => x.includes("Truss"));
+  assert.match(ics, /TRIGGER:-P7D/);
+  assert.match(ics, /TRIGGER:-P1D/);
+  const before = { events: seen.events.size, ical: seen.ical.size };
+  await plan.run();
+  assert.deepEqual({ events: seen.events.size, ical: seen.ical.size }, before);
+
+  // The lab moves: the same event, task and iCloud entry change instead of new ones appearing.
+  items = items.map((e) => (e.title.startsWith("Lab") ? { ...e, date: `${soon(12)}T23:59` } : e));
+  await plan.run();
+  assert.equal(seen.events.size, 2);
+  assert.equal(seen.tasks.size, 2);
+  assert.equal(seen.ical.size, 2);
+  assert.match([...seen.events.values()].find((e) => e.summary.includes("Truss")).start.dateTime, new RegExp(soon(12)));
+  const v = await plan.view();
+  assert.equal(v.google.problem, "");
+  assert.equal(v.icloud.problem, "");
+  assert.equal(v.icloud.connected, true);
+});
+
+test("an all-day due date makes a one-day iCalendar event", () => {
+  const ics = icsEvent({ title: "Essay, part 1; draft", date: "2027-02-03", code: "ENG-105" }, "abc");
+  assert.match(ics, /DTSTART;VALUE=DATE:20270203/);
+  assert.match(ics, /DTEND;VALUE=DATE:20270204/);
+  assert.match(ics, /SUMMARY:ENG-105: Essay\\, part 1\\; draft/);
+});

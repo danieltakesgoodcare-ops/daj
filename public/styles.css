@@ -62,7 +62,7 @@ body { font-size: 15px; line-height: 1.5; }
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 18px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .topbar-right { display: flex; gap: 8px; align-items: center; }
-select, input[type="text"], input[type="search"], input[type="password"], input[type="number"] { font: inherit; font-size: 14px; padding: 7px 9px; border-radius: 9px; border: 1px solid var(--border); background: var(--panel); color: var(--text); max-width: 260px; }
+select, input[type="text"], input[type="search"], input[type="password"], input[type="email"], input[type="number"] { font: inherit; font-size: 14px; padding: 7px 9px; border-radius: 9px; border: 1px solid var(--border); background: var(--panel); color: var(--text); max-width: 260px; }
 .status { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
 .dot.ok { background: var(--ok); }
@@ -352,3 +352,13 @@ body.dropping::after { content: "Drop files here"; position: fixed; inset: 12px;
 .study-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .audio-overview { margin-top: 8px; }
 .audio-overview audio { width: 100%; }
+
+/* Planners (due dates to Google and iCloud) and the Google Drive row */
+.planners h3 { margin: 14px 0 4px; }
+.planner-row { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--border, #30343a); }
+.planner-row .btn { justify-self: start; }
+.planner-icloud { display: flex; flex-wrap: wrap; gap: 6px; }
+.planner-icloud input { flex: 1 1 180px; }
+.hint.warn { color: #f2b84b; }
+.planner-icloud input { max-width: none; }
+.planners a { color: #5fb3aa; }

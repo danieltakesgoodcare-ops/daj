@@ -85,6 +85,9 @@ async function start() {
     // Halo due dates: you sign in yourself in a Halo window, and DAJ reads the calendar out of sight. See halo.js.
     halo: require("./halo").createHalo({ electron: require("electron"), parent: () => win }),
     // Keys for online models are saved only in a form this Windows account can open.
+    // Google sign-in opens Google's own page in the normal browser (google.js). DAJ's Google app ID is in google-client.json.
+    googleClient: (() => { try { return require("./google-client.json"); } catch { return null; } })(),
+    openBrowser: (url) => shell.openExternal(url),
     lock: safeStorage.isEncryptionAvailable() ? { lock: (text) => safeStorage.encryptString(text).toString("base64"), unlock: (text) => safeStorage.decryptString(Buffer.from(text, "base64")) } : null,
   });
   origin = `http://127.0.0.1:${port}`;
