@@ -1,6 +1,10 @@
-A Semester menu with all your past classes, a General inquiries chat that reads every file, a copy of your class folders in Google Drive for Perplexity and NotebookLM, and DAJ now updates itself. Version 0.2.4 brought Auto, which picks the best AI model for each question. Version 0.2.3 brought due dates read from Halo by DAJ itself and a new tour video. Version 0.2.2 brought class chats that read your files, due dates from Halo and Canvas, a chat for the whole semester, and more AI models.
+DAJ now comes for Mac too (preview, Apple silicon). Version 0.2.5 brought a Semester menu with all your past classes, a General inquiries chat that reads every file, a copy of your class folders in Google Drive for Perplexity and NotebookLM, and DAJ now updates itself. Version 0.2.4 brought Auto, which picks the best AI model for each question. Version 0.2.3 brought due dates read from Halo by DAJ itself and a new tour video. Version 0.2.2 brought class chats that read your files, due dates from Halo and Canvas, a chat for the whole semester, and more AI models.
 
 **[▶ Watch the tour](https://danieltakesgoodcare-ops.github.io/daj/)** · **[Join the Discord](https://discord.gg/xYjCWYP59t)**
+
+**New in 0.2.6**
+- **DAJ for Mac (preview):** download `DAJ-0.2.6-mac.zip`, for Macs with M1 or newer. Open `Mac - read me first.txt` inside it: drag DAJ to Applications, double-click **Get the AI model.command**, then right-click DAJ and choose Open the first time. The Mac app was built and opened on GitHub's Macs, but hasn't been tried on a real student's Mac yet, so tell us on Discord how it goes.
+- If you have 0.2.5 on Windows, this update installs itself.
 
 **New in 0.2.5**
 - **Semester menu:** pick a semester above your classes to see its classes and its All classes chat, back to your first year.
