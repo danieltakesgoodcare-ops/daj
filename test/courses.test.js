@@ -54,7 +54,7 @@ test("a course page shows your files and only that course's examples", async (t)
   assert.equal(s.config.classes[1].examples, "Math stuff");
   s.config = o.normalizeConfig({ classes: await courses.withExamples("MAT-154", "") }, s.config);
   assert.equal(s.config.classes[1].examples, undefined);
-  for (const bad of ["..", "../out", ".", at("out"), "missing"]) await assert.rejects(courses.withExamples("MAT-154", bad), /inside your reference/);
+  for (const bad of ["..", "../out", ".", at("out"), "missing"]) await assert.rejects(courses.withExamples("MAT-154", bad), /inside one of your reference/);
   await assert.rejects(courses.view("NOPE"), /isn't in your list/);
 });
 
@@ -76,4 +76,59 @@ test("chat names are cleaned up", () => {
   assert.equal(readTitle('{"title":" \\"Truss Lab 2\\nReport.\\" "}'), "Truss Lab 2 Report");
   assert.equal(readTitle("nonsense"), "");
   assert.equal(readTitle('{"title":5}'), "");
+});
+
+test("class and semester chats read the files that fit, from every reference folder, nicknames included", async (t) => {
+  const { at, put, s, courses } = setup(t);
+  put("out/Spring/STG-242/Week 3/STG-242-truss.txt", "Method of joints for a truss: sum the forces at each pin.");
+  put("out/Spring/STG-242/Week 3/STG-242-truss copy.txt", "Method of joints for a truss: sum the forces at each pin.");
+  put("ref/STG-242 Jay/beams.txt", "Shear and moment diagrams for beams.");
+  put("ref/Other/cooking.txt", "How to make soup with joints of meat.");
+  put("Junior/Statics stuff/Week 1/pins.txt", "Pins and joints carry forces in a truss.");
+  put("Junior/DOE/Week 2/gage.txt", "A gage R&R study splits measurement error.");
+  s.config = o.normalizeConfig({ references: [at("Junior"), at("Junior"), at("ref")], classes: [...s.config.classes, { code: "ESG-374", name: "Experiments", aka: "DOE" }] }, s.config);
+  assert.deepEqual(s.config.references, [at("Junior")]);
+
+  const view = await courses.view("STG-242");
+  assert.deepEqual(view.examples.map((f) => [f.place, f.group]).sort(), [["reference", "STG-242 Jay"], ["reference-1", "Junior / Statics stuff / Week 1"]]);
+  assert.deepEqual(view.mine.map((f) => f.group), ["Week 3", "Week 3"]);
+
+  const r = await courses.context("how do I solve a truss with the method of joints?", "STG-242");
+  assert.deepEqual(r.files.map((f) => f.name), ["STG-242-truss copy.txt", "pins.txt"], "the same text is only sent once, and unrelated classes aren't read");
+  assert.equal(r.files[1].place, "reference-1");
+  assert.equal(r.total, 4);
+  assert.ok(r.list.includes("Examples: Statics stuff/Week 1/pins.txt"));
+
+  const nick = await courses.context("what is a gage R&R", "ESG-374");
+  assert.deepEqual(nick.files.map((f) => f.name), ["gage.txt"]);
+
+  assert.equal((await courses.view("@Fall")).name, "All Fall classes", "an older semester has its own chat too");
+  await assert.rejects(courses.view("@Winter"), /no classes/);
+  const all = await courses.context("forces in a truss and gage studies", "@Spring");
+  assert.deepEqual(all.files.map((f) => f.name).sort(), ["STG-242-truss copy.txt", "gage.txt", "pins.txt"]);
+  assert.equal((await courses.view("@Spring")).name, "All Spring classes");
+  await assert.rejects(o.resolveRoots({ ...s.config, references: [at("inbox", "x")] }), /not found|protected/);
+  await assert.rejects(o.resolveRoots({ ...s.config, references: [at("inbox")] }), /protected/);
+});
+
+test("each class's examples are copied into its Examples folder once, and recordings are left out", async (t) => {
+  const { at, put, s, courses } = setup(t);
+  put("Junior/STG 242/CLC Projects/plan.txt", "the plan");
+  put("Junior/STG 242/Week 2/lecture.m4a", "audio");
+  put("Junior/DOE/hw.txt", "doe");
+  put("out/Spring/STG-242/Examples/Junior/STG 242/CLC Projects/old.txt", "already mine");
+  s.config = o.normalizeConfig({ references: [at("Junior")], classes: [...s.config.classes, { code: "ESG-374", aka: "DOE" }] }, s.config);
+  const first = await courses.copyExamples();
+  assert.deepEqual([first.copied, first.left, first.failed], [2, 1, []]);
+  assert.equal(fs.readFileSync(at("out", "Spring", "STG-242", "Examples", "Junior", "STG 242", "CLC Projects", "plan.txt"), "utf8"), "the plan");
+  assert.equal(fs.readFileSync(at("out", "Spring", "ESG-374", "Examples", "Junior", "DOE", "hw.txt"), "utf8"), "doe");
+  assert.equal(fs.readFileSync(at("Junior", "STG 242", "CLC Projects", "plan.txt"), "utf8"), "the plan", "the original stays");
+  const again = await courses.copyExamples();
+  assert.deepEqual([again.copied, again.already], [0, 2]);
+  const view = await courses.view("STG-242");
+  assert.ok(!view.examples.some((f) => f.name === "plan.txt"), "a copied example is listed once, with your files");
+  assert.ok(view.mine.some((f) => f.name === "plan.txt" && f.group === "Examples"));
+  s.config = o.normalizeConfig({ classes: s.config.classes.map((c) => (c.code === "STG-242" ? { ...c, examples: "Junior/STG 242/CLC Projects" } : c)) }, s.config);
+  assert.equal((await courses.withExamples("STG-242", "Junior/STG 242/CLC Projects")).find((c) => c.code === "STG-242").examples, "Junior/STG 242/CLC Projects");
+  await assert.rejects(courses.withExamples("STG-242", "Junior/../out"), /Pick a folder/);
 });

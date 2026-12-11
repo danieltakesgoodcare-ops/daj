@@ -246,6 +246,15 @@ body.dropping::after { content: "Drop files here"; position: fixed; inset: 12px;
 .course-files h4 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 8px 0 2px; overflow-wrap: anywhere; }
 .course-files :is(input, select) { width: 100%; max-width: none; margin-top: 6px; }
 .course-head { display: flex; justify-content: space-between; align-items: center; }
+.due-list { list-style: none; margin: 0 0 6px; padding: 0; font-size: 13px; }
+.due-list li { display: flex; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.due-list li:last-child { border-bottom: 0; }
+.due-list .when { color: var(--muted); flex: 0 0 84px; }
+.due-list .soon .when { color: var(--text); font-weight: 600; }
+.due-list .past { opacity: .6; }
+#dueText { height: 160px; }
+.due-sources { list-style: none; padding: 0; margin: 0; }
+.due-sources li { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; padding: 4px 0; }
 .found { list-style: none; margin: 8px 0; padding: 0 !important; }
 .found li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .found-buttons { display: flex; gap: 4px; flex: none; }
@@ -259,7 +268,7 @@ body.dropping::after { content: "Drop files here"; position: fixed; inset: 12px;
 .find-text { display: block; margin: 4px 0; font-size: 13px; color: var(--muted); white-space: pre-line; }
 #findStatus.warn { color: var(--warn); }
 
-/* draft review and Obsidian */
+/* draft review */
 .rev-box { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 6px; }
 .rev-box textarea { width: 100%; min-height: 0; }
 .rev-health { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 13px; }
@@ -272,7 +281,6 @@ body.dropping::after { content: "Drop files here"; position: fixed; inset: 12px;
 .rev-results { max-width: 820px; margin-top: 16px; }
 .rev-matches { padding-left: 20px; }
 .rev-matches li { margin: 6px 0; }
-.organizer .vault-h { margin-top: 14px; }
 
 /* lectures */
 .lec-card { max-width: 760px; border: 1px solid var(--border); background: var(--panel); border-radius: var(--radius); padding: 4px 16px 14px; margin-top: 16px; }
@@ -325,3 +333,10 @@ body.dropping::after { content: "Drop files here"; position: fixed; inset: 12px;
 .org-add-source { margin: 8px 0; }
 .org-aka { display: flex; align-items: center; gap: 8px; flex: 1; font-size: 14px; white-space: nowrap; }
 .org-aka input { flex: 1; min-width: 0; }
+/* class files read for a question, semester chats, pictures in chat */
+.msg-context { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: flex-end; margin-top: 6px; font-size: 13px; }
+.msg-context .file-tag { cursor: pointer; border: 1px solid var(--border); background: var(--panel); color: inherit; font: inherit; }
+.course-list .semester-chat button, #courseList .semester-chat button { font-weight: 600; }
+.attach-picture { display: inline-flex; align-items: center; gap: 6px; }
+.attach-picture img { max-height: 48px; max-width: 80px; border-radius: 4px; display: block; }
+.msg-files .attach-picture img { max-height: 160px; max-width: 240px; }

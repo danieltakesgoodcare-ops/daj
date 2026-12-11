@@ -6,3 +6,4 @@
 *.gguf
 # The tour is in docs/
 /DAJ Tour*.mp4
+.calendar-imports/

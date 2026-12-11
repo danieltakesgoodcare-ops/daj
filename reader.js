@@ -1,11 +1,11 @@
-// Reads text out of PDF and Word (.docx) files on this computer. Files are only ever read.
+// Reads text out of PDF, Word, PowerPoint, Excel, and MATLAB live script files on this computer. Files are only ever read.
 // The work happens in one worker thread with time and memory limits, so a bad file can't freeze DAJ.
 "use strict";
 const path = require("path");
 const fsp = require("fs/promises");
 const { Worker } = require("worker_threads");
 
-const DOC_EXT = new Set([".pdf", ".docx"]);
+const DOC_EXT = new Set([".pdf", ".docx", ".pptx", ".xlsx", ".mlx"]);
 const MAX_BYTES = 50 * 1024 * 1024;
 const TIMEOUT_MS = 20000;
 const bad = (message) => Object.assign(new Error(message), { status: 415 });
@@ -47,13 +47,13 @@ function runOne(job) {
 /** Returns { text, totalChars, truncated }. Throws a plain-language error when there is no text to read. */
 async function extractText(bytes, name, { maxPages = 300, maxChars = 60000, timeoutMs = TIMEOUT_MS } = {}) {
   const ext = path.extname(name).toLowerCase();
-  if (!DOC_EXT.has(ext)) throw bad("DAJ can read PDF and Word (.docx) files here.");
+  if (!DOC_EXT.has(ext)) throw bad("DAJ can read PDF, Word, PowerPoint, and Excel files here.");
   if (bytes.length > MAX_BYTES) throw bad("This file is over the 50 MB reading limit.");
   const job = { id: nextId++, bytes, ext, maxPages, maxChars, timeoutMs };
   const turn = queue.then(() => runOne(job)); // one file at a time
   queue = turn.catch(() => {});
   const result = await turn;
-  if (!result.text) throw Object.assign(bad(ext === ".pdf" ? "No text found. This PDF is probably a scan or a photo." : "No text found in this Word file."), { scanned: ext === ".pdf" });
+  if (!result.text) throw Object.assign(bad(ext === ".pdf" ? "No text found. This PDF is probably a scan, a photo, or handwriting." : "No text found in this file."), { scanned: ext === ".pdf" });
   return result;
 }
 
@@ -62,4 +62,12 @@ async function extractFile(file, options) {
   return extractText(await fsp.readFile(file), file, options);
 }
 
-module.exports = { DOC_EXT, MAX_BYTES, extractText, extractFile };
+/** Files that are already plain text, including code. */
+const TEXT_EXT = new Set([
+  ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".log", ".xml", ".yaml", ".yml",
+  ".ini", ".cfg", ".toml", ".html", ".htm", ".css", ".js", ".ts", ".tsx", ".jsx", ".py",
+  ".m", ".c", ".h", ".cpp", ".hpp", ".ino", ".java", ".cs", ".rs", ".go", ".sh", ".bat",
+  ".ps1", ".sql", ".tex", ".bib", ".rtf", ".r", ".jl", ".ipynb", ".asc", ".cir", ".sp", ".v", ".vhd",
+]);
+
+module.exports = { TEXT_EXT, DOC_EXT, MAX_BYTES, extractText, extractFile };

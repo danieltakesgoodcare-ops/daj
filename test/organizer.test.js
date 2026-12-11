@@ -92,9 +92,16 @@ test("scan suggests classes, spots duplicates and leaves unknown files alone", a
 });
 
 test("approved files are copied and logged, originals don't change, and a rescan knows they're done", async (t) => {
-  const { config } = await setup(t);
+  const { config: typed } = await setup(t);
+  const config = typed;
+  const weekly = { ...typed, layout: "weeks" };
   const before = snapshot(config.inbox);
   const items = (await o.scan(config)).files.filter((f) => f.course && !f.duplicateOf).map(asItem);
+  const byWeek = await o.makePlan(weekly, items);
+  assert.ok(byWeek.entries.some((e) => e.to.split(path.sep).includes("Week 2")), "by week, files dated in the semester go in week folders");
+  assert.equal(o.weekFolder({ ...weekly, semesterStart: "2027-01-11", semesterEnd: "2027-05-07" }, "STG-242", "2027-01-11"), "Week 1");
+  assert.equal(o.weekFolder({ ...weekly, semesterStart: "2027-01-11", semesterEnd: "2027-05-07" }, "STG-242", "2027-01-24"), "Week 3");
+  assert.equal(o.weekFolder({ ...weekly, semesterStart: "2027-01-11", semesterEnd: "2027-05-07" }, "STG-242", "2026-12-20"), "");
   const plan = await o.makePlan(config, items);
   assert.equal(fs.existsSync(config.destination), false, "planning writes nothing");
   const photos = plan.entries.filter((e) => e.to.includes("Class Photos")).map((e) => path.basename(e.to));
@@ -223,4 +230,39 @@ test("app and code folders are skipped, unless one is the folder being organized
   assert.equal(scan.files.length, 13);
   assert.deepEqual(scan.skipped.software, [path.join("My app", "code")]);
   assert.deepEqual((await o.scan({ ...config, inbox: repo })).files.map((f) => f.path), ["STG-242.test.js"]);
+});
+
+test("a file attached in a class goes into that class's folder once, and zipped apps are skipped", async (t) => {
+  const { Readable } = require("stream");
+  const { root, config } = await setup(t);
+  const code = config.classes.find((c) => !c.project).code;
+  const first = await o.fileInto(config, code, "lab 3 report.docx", Readable.from([Buffer.from("my lab")]), "2027-02-10");
+  const full = path.join(config.destination, first.path);
+  assert.equal(first.already, false);
+  assert.equal(fs.readFileSync(full, "utf8"), "my lab");
+  assert.ok(first.path.includes(code));
+  const again = await o.fileInto(config, code, "lab 3 report.docx", Readable.from([Buffer.from("my lab")]), "2027-02-10");
+  assert.deepEqual([again.already, again.path], [true, first.path]);
+  const changed = await o.fileInto(config, code, "lab 3 report.docx", Readable.from([Buffer.from("my lab, fixed")]), "2027-02-10");
+  assert.notEqual(changed.path, first.path);
+  assert.ok(!fs.readdirSync(path.dirname(full)).some((n) => n.endsWith(".part")), "no unfinished files are left");
+  await assert.rejects(o.fileInto(config, "NOPE-101", "a.txt", Readable.from([Buffer.from("x")])), /Choose a class/);
+  await assert.rejects(o.fileInto(config, code, "setup.exe", Readable.from([Buffer.from("x")])), /doesn't organize/);
+  for (const name of ["DAJ-0.2.1-windows.zip", "tool-setup-x64.zip", "app.msix"]) fs.writeFileSync(path.join(config.inbox, name), "x");
+  fs.writeFileSync(path.join(config.inbox, `${code} project files.zip`), "x");
+  const scan = await o.scan(config, {});
+  assert.ok(!scan.files.some((f) => /windows|setup|msix/.test(f.path)), "apps and installers are left alone");
+  assert.ok(scan.files.some((f) => f.path.endsWith("project files.zip")), "a class zip is still organized");
+  assert.ok(root);
+});
+
+test("a folder made a reference folder stops being a folder to organize", async (t) => {
+  const { root, config } = await setup(t);
+  const extra = path.join(root, "Old classes");
+  fs.mkdirSync(extra);
+  const both = o.normalizeConfig({ sources: [extra] }, config);
+  assert.deepEqual(both.sources, [extra]);
+  const after = o.normalizeConfig({ references: [extra] }, both);
+  assert.deepEqual([after.sources, after.references], [[], [extra]]);
+  await o.resolveRoots(after);
 });

@@ -1,4 +1,4 @@
-// Runs in a worker thread: turns one PDF or Word (.docx) file into plain text. Started by reader.js.
+// Runs in a worker thread: turns one PDF, Word, PowerPoint, Excel, or MATLAB live script into plain text. Started by reader.js.
 "use strict";
 const { parentPort } = require("worker_threads");
 const path = require("path");
@@ -109,9 +109,61 @@ function readDocx(bytes) {
   return { text: parts.map((p) => wordText(p.xml)).join("\n"), more: false };
 }
 
+// ---------- PowerPoint, Excel, MATLAB live scripts ----------
+
+const zipParts = (bytes, wanted, what) => {
+  let parts = [];
+  try { parts = unzip(Buffer.from(bytes), wanted); } catch { /* not a zip */ }
+  if (!parts.length) throw friendly(`This ${what} file is damaged, password-protected, or has no text.`);
+  return parts.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+};
+
+function readPptx(bytes) {
+  const parts = zipParts(bytes, /^ppt\/(slides\/slide\d+|notesSlides\/notesSlide\d+)\.xml$/, "PowerPoint");
+  const slides = parts.filter((p) => p.name.includes("/slides/"));
+  const textOf = (xml) => [...xml.replace(/<\/a:p>/g, "\n").matchAll(/<a:t>([^<]*)<\/a:t>|\n/g)].map((m) => (m[1] !== undefined ? decode(m[1]) : "\n")).join("");
+  const text = slides.map((s) => {
+    const n = s.name.match(/(\d+)\.xml$/)[1];
+    const notes = parts.find((p) => p.name.endsWith(`/notesSlide${n}.xml`));
+    const said = notes ? textOf(notes.xml).replace(/^\s*\d+\s*$/gm, "").trim() : "";
+    return `Slide ${n}\n${textOf(s.xml).trim()}${said ? `\nNotes: ${said}` : ""}`;
+  }).join("\n\n");
+  return { text, more: false };
+}
+
+function readXlsx(bytes) {
+  const parts = zipParts(bytes, /^xl\/(sharedStrings|workbook|worksheets\/sheet\d+)\.xml$/, "Excel");
+  const shared = [...(parts.find((p) => p.name === "xl/sharedStrings.xml")?.xml || "").matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => [...m[1].matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map((t) => decode(t[1])).join(""));
+  const names = [...(parts.find((p) => p.name === "xl/workbook.xml")?.xml || "").matchAll(/<sheet\b[^>]*\bname="([^"]*)"/g)].map((m) => decode(m[1]));
+  let rows = 0;
+  const text = parts.filter((p) => p.name.startsWith("xl/worksheets/")).map((sheet, i) => {
+    const lines = [];
+    for (const row of sheet.xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+      if (++rows > 5000) break;
+      const cells = [...row[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)].map((c) => {
+        const type = (c[1].match(/\bt="(\w+)"/) || [])[1];
+        const inline = (c[2] || "").match(/<t(?:\s[^>]*)?>([^<]*)<\/t>/);
+        const value = ((c[2] || "").match(/<v>([^<]*)<\/v>/) || [])[1];
+        return type === "s" ? shared[Number(value)] ?? "" : inline ? decode(inline[1]) : value !== undefined ? decode(value) : "";
+      });
+      if (cells.some((c) => c.trim())) lines.push(cells.join("\t"));
+    }
+    return `Sheet: ${names[i] || i + 1}\n${lines.join("\n")}`;
+  }).join("\n\n");
+  return { text, more: rows > 5000 };
+}
+
+function readMlx(bytes) {
+  const parts = zipParts(bytes, /^matlab\/document\.xml$/, "MATLAB live script");
+  const xml = parts[0].xml.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (all, t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;")); // code is kept as CDATA
+  return { text: wordText(xml), more: false };
+}
+
+const READERS = { ".docx": readDocx, ".pptx": readPptx, ".xlsx": readXlsx, ".mlx": readMlx };
+
 parentPort.on("message", async ({ id, bytes, ext, maxPages, maxChars }) => {
   try {
-    const r = ext === ".pdf" ? await readPdf(bytes, { maxPages, maxChars }) : readDocx(bytes);
+    const r = ext === ".pdf" ? await readPdf(bytes, { maxPages, maxChars }) : READERS[ext](bytes);
     const text = r.text.replace(/\0/g, "").replace(/[^\S\n]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
     parentPort.postMessage({ id, text: text.slice(0, maxChars), totalChars: text.length, truncated: r.more || text.length > maxChars });
   } catch (err) {

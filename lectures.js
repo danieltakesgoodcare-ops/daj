@@ -10,7 +10,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
 const organizer = require("./organizer");
-const { DOC_EXT, extractFile } = require("./reader");
+const { DOC_EXT, TEXT_EXT: PLAIN_EXT, extractFile } = require("./reader");
 
 const RATE = 16000; // samples per second, 16-bit mono: about 115 MB an hour
 const BYTES_PER_SECOND = RATE * 2;
@@ -114,15 +114,24 @@ function rankRelated(lecture, files) {
 }
 
 const texts = new Map();
+let cacheDir = ""; // text already read from files, kept on disk so each file is read only once
+/** Keep the text DAJ reads from files in this folder. */
+const keepTexts = (dir) => { cacheDir = dir; };
 async function textOf(f) {
   const ext = path.extname(f.full).toLowerCase();
   const isDoc = DOC_EXT.has(ext);
-  if (!isDoc && (!TEXT_EXT.has(ext) || f.size > 2e6)) return "";
+  if (!isDoc && (!(TEXT_EXT.has(ext) || PLAIN_EXT.has(ext)) || f.size > 2e6)) return "";
   const key = `${f.full}|${f.size}|${f.mtime.getTime()}`;
   if (!texts.has(key)) {
     if (texts.size > 4000) texts.clear();
-    const read = isDoc ? extractFile(f.full, { maxPages: 30, maxChars: 40000 }).then((r) => r.text) : fsp.readFile(f.full, "utf8").then((t) => t.slice(0, 40000));
-    texts.set(key, await read.catch(() => ""));
+    const saved = cacheDir && path.join(cacheDir, crypto.createHash("sha1").update(key).digest("hex") + ".txt");
+    let text = saved ? await fsp.readFile(saved, "utf8").catch(() => null) : null;
+    if (text === null) {
+      const read = isDoc ? extractFile(f.full, { maxPages: 60, maxChars: 80000 }).then((r) => r.text) : fsp.readFile(f.full, "utf8").then((t) => t.slice(0, 80000));
+      text = await read.catch(() => "");
+      if (saved) await fsp.mkdir(cacheDir, { recursive: true }).then(() => fsp.writeFile(saved, text, "utf8")).catch(() => {});
+    }
+    texts.set(key, text);
   }
   return texts.get(key);
 }
@@ -239,9 +248,10 @@ function createLectures({ dir, getConfig, speech = null }) {
     const item = { course: course || "Unsorted", lecture: String(details.lecture || ""), topic: String(details.topic || ""), date: organizer.toIsoDate(new Date(meta.startedAt)) };
     const target = path.join(root, ...(course ? organizer.folderFor(config, course) : []), course ? FOLDER : `Unsorted ${FOLDER}`);
     const stem = path.parse(organizer.buildName(NAME_RULE, item, "audio.wav")).name;
+    // Recordings go in Audio and their transcripts in Transcripts, so the AI only ever reads the transcripts.
     let name = stem;
-    for (let n = 2; fs.existsSync(path.join(target, `${name}.wav`)) || fs.existsSync(path.join(target, `${name}.txt`)); n++) name = `${stem}-${n}`;
-    const audio = path.join(target, `${name}.wav`);
+    for (let n = 2; fs.existsSync(path.join(target, "Audio", `${name}.wav`)) || fs.existsSync(path.join(target, "Transcripts", `${name}.txt`)); n++) name = `${stem}-${n}`;
+    const audio = path.join(target, "Audio", `${name}.wav`);
     const st = await fsp.lstat(working(id));
     await organizer.copyOne(root, { source: working(id), target: audio, size: st.size, mtimeMs: st.mtimeMs, sha256: await organizer.hashFile(working(id)) });
     Object.assign(meta, {
@@ -262,6 +272,22 @@ function createLectures({ dir, getConfig, speech = null }) {
     await fsp.rmdir(folder(id));
     return { ok: true };
   });
+
+  /** Hide saved lectures from the list, or show them again. Their audio and transcripts stay in the class folders. */
+  async function hide(ids, hidden = true) {
+    let changed = 0;
+    for (const id of Array.isArray(ids) ? ids.slice(0, 5000) : []) {
+      if (typeof id !== "string" || !/^[0-9a-f-]{36}$/.test(id)) continue;
+      await locked(id, async () => {
+        const meta = await load(id).catch(() => null);
+        if (!meta || !["done", "failed"].includes(meta.state) || !!meta.hidden === hidden) return;
+        if (hidden) meta.hidden = true; else delete meta.hidden;
+        await store(meta);
+        changed++;
+      });
+    }
+    return { changed };
+  }
 
   // ---------- speech to text ----------
 
@@ -295,8 +321,9 @@ function createLectures({ dir, getConfig, speech = null }) {
       await runWhisper(id, meta);
       const parts = paragraphs(JSON.parse(await fsp.readFile(output, "utf8")).transcription);
       const title = `${meta.course || "Lecture"}${meta.className ? ` ${meta.className}` : ""}${meta.lecture ? `, lecture ${meta.lecture}` : ""}${meta.topic ? `, topic ${meta.topic}` : ""} (${meta.date})`;
-      const stem = meta.audio.slice(0, -4);
-      await organizer.safeMkdir(meta.root, path.dirname(meta.audio));
+      const inAudio = path.basename(path.dirname(meta.audio)) === "Audio"; // older recordings have their transcript beside them
+      const stem = path.join(path.dirname(meta.audio), ...(inAudio ? ["..", "Transcripts"] : []), path.basename(meta.audio, ".wav"));
+      await organizer.safeMkdir(meta.root, path.dirname(stem));
       let file = `${stem}.txt`;
       for (let n = 2; fs.existsSync(file); n++) file = `${stem}-transcript-${n}.txt`;
       await fsp.writeFile(path.join(folder(id), "parts.json"), JSON.stringify(parts), "utf8");
@@ -368,7 +395,7 @@ function createLectures({ dir, getConfig, speech = null }) {
     if (child) child.kill();
   }
 
-  return { list, start, append, finish, discard, retry, resume, details, related, locate, close, canTranscribe };
+  return { list, hide, start, append, finish, discard, retry, resume, details, related, locate, close, canTranscribe };
 }
 
-module.exports = { createLectures, wavHeader, paragraphs, transcriptText, rankRelated, keywords, COMMON, textOf, clock, BYTES_PER_SECOND };
+module.exports = { createLectures, wavHeader, paragraphs, transcriptText, rankRelated, keywords, COMMON, textOf, keepTexts, clock, BYTES_PER_SECOND };

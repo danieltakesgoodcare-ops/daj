@@ -10,7 +10,7 @@ const PASSAGE = 900;
 const EXCERPT = 6000;
 const MAX_FILES = 3000;
 
-const fold = (w) => w.replace(/(ss|sh|ch|x)es$/, "$1").replace(/([^s]{3})s$/, "$1");
+const fold = (w) => w.replace(/^(.{2,}[^aeiouy])ies$/, "$1y").replace(/(ss|sh|ch|x)es$/, "$1").replace(/([^s]{3})s$/, "$1");
 const terms = (text) => (String(text).toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || []).map(fold);
 const queryTerms = (query) => {
   const all = [...new Set(terms(query))];

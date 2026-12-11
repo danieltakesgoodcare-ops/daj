@@ -23,11 +23,14 @@ const DEFAULT_CONFIG = {
   inbox: "", // the main folder to organize, where dropped files go
   sources: [], // more folders to organize
   destination: path.join(os.homedir(), "Downloads", "DAJ"),
-  reference: "",
+  reference: "", // a folder of past work and examples. DAJ only reads it.
+  references: [], // more folders like that
   semester: "",
+  layout: "types", // inside a class folder: "types" (Notes, Assignments…) or "weeks" (Week 1, Week 2…)
   semesterStart: "",
   semesterEnd: "",
   watch: true, // notice files that arrive in the inbox
+  autoSort: false, // copy new files by themselves when the class is certain
   classes: [], // { code, name, days: ["Mon"], start: "10:00", end: "11:15" }. An older class also has its own semester.
   templates: {
     photo: "{course}[L{lecture}][T{topic}]-{mm}-{dd}",
@@ -42,7 +45,11 @@ const TOKENS = ["course", "lecture", "topic", "yyyy", "mm", "dd", "original"];
 
 const IMAGE_EXT = new Set([".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".gif", ".bmp", ".tif", ".tiff"]);
 const SNIPPET_EXT = new Set([".txt", ".md", ".markdown", ".csv", ".tex", ".rtf", ".html", ".htm", ".m", ".py", ".c", ".cpp", ".h", ".ino", ".java", ".js"]);
-const SKIP_EXT = new Set([".exe", ".msi", ".dll", ".sys", ".lnk", ".url", ".ini", ".tmp", ".crdownload", ".part", ".partial", ".download", ".iso", ".dmg", ".pkg", ".app", ".squidnote", ".manifest"]);
+const SKIP_EXT = new Set([".exe", ".msi", ".dll", ".sys", ".lnk", ".url", ".ini", ".tmp", ".crdownload", ".part", ".partial", ".download", ".iso", ".dmg", ".pkg", ".app", ".squidnote", ".manifest",
+  ".msix", ".msixbundle", ".appx", ".appxbundle", ".appinstaller", ".apk", ".xapk", ".deb", ".rpm", ".vsix", ".crx", ".torrent", ".blockmap", ".bak", ".partial"]);
+// Zipped apps and installers, such as "DAJ-0.2.1-windows.zip" or "tool-setup-x64.zip". Class zips keep their names and are organized.
+const APP_ZIP = /(?:^|[-_ .])(setup|install(?:er)?|windows|win(?:32|64)|x64|x86|amd64|arm64|portable|release)(?:[-_ .]|$)/i;
+const isAppFile = (name) => SKIP_EXT.has(path.extname(name).toLowerCase()) || (/\.(zip|7z|rar)$/i.test(name) && APP_ZIP.test(path.basename(name, path.extname(name))));
 const SKIP_DIRS = new Set(["node_modules", "$recycle.bin", "appdata", "library", "__pycache__", "system volume information"]);
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 const LOG_NAME = "DAJ_Copy_Log.csv";
@@ -96,11 +103,16 @@ async function resolveRoots(config) {
   }
   if (config.reference && !path.isAbsolute(config.reference)) throw bad("Use the full path for the reference folder.");
   if (!(await isDir(config.inbox))) throw bad(`The folder to organize was not found: ${config.inbox}`);
-  if (config.reference && !(await isDir(config.reference))) throw bad(`The reference folder was not found: ${config.reference}`);
+  for (const folder of [config.reference, ...(config.references || [])].filter(Boolean)) {
+    if (!path.isAbsolute(folder)) throw bad(`Use the full path for each reference folder: ${folder}`);
+    if (!(await isDir(folder))) throw bad(`The reference folder was not found: ${folder}`);
+  }
 
   const inbox = await realish(config.inbox);
   const destination = await realish(config.destination);
   const reference = config.reference ? await realish(config.reference) : "";
+  const references = await readOnly(config);
+  const guarded = (folder) => references.some((r) => within(folder, r));
   const home = await realish(os.homedir());
   const sources = [];
   const missing = [];
@@ -109,16 +121,26 @@ async function resolveRoots(config) {
     const folder = await realish(typed);
     if (within(home, folder) || path.parse(folder).root === folder) throw bad("Pick a specific folder to organize, such as Downloads. DAJ won't scan a whole drive or your whole user folder.");
     if (within(folder, destination)) throw bad("The destination can't be the folder you're organizing, or a folder that contains it.");
-    if (reference && within(folder, reference)) throw bad("Your reference folder is protected, so DAJ can't organize or save files inside it.");
+    if (guarded(folder)) throw bad("Your reference folders are protected, so DAJ can't organize or save files inside them.");
     const overlap = [...sources, ...missing].find((other) => within(folder, other) || within(other, folder));
     if (overlap) throw bad(`Two of your folders to organize overlap: ${overlap} and ${folder}. Subfolders are already included, so keep just one.`);
     ((await isDir(folder)) ? sources : missing).push(folder);
   }
-  if (reference && within(destination, reference)) throw bad("Your reference folder is protected, so DAJ can't organize or save files inside it.");
+  if (guarded(destination)) throw bad("Your reference folders are protected, so DAJ can't organize or save files inside them.");
   if (!(await isDir(destination)) && !(await isDir(path.dirname(destination)))) {
     throw bad(`The folder that should hold the destination doesn't exist: ${path.dirname(destination)}`);
   }
-  return { inbox, sources, missing, destination, reference };
+  return { inbox, sources, missing, destination, reference, references };
+}
+
+/** Every reference folder, the main one first. They are only ever read. */
+async function readOnly(config) {
+  const all = [];
+  for (const typed of [config.reference, ...(config.references || [])].filter(Boolean)) {
+    if (!path.isAbsolute(typed)) throw bad(`Use the full path for each reference folder: ${typed}`);
+    all.push(await realish(typed));
+  }
+  return all;
 }
 
 /** How the page names a file: its path inside the main folder, or its full path in any other folder. */
@@ -133,7 +155,7 @@ const shownAs = (roots, full) => {
 async function destinationRoot(config) {
   if (!config.destination || !path.isAbsolute(config.destination)) throw bad("Choose a full path for the destination folder first.");
   const destination = await realish(config.destination);
-  if (config.reference && within(destination, await realish(config.reference))) throw bad("Your reference folder is protected, so DAJ can't save files inside it.");
+  if ((await readOnly(config)).some((r) => within(destination, r))) throw bad("Your reference folders are protected, so DAJ can't save files inside them.");
   if (!(await isDir(destination)) && !(await isDir(path.dirname(destination)))) throw bad(`The folder that should hold the destination doesn't exist: ${path.dirname(destination)}`);
   return destination;
 }
@@ -168,12 +190,17 @@ function normalizeConfig(body, current = DEFAULT_CONFIG) {
   for (const key of ["inbox", "destination", "reference"]) {
     if (typeof body[key] === "string") next[key] = body[key].trim().replace(/^"(.*)"$/, "$1");
   }
-  if (Array.isArray(body.sources)) {
-    const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
-    next.sources = body.sources.filter((s) => typeof s === "string").map((s) => s.trim().replace(/^"(.*)"$/, "$1")).filter(Boolean)
-      .filter((s, i, all) => !same(s, next.inbox || ".") && all.findIndex((x) => same(x, s)) === i).slice(0, 20);
-  }
+  const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+  const folders = (list, main) => list.filter((s) => typeof s === "string").map((s) => s.trim().replace(/^"(.*)"$/, "$1")).filter(Boolean)
+    .filter((s, i, all) => !same(s, main || ".") && all.findIndex((x) => same(x, s)) === i).slice(0, 20);
+  if (Array.isArray(body.sources)) next.sources = folders(body.sources, next.inbox);
+  if (Array.isArray(body.references)) next.references = folders(body.references, next.reference);
+  // A reference folder is only read, so it can't also be a folder to organize.
+  const refs = [next.reference, ...next.references].filter(Boolean);
+  next.sources = (next.sources || []).filter((s) => !refs.some((r) => same(r, s)));
   if (typeof body.watch === "boolean") next.watch = body.watch;
+  if (typeof body.autoSort === "boolean") next.autoSort = body.autoSort;
+  if (body.layout === "weeks" || body.layout === "types") next.layout = body.layout;
   if (typeof body.semester === "string") next.semester = cleanName(body.semester);
   for (const key of ["semesterStart", "semesterEnd"]) {
     if (typeof body[key] !== "string") continue;
@@ -210,6 +237,16 @@ function normalizeConfig(body, current = DEFAULT_CONFIG) {
 const isProject = (config, code) => !!config.classes.find((c) => c.code === code)?.project;
 const folderFor = (config, code) => (isProject(config, code) ? ["Projects", code] : [cleanName(config.classes.find((c) => c.code === code)?.semester || config.semester), code].filter(Boolean));
 const kindFolder = (config, code, kind) => (kind === "photo" && isProject(config, code) ? "Photos" : KINDS[kind]);
+/** "Week 3" for a file from the third week of this semester's classes, or "" when the dates aren't known or don't fit. */
+function weekFolder(config, code, iso) {
+  const cls = config.classes.find((c) => c.code === code);
+  if (config.layout === "types" || !cls || cls.project || cls.semester || !config.semesterStart || !validDate(iso)) return "";
+  const start = new Date(`${config.semesterStart}T12:00:00`);
+  start.setDate(start.getDate() - start.getDay()); // weeks start on Sunday
+  const week = Math.floor((new Date(`${iso}T12:00:00`) - start) / (7 * 86400000)) + 1;
+  const last = config.semesterEnd ? Math.floor((new Date(`${config.semesterEnd}T12:00:00`) - start) / (7 * 86400000)) + 2 : 20; // a week after, for finals
+  return week >= 1 && week <= last ? `Week ${week}` : "";
+}
 
 // ---------- naming ----------
 
@@ -438,7 +475,7 @@ async function walk(root, { exclude = [], maxFiles = MAX_FILES, maxDepth = MAX_D
         if (depth >= maxDepth) skipped.tooDeep++;
         else await visit(full, depth + 1);
       } else if (e.isFile()) {
-        if (SKIP_EXT.has(path.extname(e.name).toLowerCase())) { skipped.unsupported++; continue; }
+        if (isAppFile(e.name)) { skipped.unsupported++; continue; }
         try {
           const st = await fsp.lstat(full);
           if (isCloudOnly(st)) { skipped.cloudOnly++; continue; }
@@ -471,7 +508,7 @@ async function readSnippet(full, st) {
 }
 
 /** Folders inside a folder being organized that DAJ leaves out. */
-const excluded = (roots, protect, source) => [roots.destination, roots.reference, ...protect.filter((p) => !within(source, p))].filter(Boolean);
+const excluded = (roots, protect, source) => [roots.destination, ...roots.references, ...protect.filter((p) => !within(source, p))].filter(Boolean);
 
 /** Look through every folder being organized. */
 async function walkSources(roots, { protect = [], maxFiles = MAX_FILES } = {}) {
@@ -565,7 +602,7 @@ async function inboxFile(roots, rel) {
   let real;
   try { real = await fsp.realpath(full); } catch { throw bad(`File not found: ${rel}`); }
   if (path.relative(real, full) !== "") throw bad(`DAJ doesn't follow links: ${rel}`);
-  if (within(full, roots.destination) || (roots.reference && within(full, roots.reference))) throw bad(`That file is in a protected folder: ${rel}`);
+  if (within(full, roots.destination) || roots.references.some((r) => within(full, r))) throw bad(`That file is in a protected folder: ${rel}`);
   const st = await fsp.lstat(full);
   if (!st.isFile()) throw bad(`Not a regular file: ${rel}`);
   return { full, st };
@@ -593,7 +630,7 @@ async function makePlan(config, items) {
     const { full, st } = await inboxFile(roots, item.path);
     if (sources.has(full)) throw bad(`${item.path} is in the list twice.`);
     sources.add(full);
-    const dir = path.join(roots.destination, ...folderFor(config, item.course), kindFolder(config, item.course, item.kind));
+    const dir = path.join(roots.destination, ...folderFor(config, item.course), weekFolder(config, item.course, item.date) || kindFolder(config, item.course, item.kind));
     const wanted = buildName(config.templates[item.kind], item, path.basename(full));
     const ext = path.extname(wanted);
     const stem = wanted.slice(0, wanted.length - ext.length);
@@ -858,6 +895,47 @@ async function addFile(config, name, stream) {
   throw bad("Too many files have this name.");
 }
 
+/**
+ * Save a copy of a file attached in a class chat into that class's folder, named and placed like organized files.
+ * If the same file is already in that folder, nothing new is written. Returns the copy's path inside the destination.
+ */
+async function fileInto(config, code, name, stream, today = toIsoDate(new Date())) {
+  if (!config.classes.some((c) => c.code === code)) throw bad("Choose a class first.");
+  const clean = cleanName(path.basename(String(name || "")), "file");
+  const ext = path.extname(clean).toLowerCase();
+  if (SKIP_EXT.has(ext)) throw bad(`DAJ doesn't organize ${ext} files.`);
+  const destination = await destinationRoot(config);
+  const kind = guessKind(clean);
+  const dir = path.join(destination, ...folderFor(config, code), weekFolder(config, code, today) || kindFolder(config, code, kind));
+  await safeMkdir(destination, dir);
+  const part = path.join(dir, `.daj-${crypto.randomUUID()}.part`);
+  const hash = crypto.createHash("sha256");
+  let size = 0;
+  const output = await fsp.open(part, "wx");
+  try {
+    await pipeline(stream, async function* (source) { for await (const chunk of source) { hash.update(chunk); size += chunk.length; yield chunk; } }, output.createWriteStream());
+  } catch (err) {
+    await output.close().catch(() => {});
+    await fsp.rm(part, { force: true });
+    throw err;
+  }
+  const sha = hash.digest("hex");
+  for (const other of await fsp.readdir(dir, { withFileTypes: true })) {
+    const full = path.join(dir, other.name);
+    if (!other.isFile() || full === part || path.extname(other.name).toLowerCase() !== ext) continue;
+    if ((await fsp.stat(full)).size === size && (await hashFile(full)) === sha) {
+      await fsp.rm(part, { force: true });
+      return { path: path.relative(destination, full), already: true };
+    }
+  }
+  const wanted = buildName(config.templates[kind], { course: code, kind, date: today }, clean);
+  const stem = wanted.slice(0, wanted.length - path.extname(wanted).length);
+  let target = path.join(dir, wanted);
+  for (let n = 2; fs.existsSync(target); n++) target = path.join(dir, `${stem}-${n}${path.extname(wanted)}`);
+  await fsp.rename(part, target);
+  return { path: path.relative(destination, target), already: false };
+}
+
 /** Accept only answers that name a real class and type. */
 function readSuggestion(config, rel, text) {
   let json = null;
@@ -943,5 +1021,5 @@ function readLook(config, { path: rel = "", timeCourse = "", date = "" }, text) 
 module.exports = {
   KINDS, DAYS, DEFAULT_CONFIG, LOG_NAME, normalizeConfig, resolveRoots, buildName, exampleNames, courseRegex, guessKind, guessNumbers, dateFromName,
   exifDate, estimateLecture, scan, makePlan, applyPlan, parseSchedule, parseTerms, classesFromDocument, suggestRequest, readSuggestion, inboxFile, lookRequest, readLook,
-  matchCourse, validDate, heicDate, walkSources, idOf, folderFor, addFile, destinationRoot, classNow, copyOne, safeMkdir, hashFile, walk, within, realish, toIsoDate, words,
+  matchCourse, validDate, heicDate, walkSources, idOf, readOnly, weekFolder, folderFor, addFile, fileInto, destinationRoot, classNow, copyOne, safeMkdir, hashFile, walk, within, realish, toIsoDate, words,
 };

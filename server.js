@@ -8,24 +8,28 @@ const fs = require("fs");
 const fsp = require("fs/promises");
 const path = require("path");
 const crypto = require("crypto");
+const os = require("os");
 const organizer = require("./organizer");
 const reader = require("./reader");
 const { openPicture, PICTURE_EXT } = require("./photo");
-const { createLectures } = require("./lectures");
+const { createLectures, keepTexts } = require("./lectures");
 const { createInbox } = require("./inbox");
-const { createVault } = require("./vault");
 const search = require("./search");
-const { createCourses, titleRequest, readTitle } = require("./courses");
+const { SEMESTER, createCourses, titleRequest, readTitle } = require("./courses");
 const overlap = require("./overlap");
+const { createCatalog } = require("./catalog");
 const { createVoice } = require("./voice");
 const { createOnline } = require("./online");
+const { createCalendars } = require("./calendar");
 
 let PORT = Number(process.env.DAJ_PORT || 4747);
 let engine = null; // DAJ's built-in AI, when running as the desktop app
+let catalog = null; // more models to download for it
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, "public");
 const PDFJS_DIR = path.join(ROOT, "vendor", "pdfjs"); // the page uses it to draw scanned PDFs
 const DATA_DIR = process.env.DAJ_DATA || path.join(ROOT, "data");
+keepTexts(path.join(DATA_DIR, "text-cache"));
 const CONV_DIR = path.join(DATA_DIR, "conversations");
 const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
 const ORGANIZER_FILE = path.join(DATA_DIR, "organizer.json");
@@ -33,10 +37,40 @@ const SAMPLE_DIR = path.join(DATA_DIR, "sample"); // made by DAJ 0.2 and older
 let lectures = null;
 let voice = createVoice({ dir: path.join(DATA_DIR, "voice") }); // the engines come with the desktop app
 let online = createOnline({ file: path.join(DATA_DIR, "online.json") }); // off without the desktop app, which protects the keys
-const vault = createVault({ dir: DATA_DIR, getConfig: readOrganizer });
 const REVIEW_DIR = path.join(DATA_DIR, "reviews");
 let onNewFiles = null; // gets your attention, when running as the desktop app
-const inbox = createInbox({ dir: DATA_DIR, getConfig: readOrganizer, protect: [ROOT, DATA_DIR], onNew: (n) => { if (onNewFiles) onNewFiles(n); } });
+const inbox = createInbox({ dir: DATA_DIR, getConfig: readOrganizer, protect: [ROOT, DATA_DIR], onNew: (n) => { autoSort().finally(() => { if (onNewFiles && sorted.left) onNewFiles(n); }); } });
+
+// New files whose class is certain (its code in the name or folder, or a photo taken during class) are copied by themselves.
+const sorted = { at: 0, files: [], left: 0, problem: "" };
+let sorting = null;
+function autoSort() {
+  sorting ||= (async () => {
+    try {
+      const config = await readOrganizer();
+      const fresh = (await inbox.view()).files;
+      sorted.left = fresh.length;
+      if (!config.autoSort || !config.classes.length || !fresh.length) return;
+      const scan = await organizer.scan(config, { protect: [ROOT, DATA_DIR], only: fresh });
+      const sure = scan.files.filter((f) => f.course && !f.duplicateOf && (f.confidence === "sure" || f.byTime));
+      await inbox.seen(scan.files.filter((f) => f.alreadyOrganized).map((f) => f.path)); // copies of files already sorted
+      if (sure.length) {
+        const plan = await organizer.makePlan(config, sure.map((f) => ({ path: f.path, course: f.course, kind: f.kind, date: f.date, lecture: f.lecture || "", topic: f.topic || "" })));
+        const copied = [];
+        const to = new Map(plan.entries.map((e) => [e.from, e.to]));
+        await organizer.applyPlan(plan.id, (r) => { if (r.ok) copied.push(r.from); }, () => false);
+        await inbox.seen(copied);
+        sorted.files = [...copied.map((c) => to.get(c) || c), ...(Date.now() - sorted.at < 60 * 60 * 1000 ? sorted.files : [])].slice(0, 50);
+        sorted.at = Date.now();
+      }
+      sorted.problem = "";
+      sorted.left = (await inbox.view()).files.length;
+    } catch (err) {
+      sorted.problem = err.message;
+    }
+  })().finally(() => { sorting = null; });
+  return sorting;
+}
 let openFile = null; // opens DAJ's own library page in your browser, when running as the desktop app
 let reveal = null; // shows a file in its folder, when running as the desktop app
 
@@ -47,12 +81,7 @@ const KNOWN_SERVERS = [
 ];
 
 // Plain-text formats DAJ can read. PDF and Word files go through reader.js.
-const TEXT_EXTENSIONS = new Set([
-  ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".log", ".xml", ".yaml", ".yml",
-  ".ini", ".cfg", ".toml", ".html", ".htm", ".css", ".js", ".ts", ".tsx", ".jsx", ".py",
-  ".m", ".c", ".h", ".cpp", ".hpp", ".ino", ".java", ".cs", ".rs", ".go", ".sh", ".bat",
-  ".ps1", ".sql", ".tex", ".bib", ".rtf",
-]);
+const TEXT_EXTENSIONS = reader.TEXT_EXT;
 const MAX_FILE_CHARS = 60000;
 const MAX_LIST = 500;
 // Documents DAJ may open in their usual app. Nothing here can run as a program, and files with macros are left out.
@@ -237,6 +266,8 @@ async function readOrganizer() {
 }
 
 const courses = createCourses({ getConfig: readOrganizer });
+// Due dates from Halo (pasted), Canvas (its private calendar link) or .ics files. Kept only in DAJ's data folder.
+const calendars = createCalendars({ file: path.join(DATA_DIR, "calendars.json"), getConfig: readOrganizer });
 
 const organizerView = (config) => ({ config, kinds: organizer.KINDS });
 
@@ -289,7 +320,7 @@ async function handleOrganizer(req, res, p) {
     inbox.check();
     return send(res, 200, organizerView(config));
   }
-  if (p === "/api/organizer/new" && req.method === "GET") return send(res, 200, await inbox.view());
+  if (p === "/api/organizer/new" && req.method === "GET") return send(res, 200, { ...(await inbox.view()), sorted: { at: sorted.at, files: sorted.files, problem: sorted.problem } });
   if (req.method !== "POST") return send(res, 404, { error: "Not found" });
   if (p === "/api/organizer/add") {
     const rel = await organizer.addFile(await readOrganizer(), fileNameOf(req), req);
@@ -316,7 +347,8 @@ async function handleOrganizer(req, res, p) {
   if (p === "/api/organizer/scan") return send(res, 200, await organizer.scan(await readOrganizer(), { protect: [ROOT, DATA_DIR], only: body.onlyNew ? (await inbox.view()).files : null }));
   if (p === "/api/organizer/suggest") {
     const config = await readOrganizer();
-    return send(res, 200, organizer.readSuggestion(config, body.path, await askLocalJson(await organizer.suggestRequest(config, body.path))));
+    const model = typeof body.model === "string" && (engine ? engine.models() : []).includes(body.model) ? body.model : "";
+    return send(res, 200, organizer.readSuggestion(config, body.path, await askLocalJson(await organizer.suggestRequest(config, body.path), model)));
   }
   if (p === "/api/organizer/open") {
     const { full } = await organizer.inboxFile(await organizer.resolveRoots(await readOrganizer()), body.path);
@@ -343,14 +375,13 @@ async function handleOrganizer(req, res, p) {
     const copied = [];
     const summary = await organizer.applyPlan(body.planId, (r) => { if (r.ok) copied.push(r.from); line(r); }, () => closed);
     await inbox.seen(copied).catch(() => {}); // the copies are fine either way
-    if (copied.length) vault.auto();
     line({ summary });
     return res.end();
   }
   return send(res, 404, { error: "Not found" });
 }
 
-// ---------- finding files, reviewing drafts, Obsidian ----------
+// ---------- finding files and reviewing drafts ----------
 
 const fileNameOf = (req) => { try { return decodeURIComponent(req.headers["x-file-name"] || ""); } catch { return ""; } };
 
@@ -359,21 +390,18 @@ async function searchPlaces({ organized, workspace, reference, course }) {
   const config = await readOrganizer();
   const settings = await readSettings();
   const real = async (p) => (p && path.isAbsolute(p) && (await fsp.stat(p).then((s) => s.isDirectory(), () => false)) ? fsp.realpath(p) : "");
-  const refRoot = await real(config.reference);
+  const refs = (await Promise.all([config.reference, ...(config.references || [])].map(real))).filter(Boolean);
   const own = [ROOT, DATA_DIR];
   const places = [];
   const add = (label, root, leaveOut = []) => { if (root) places.push({ label, root, exclude: [...own.filter((p) => !organizer.within(root, p)), ...leaveOut.filter(Boolean)] }); };
-  const known = config.classes.some((c) => c.code === course);
-  if (organized) add("Organized files", await real(config.destination && path.join(config.destination, ...(known ? organizer.folderFor(config, course) : []))), [refRoot]);
+  const group = course && (config.classes.some((c) => c.code === course) || String(course).startsWith(SEMESTER)) ? course : "";
+  if (organized && !group) add("Organized files", await real(config.destination), refs);
   const work = workspace ? await real(settings.workspaceFolder) : "";
-  if (work && !(refRoot && organizer.within(work, refRoot))) add("Workspace folder", work, [refRoot]);
-  if (reference && refRoot) {
-    const cls = config.classes.find((c) => c.code === course);
-    const all = cls && (await organizer.walk(refRoot, { maxFiles: 3000, maxDepth: 10 })).files.map((f) => ({ ...f, path: path.relative(refRoot, f.full).split(path.sep).join("/") }));
-    const files = cls ? courses.examplesFor(cls, all) : [];
-    if (files.length) places.push({ label: `${cls.code} examples`, root: refRoot, files });
-    else add("Reference folder", refRoot);
-  }
+  if (work && !refs.some((r) => organizer.within(work, r))) add("Workspace folder", work, refs);
+  if (group) {
+    const found = await courses.gather(config, courses.groupOf(config, group));
+    for (const p of courses.placesOf(found)) if (p.label === "organized" ? organized : reference) places.push({ ...p, label: p.label === "organized" ? "Organized files" : `${group.replace(SEMESTER, "")} examples` });
+  } else if (reference) refs.forEach((r, i) => add(i ? `Reference folder ${i + 1}` : "Reference folder", r));
   return places;
 }
 
@@ -430,32 +458,11 @@ async function handleReviews(req, res, p) {
   return send(res, 404, { error: "Not found" });
 }
 
-async function handleVault(req, res, p) {
-  if (p === "/api/vault" && req.method === "GET") return send(res, 200, await vault.view());
-  if (req.method !== "POST") return send(res, 404, { error: "Not found" });
-  const body = await readBody(req);
-  if (p === "/api/vault/open") {
-    const { bytes, type } = await openPicture((await vault.shareFile(body.path)).full);
-    res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
-    return res.end(bytes);
-  }
-  if ((p === "/api/vault/page" && openFile) || (p === "/api/vault/folder" && reveal)) {
-    const file = await vault.page();
-    if (p === "/api/vault/page") await openFile(file); else reveal(file);
-    return send(res, 200, await vault.view());
-  }
-  if (p === "/api/vault/save") await vault.save(body);
-  else if (p === "/api/vault/sync") await vault.sync();
-  else if (p === "/api/vault/share") await vault.share(body);
-  else if (p === "/api/vault/unshare") await vault.unshare(body.file);
-  else return send(res, 404, { error: "Not found" });
-  return send(res, 200, await vault.view());
-}
-
 /** A real file inside the workspace, organized, or reference folder, for previews. Links that lead outside are refused. */
 async function workspaceFile(rel, place = "") {
   const config = place ? await readOrganizer() : null;
-  const workspaceFolder = place === "organized" ? config.destination : place === "reference" ? config.reference : (await readSettings()).workspaceFolder;
+  const extra = /^reference-(\d{1,2})$/.exec(place);
+  const workspaceFolder = place === "organized" ? config.destination : place === "reference" ? config.reference : extra ? (config.references || [])[extra[1] - 1] : (await readSettings()).workspaceFolder;
   const file = workspaceFolder && insideWorkspace(workspaceFolder, rel || "");
   const real = file && (await fsp.realpath(file).catch(() => ""));
   if (!real || !organizer.within(real, await fsp.realpath(workspaceFolder)) || !(await fsp.stat(real)).isFile()) throw Object.assign(new Error("That file isn't in your chosen folder."), { status: 400 });
@@ -501,7 +508,7 @@ async function handleLectures(req, res, url) {
       const classes = config.classes.filter((c) => !c.semester).map((c) => ({ code: c.code, name: c.name, lecture: organizer.estimateLecture(config, c, today) }));
       const course = organizer.classNow(config);
       return send(res, 200, {
-        lectures: await lectures.list(), classes, canTranscribe: lectures.canTranscribe(), folder: config.destination,
+        lectures: await lectures.list(), classes, canTranscribe: lectures.canTranscribe(), folder: config.destination, semester: config.semester, semesterStart: config.semesterStart,
         now: { course, lecture: classes.find((c) => c.code === course)?.lecture || "" },
       });
     }
@@ -515,6 +522,7 @@ async function handleLectures(req, res, url) {
     if (id === "start" && !action) return send(res, 200, await lectures.start());
     if (action === "finish") return send(res, 200, await lectures.finish(id, body));
     if (action === "discard") return send(res, 200, await lectures.discard(id));
+    if (id === "hide" && !action) return send(res, 200, await lectures.hide(body.ids, body.hidden !== false));
     if (action === "retry") return send(res, 200, await lectures.retry(id));
     if (action === "show" && reveal) {
       reveal((await lectures.locate(id, body.path)).full);
@@ -559,7 +567,20 @@ async function handleApi(req, res, url) {
   if (p === "/api/online" || p.startsWith("/api/online/")) return handleOnline(req, res, p);
   if (p === "/api/find" && req.method === "POST") return handleFind(req, res);
   if (p === "/api/reviews" || p.startsWith("/api/reviews/")) return handleReviews(req, res, p);
-  if (p === "/api/vault" || p.startsWith("/api/vault/")) return handleVault(req, res, p);
+  if (p === "/api/picture" && req.method === "POST") {
+    // An iPhone or TIFF picture picked for chat. The browser can't open these, so a JPEG copy is made and the temporary file removed.
+    const ext = path.extname(fileNameOf(req)).toLowerCase();
+    if (![".heic", ".heif", ".tif", ".tiff"].includes(ext)) return send(res, 415, { error: "Only iPhone and TIFF pictures need this." });
+    const temp = path.join(os.tmpdir(), `daj-picture-${crypto.randomUUID()}${ext}`);
+    try {
+      await fsp.writeFile(temp, await readRaw(req, 50 * 1024 * 1024));
+      const { bytes, type } = await openPicture(temp);
+      res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+      return res.end(bytes);
+    } finally {
+      await fsp.rm(temp, { force: true });
+    }
+  }
   if (p === "/api/file/picture" && req.method === "GET") {
     const { bytes, type } = await openPicture(await workspaceFile(url.searchParams.get("path"), url.searchParams.get("place") || ""));
     res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin" });
@@ -583,6 +604,53 @@ async function handleApi(req, res, url) {
     const classes = await courses.withExamples(body.code, body.folder);
     await writeJsonAtomic(ORGANIZER_FILE, organizer.normalizeConfig({ classes }, await readOrganizer()));
     return send(res, 200, await courses.view(body.code));
+  }
+  if (p === "/api/course/keep" && req.method === "POST") {
+    let code = "";
+    try { code = decodeURIComponent(String(req.headers["x-course"] || "")); } catch { /* not a class */ }
+    return send(res, 200, await organizer.fileInto(await readOrganizer(), code, fileNameOf(req), req));
+  }
+  if (p === "/api/course/copy-examples" && req.method === "POST") {
+    let closed = false;
+    res.on("close", () => { closed = true; });
+    res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" });
+    const line = (value) => { if (!closed) res.write(JSON.stringify(value) + "\n"); };
+    try {
+      line({ result: await courses.copyExamples({ onProgress: (done, total) => { if (done % 5 === 0) line({ done, total }); }, shouldStop: () => closed }) });
+    } catch (err) {
+      line({ error: err.message });
+    }
+    return res.end();
+  }
+  if (p === "/api/course/context" && req.method === "POST") {
+    const body = await readBody(req);
+    let closed = false;
+    res.on("close", () => { closed = true; });
+    res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" });
+    const line = (value) => { if (!closed) res.write(JSON.stringify(value) + "\n"); };
+    try {
+      const found = await courses.context(String(body.query || ""), String(body.course || ""), { onProgress: (done, total) => line({ done, total }), shouldStop: () => closed });
+      line({ result: { ...found, dueDates: await calendars.forChat(String(body.course || "")).catch(() => "") } });
+    } catch (err) {
+      line({ error: err.message });
+    }
+    return res.end();
+  }
+  if (p === "/api/calendar" && req.method === "GET") return send(res, 200, await calendars.view(url.searchParams.get("code") || ""));
+  if (p === "/api/calendar" && req.method === "POST") {
+    const body = await readBody(req, 4 * 1024 * 1024);
+    await calendars.add({ text: body.text, code: String(body.code || ""), name: body.name });
+    return send(res, 200, await calendars.view(String(body.code || "")));
+  }
+  if (p === "/api/calendar/remove" && req.method === "POST") {
+    const body = await readBody(req);
+    await calendars.remove(String(body.id || ""));
+    return send(res, 200, await calendars.view(String(body.code || "")));
+  }
+  if (p === "/api/calendar/refresh" && req.method === "POST") {
+    const body = await readBody(req);
+    await calendars.refresh(true);
+    return send(res, 200, await calendars.view(String(body.code || "")));
   }
   if (p === "/api/course/locate" && req.method === "POST") {
     const body = await readBody(req);
@@ -651,6 +719,15 @@ async function handleApi(req, res, url) {
   }
 
   if (p === "/api/vision" && req.method === "GET") return send(res, 200, await visionModels());
+  if (p === "/api/models/more") {
+    if (!catalog) return send(res, 200, { available: false, models: [] });
+    if (req.method === "GET") return send(res, 200, { available: true, models: catalog.view() });
+    const body = await readBody(req);
+    const id = String(body.id || "");
+    const models = body.action === "get" ? catalog.get(id) : body.action === "stop" ? catalog.stop(id) : body.action === "remove" ? await catalog.remove(id) : null;
+    if (!models) return send(res, 400, { error: "Unknown action." });
+    return send(res, 200, { available: true, models });
+  }
 
   // Stream a chat answer from one model. Body: { model, messages }
   if (p === "/api/chat" && req.method === "POST") {
@@ -798,7 +875,7 @@ async function handleApi(req, res, url) {
       }
     }
     if (!TEXT_EXTENSIONS.has(ext)) {
-      return send(res, 415, { error: `DAJ can read plain-text, PDF, and Word (.docx) files. ${ext || "This file type"} is not supported yet.` });
+      return send(res, 415, { error: `DAJ can read text, code, PDF, Word, PowerPoint, and Excel files. ${ext || "This file type"} can't be read yet.` });
     }
     try {
       const text = await fsp.readFile(file, "utf8");
@@ -868,6 +945,7 @@ const server = http.createServer(async (req, res) => {
 /** Used by the desktop app. Port 0 picks any free port. Returns the port in use. */
 async function startServer(options) {
   engine = options.engine || null;
+  catalog = engine?.dir ? createCatalog({ dir: engine.dir, onChange: () => engine.reload() }) : null;
   reveal = options.reveal || null;
   openFile = options.openFile || null;
   onNewFiles = options.onNewFiles || null;
@@ -877,7 +955,6 @@ async function startServer(options) {
   const test = process.env.DAJ_ONLINE_TEST; // only for tests, and only on this computer
   online = createOnline({ file: path.join(DATA_DIR, "online.json"), lock: options.lock, bases: test && isLocalUrl(test) ? { groq: `${test}/groq`, openrouter: `${test}/openrouter` } : {} });
   inbox.start();
-  vault.auto();
   await new Promise((resolve, reject) => server.once("error", reject).listen(options.port, "127.0.0.1", resolve));
   PORT = server.address().port;
   return PORT;
@@ -903,4 +980,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { isLocalUrl, insideWorkspace, startServer, stopHelpers: () => { inbox.close(); voice.close(); if (lectures) lectures.close(); } };
+module.exports = { isLocalUrl, insideWorkspace, startServer, stopHelpers: () => { catalog?.stopAll(); inbox.close(); voice.close(); if (lectures) lectures.close(); } };

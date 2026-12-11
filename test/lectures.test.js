@@ -41,7 +41,7 @@ test("audio is saved in order, resent pieces are harmless, and nothing is overwr
     return lectures.finish(id, { course: "STG-242", lecture: "8", topic: "5" });
   };
   const a = await record();
-  assert.equal(path.relative(root, a.audio), path.join("DAJ", "Spring Semester - 2027", "STG-242", "Lectures", `STG-242L8T5-Lecture-${today()}.wav`));
+  assert.equal(path.relative(root, a.audio), path.join("DAJ", "Spring Semester - 2027", "STG-242", "Lectures", "Audio", `STG-242L8T5-Lecture-${today()}.wav`));
   assert.equal(a.state, "audio-only");
   assert.deepEqual(fs.readFileSync(a.audio), Buffer.concat([l.wavHeader(64000), second(100), second(200)]));
   const b = await record();
@@ -64,7 +64,7 @@ test("a recording cut off by a crash can be saved later, without any classes set
   assert.equal(found.state, "recording");
   assert.equal(found.seconds, 1);
   const saved = await again.finish(id, {});
-  assert.equal(path.relative(root, saved.audio), path.join("DAJ", "Unsorted Lectures", `Unsorted-Lecture-${today()}.wav`));
+  assert.equal(path.relative(root, saved.audio), path.join("DAJ", "Unsorted Lectures", "Audio", `Unsorted-Lecture-${today()}.wav`));
   assert.equal(fs.statSync(saved.audio).size, 44 + 32000);
 });
 
@@ -151,8 +151,25 @@ test("real speech becomes a transcript, and an interrupted one continues", { ski
   await reopened.resume();
   const done = await until(reopened, id, ["done", "failed"]);
   assert.equal(done.state, "done", done.error);
-  assert.equal(done.transcript, saved.audio.replace(/wav$/, "txt"));
+  assert.equal(done.transcript, path.join(path.dirname(saved.audio), "..", "Transcripts", path.basename(saved.audio).replace(/wav$/, "txt")));
   assert.match(fs.readFileSync(done.transcript, "utf8"), /method of joints/i);
   assert.match((await reopened.related(id)).files[0].path, /joints\.txt/);
   assert.ok(!fs.existsSync(path.join(path.dirname(path.dirname(notes)), "audio.wav")));
+});
+
+test("saved lectures can be cleared from the list and brought back, but busy ones can't", async (t) => {
+  const { root, make } = setup(t);
+  const lectures = make();
+  const dir = path.join(root, "data", "lectures");
+  const ids = ["11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"];
+  for (const [i, state] of [[0, "done"], [1, "recording"]]) {
+    fs.mkdirSync(path.join(dir, ids[i]), { recursive: true });
+    fs.writeFileSync(path.join(dir, ids[i], "lecture.json"), JSON.stringify({ id: ids[i], startedAt: Date.now() - i, state }));
+  }
+  assert.deepEqual(await lectures.hide([...ids, "../x", 5]), { changed: 1 });
+  const list = await lectures.list();
+  assert.deepEqual(list.map((m) => [m.id, !!m.hidden]).sort(), [[ids[0], true], [ids[1], false]]);
+  assert.deepEqual(await lectures.hide([ids[0]], false), { changed: 1 });
+  assert.equal((await lectures.list()).some((m) => m.hidden), false);
+  lectures.close?.();
 });

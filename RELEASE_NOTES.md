@@ -1,15 +1,22 @@
-Fixes for organizing files, and you can now organize several folders at once.
+Class chats now read your class files, plus due dates from Halo and Canvas, a chat for the whole semester, and more AI models to choose from.
 
-**[▶ Watch the 6-minute tour](https://danieltakesgoodcare-ops.github.io/daj/)** (made with 0.1.0) · **[Join the Discord](https://discord.gg/xYjCWYP59t)**
+**[▶ Watch the tour](https://danieltakesgoodcare-ops.github.io/daj/)** · **[Join the Discord](https://discord.gg/xYjCWYP59t)**
 
-**New in 0.2.1**
-- **Several folders:** organize Downloads, Google Drive, OneDrive, and more together. This works with notes that [Squid](https://github.com/danieltakesgoodcare-ops/daj#notes-from-squid-google-drive-or-onedrive) exports as PDFs.
-- **Nicknames:** tell DAJ what else you call a class, such as DOE, and it matches those files and folders.
-- **Better schedules:** DAJ reads schedules that cover several semesters, asks which ones you want, and fills in the dates. Before, it mixed semesters together and mistook section codes for classes.
-- **App and code folders are skipped,** so they don't fill your list.
-- Scrollbars match dark mode, and the message for a missing folder is clearer.
+**New in 0.2.2**
+- **Chats read your class files:** ask a question in a class chat and DAJ searches that class's files on your computer, sends the parts that fit, and lists what it read under your question. Before, the AI only saw file names.
+- **All classes:** a chat for the whole semester, such as "Fall 2026", for questions that cover every class.
+- **Review draft from chat:** one button sends your draft and the chat into **Review a draft**. Finished reviews are saved in the class's chats, and the reviewer clears for the next draft.
+- **Copy** on every answer, keeping headings and lists when you paste into Word or Google Docs.
+- **Due dates from Halo and Canvas:** paste a Halo page or a Canvas calendar link, and each class page and chat knows what's due.
+- **Files you attach in a class are saved in that class's folder.**
+- **Sort new files by themselves** when DAJ is sure of the class, for example photos Phone Link sends during class. Apps and installers in Downloads are always left alone.
+- **More files you can attach:** PowerPoint (with speaker notes), Excel, MATLAB live scripts, more code files, and pictures, including iPhone photos.
+- **Examples in each class:** copy each class's files from your reference folders into an `Examples` folder inside that class. You can also add more than one reference folder.
+- **Lectures:** audio goes in an `Audio` folder and transcripts in a `Transcripts` folder. Chats read only the transcripts. The list shows this semester, and **Clear this list** gives you a clean slate without deleting anything.
+- **More AI models:** download DeepSeek, NVIDIA Nemotron, Microsoft Phi, Mistral, or Meta Llama in Settings, and pick one for each question, including in **Organize files**.
+- Class folders sort by type of file (Notes, Slides, Assignments…) unless you choose weeks.
 
-**Removed:** the sample files and the iPhone cable step, which didn't work reliably. Use Phone Link or email for photos.
+**Removed:** sending to an Obsidian vault.
 
 **To install (64-bit Windows 10 or 11, about 6 GB free)**
 1. Download the `DAJ` zip that ends in `windows.zip` below, right-click it, and choose **Extract All**.
@@ -18,8 +25,15 @@ Fixes for organizing files, and you can now organize several folders at once.
 
 Windows may say it doesn't recognize the app, because DAJ isn't signed with a paid certificate. If the AI doesn't start, see [Get DAJ](https://github.com/danieltakesgoodcare-ops/daj#get-daj-windows).
 
-**To update:** close DAJ, extract the new zip, and copy everything inside the new `DAJ` folder into your old one, replacing files. Your chats, settings, and AI model stay. If DAJ misread your schedule before, add it again in **Organize files**, step 2, and tick the box to remove the classes already listed.
+**To update:** close DAJ, extract the new zip, and copy everything inside the new `DAJ` folder into your old one, replacing files. Your chats, settings, and AI models stay.
 
 **Good to know**
-- This is an early version. AI makes mistakes, so check its suggestions.
+- This is an early version. AI makes mistakes, so check its answers.
 - Online models still haven't been tested with real keys. Please [report problems](https://github.com/danieltakesgoodcare-ops/daj/issues).
+
+**Possible future features (if people ask for them)**
+- Working inside Word, such as a DAJ panel in Word's ribbon.
+- Sending notes to an Obsidian vault.
+- Importing photos from a phone over a cable.
+
+Tell us in the [Discord](https://discord.gg/xYjCWYP59t) or [open an issue](https://github.com/danieltakesgoodcare-ops/daj/issues) if you want one.

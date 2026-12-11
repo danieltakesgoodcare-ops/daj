@@ -17,6 +17,7 @@
   const LONG_SIDE = 1280;
   const lookKey = (f) => `${f.path}|${f.size}|${f.date}`;
   const forgetLooks = () => org.looks.clear();
+  const textModel = () => (state.status.models.includes(org.textModel) ? org.textModel : state.settings.model);
   const usesAi = (f) => !f.duplicateOf && !f.looked && (f.canLook ? !!org.vision.model && (!f.course || f.byTime) : !f.course && state.status.ok && !!state.settings.model);
 
   /** Replace a row's suggestion with what the AI saw, keeping the old one in case another model is chosen. */
@@ -73,6 +74,7 @@
 
   // ---------- screens ----------
   const sourceHtml = (folder) => `<div class="org-source"><input type="text" data-source aria-label="Another folder to organize" value="${esc(folder)}" placeholder="C:\\Users\\you\\My Drive\\Notes" /><button type="button" class="btn btn-ghost" data-act="removeSource">Remove</button></div>`;
+  const referenceHtml = (folder) => `<div class="org-source"><input type="text" data-reference aria-label="Another reference folder" value="${esc(folder)}" placeholder="C:\\Users\\you\\Documents\\Junior Year" /><button type="button" class="btn btn-ghost" data-act="removeSource">Remove</button></div>`;
   const allSources = () => [org.config.inbox, ...org.config.sources].filter(Boolean);
   function foldersHtml() {
     const c = org.config;
@@ -84,18 +86,25 @@
       <p class="hint">You can add cloud folders that sync to this computer, such as Google Drive or OneDrive. Files you drop on DAJ go in the first folder.</p>
       <p class="hint">Subfolders are included. Originals stay exactly where they are. Downloads is a good choice, because that's where email attachments and Phone Link files usually land.</p>
       <label class="org-check"><input type="checkbox" id="orgWatch" ${c.watch ? "checked" : ""} /> Tell me when new files arrive in these folders</label>
+      <label class="org-check"><input type="checkbox" id="orgAuto" ${c.autoSort ? "checked" : ""} /> Sort new files by themselves when DAJ is sure of the class</label>
+      <p class="hint">Sure means the class code or a nickname is in the file or folder name, or it's a photo taken during that class, such as photos Phone Link sends to your computer. Other new files wait for you to check them.</p>
       <label class="field">Where organized copies go
         <input type="text" id="orgDestination" value="${esc(c.destination)}" /></label>
       <label class="field">Reference folder (optional)
         <input type="text" id="orgReference" value="${esc(c.reference)}" placeholder="Notes or a course database to leave alone" /></label>
-      <p class="hint">DAJ never organizes, copies, or changes anything in your reference folder. Each class's page shows the examples in it, and Find files searches it only when it's ticked.</p>
+      <div id="orgReferences">${(c.references || []).map(referenceHtml).join("")}</div>
+      <div class="org-add-source"><button type="button" class="btn btn-outline" data-act="addReference">Add another reference folder</button></div>
+      <p class="hint">DAJ never organizes, copies, or changes anything in your reference folders. Each class's page and chat use the files whose folder or name has the class's code, name, or nickname, such as your past semesters or a classmate's examples.</p>
       <label class="field">Semester (only needed for classes)
         <input type="text" id="orgSemester" value="${esc(c.semester)}" placeholder="Spring Semester - 2027" /></label>
       <div class="org-two">
         <label class="field">First day <input type="date" id="orgStart" value="${esc(c.semesterStart)}" /></label>
         <label class="field">Last day <input type="date" id="orgEnd" value="${esc(c.semesterEnd)}" /></label>
       </div>
-      <p class="hint">The dates let DAJ match photos to class times and estimate lecture numbers.</p>
+      <p class="hint">The dates let DAJ match photos to class times, estimate lecture numbers, and sort files by week.</p>
+      <label class="field">Inside each class folder
+        <select id="orgLayout"><option value="types" ${c.layout !== "weeks" ? "selected" : ""}>A folder for each type: Notes, Assignments, Slides…</option><option value="weeks" ${c.layout === "weeks" ? "selected" : ""}>A folder for each week: Week 1, Week 2…</option></select></label>
+      <p class="hint">By week, each file goes in the week of the semester it's dated. Files from before or after the semester, and projects, go in type folders.</p>
       <div class="org-actions"><button class="btn btn-primary" data-act="saveFolders">Save and continue</button></div></div>`;
   }
 
@@ -189,8 +198,12 @@
     const inList = org.onlyNew && !org.results && org.scan && org.fresh.files.every((f) => org.scan.files.some((x) => x.path === f));
     const hide = !n || (org.step === "review" && (inList || org.plan || (org.results && org.busy)));
     const names = org.fresh.files.slice(0, 3).map((f) => f.split(/[\\/]/).pop()).join(", ");
-    const html = hide ? "" : `<div class="org-msg org-banner"><span><b>${plural(n, "new file")}:</b> ${esc(names)}${n > 3 ? `, and ${n - 3} more` : ""}</span>
-      <span class="org-new-buttons"><button class="btn btn-primary sm" data-act="scanNew" ${org.busy ? "disabled" : ""}>Sort new files</button><button class="btn btn-ghost sm" data-act="dismissNew" ${org.busy ? "disabled" : ""}>Dismiss</button></span></div>`;
+    const auto = org.fresh.sorted;
+    const recent = auto?.files.length && Date.now() - auto.at < 10 * 60 * 1000 && auto.at > (org.seenSorted || 0);
+    const sortedHtml = recent ? `<div class="org-msg org-banner" role="status"><span><b>Sorted ${plural(auto.files.length, "new file")} by itself:</b> ${esc(auto.files.slice(0, 3).map((f) => f.split(/[\\/]/).slice(-3).join("/")).join(", "))}${auto.files.length > 3 ? `, and ${auto.files.length - 3} more` : ""}</span><button class="btn btn-ghost sm" data-act="okSorted">OK</button></div>`
+      : auto?.problem && org.config?.autoSort ? `<p class="hint">New files couldn't be sorted by themselves: ${esc(auto.problem)}</p>` : "";
+    const html = sortedHtml + (hide ? "" : `<div class="org-msg org-banner"><span><b>${plural(n, "new file")}:</b> ${esc(names)}${n > 3 ? `, and ${n - 3} more` : ""}</span>
+      <span class="org-new-buttons"><button class="btn btn-primary sm" data-act="scanNew" ${org.busy ? "disabled" : ""}>Sort new files</button><button class="btn btn-ghost sm" data-act="dismissNew" ${org.busy ? "disabled" : ""}>Dismiss</button></span></div>`);
     if (box.dataset.shown !== html) { box.innerHTML = html; box.dataset.shown = html; }
   }
   async function checkNew() {
@@ -217,7 +230,10 @@
     if (!org.scan) {
       return `<p class="lead">DAJ will look through <b>${esc(allSources().join(" and ") || "(no folder chosen)")}</b> and suggest a class and type for each file. Nothing is copied yet.</p>
         ${org.fresh.problem ? `<p class="hint">DAJ can't watch every folder right now. ${esc(org.fresh.problem)}</p>` : org.fresh.watching ? `<p class="hint">While DAJ is open, it also watches for new files and tells you when new files arrive.</p>` : ""}
-        <div class="org-actions"><button class="btn btn-primary" data-act="scan">Scan files</button></div>`;
+        <div class="org-actions"><button class="btn btn-primary" data-act="scan">Scan files</button></div>
+        ${org.config.reference || org.config.references?.length ? `<div class="org-examples"><h3>Your reference folders</h3>
+          <p class="hint">Copy each class's files from your reference folders into an <b>Examples</b> folder inside that class, keeping their folders. Each class's chat and page use them, and your originals stay where they are. Recordings and videos are left out to save space, and nothing is overwritten. Matching uses each class's code, name, and nicknames, or the folder you picked on its page.</p>
+          <div class="org-actions"><button class="btn btn-outline" data-act="copyExamples">Copy examples into class folders</button></div></div>` : ""}`;
     }
     const { files, skipped, truncated } = org.scan;
     const ticked = files.filter((f) => f.on).length;
@@ -243,6 +259,8 @@
         ${org.onlyNew && org.fresh.files.length ? `<button class="btn btn-ghost" data-act="dismissNew">Dismiss new files</button>` : ""}
         <button class="btn btn-ghost" data-act="scan">${org.onlyNew ? "Show every file" : "Scan again"}</button>
       </div>
+      ${state.status.models.length > 1 && files.some((f) => !f.canLook && !f.course) ? `<div class="org-row org-vision"><label>AI for names and text <select id="orgText">${state.status.models.map((m) => `<option ${m === textModel() ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></label>
+        <span class="hint" style="margin:0">Used by Ask AI for files without a class code. Runs on this computer.</span></div>` : ""}
       ${org.vision.models.length && files.some((f) => f.canLook) ? `<div class="org-row org-vision"><label>AI for photos and scans <select id="orgVision">${org.vision.models.map((m) => `<option ${m === org.vision.model ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></label>
         <span class="hint" style="margin:0">${pictures ? `${plural(pictures, "photo or scan", "photos and scans")} to look at. ` : ""}Runs on this computer. Larger models are slower but may be more accurate.</span></div>` : ""}
       ${blind ? `<p class="hint">To sort photos and scans by what's in them, DAJ needs its AI running with a model that can see pictures, such as qwen3.5 or gemma4.</p>` : ""}
@@ -295,7 +313,7 @@
     showNew();
     if (org.busy) for (const el of root.querySelectorAll("button, input, select, textarea")) if (el.dataset.act !== "stopAi") el.disabled = true;
     if (org.step === "names" && !org.busy) showExamples();
-    if (org.step === "folders" && !org.busy) for (const input of [$("orgInbox"), $("orgDestination"), $("orgReference"), ...root.querySelectorAll("[data-source]")]) addBrowse(input);
+    if (org.step === "folders" && !org.busy) for (const input of [$("orgInbox"), $("orgDestination"), $("orgReference"), ...root.querySelectorAll("[data-source], [data-reference]")]) addBrowse(input);
   }
 
   // ---------- actions ----------
@@ -311,8 +329,27 @@
       input.focus();
     },
     removeSource: (el) => el.closest(".org-source").remove(),
+    okSorted: () => { org.seenSorted = org.fresh.sorted?.at || Date.now(); showNew(); },
+    copyExamples: async () => {
+      if (org.busy) return;
+      org.busy = "Copying examples into your class folders…";
+      org.message = null;
+      render();
+      try {
+        const r = await streamLines("/api/course/copy-examples", {}, (v) => { org.busy = `Copying examples into your class folders (${v.done} of ${v.total})…`; render(); });
+        org.message = { text: `${plural(r.copied, "example")} copied.${r.already ? ` ${plural(r.already, "file was", "files were")} already there.` : ""}${r.left ? ` ${plural(r.left, "recording or video", "recordings and videos")} left where they are.` : ""}${r.failed.length ? ` ${plural(r.failed.length, "file")} couldn't be copied: ${r.failed.slice(0, 3).join("; ")}` : ""}` };
+      } catch (e) { org.message = { error: true, text: e.message }; }
+      org.busy = "";
+      render();
+    },
+    addReference: () => {
+      $("orgReferences").insertAdjacentHTML("beforeend", referenceHtml(""));
+      const input = $("orgReferences").lastElementChild.querySelector("input");
+      addBrowse(input);
+      input.focus();
+    },
     saveFolders: () => {
-      const patch = { watch: $("orgWatch").checked, inbox: $("orgInbox").value, sources: [...root.querySelectorAll("[data-source]")].map((i) => i.value.trim()).filter(Boolean), destination: $("orgDestination").value, reference: $("orgReference").value, semester: $("orgSemester").value, semesterStart: $("orgStart").value, semesterEnd: $("orgEnd").value };
+      const patch = { watch: $("orgWatch").checked, autoSort: $("orgAuto").checked, inbox: $("orgInbox").value, sources: [...root.querySelectorAll("[data-source]")].map((i) => i.value.trim()).filter(Boolean), destination: $("orgDestination").value, reference: $("orgReference").value, references: [...root.querySelectorAll("[data-reference]")].map((i) => i.value.trim()).filter(Boolean), layout: $("orgLayout").value, semester: $("orgSemester").value, semesterStart: $("orgStart").value, semesterEnd: $("orgEnd").value };
       const before = org.config;
       // A new semester: keep last semester's classes, with their files where they are.
       if (before.semester && patch.semester.trim() && patch.semester.trim() !== before.semester && before.classes.some((c) => !c.project && !c.semester)
@@ -449,7 +486,7 @@
         try {
           for (const f of list) {
             if (org.stopAi) break;
-            org.busy = `${f.canLook ? org.vision.model : state.settings.model} is checking file ${asked + 1} of ${list.length}: ${f.shown}`;
+            org.busy = `${f.canLook ? org.vision.model : textModel()} is checking file ${asked + 1} of ${list.length}: ${f.shown}`;
             render();
             asked++;
             if (f.canLook) {
@@ -466,7 +503,7 @@
               org.looks.set(lookKey(f), look);
               applyLook(f, look);
             } else {
-              Object.assign(f, await call("suggest", { path: f.path }), { looked: true });
+              Object.assign(f, await call("suggest", { path: f.path, model: textModel() }), { looked: true });
             }
             if (f.course) matched++;
           }
@@ -522,6 +559,7 @@
   root.addEventListener("change", (e) => {
     if (e.target.id === "orgSyllabus") return actions.readSyllabi(e.target);
     if (e.target.id === "orgAdd") return window.addToInbox([...e.target.files]);
+    if (e.target.id === "orgText") { org.textModel = e.target.value; return; }
     if (e.target.id === "orgVision") {
       const model = e.target.value;
       return run("Switching models…", async () => {

@@ -22,7 +22,6 @@
       <button id="openOrganizer" class="btn btn-outline full" aria-pressed="false">Organize files</button>
       <button id="openLectures" class="btn btn-outline full" aria-pressed="false">Lectures</button>
       <button id="openReview" class="btn btn-outline full" aria-pressed="false">Review a draft</button>
-      <button id="openVault" class="btn btn-outline full" aria-pressed="false">Obsidian and sharing</button>
       <div class="section-label">Classes and projects</div>
       <div id="courseList" class="chat-list course-list"></div>
       <div class="section-label chats-label"><span id="chatsLabel">Chats</span><button id="allChats" class="lec-link hidden">All chats</button></div>
@@ -45,7 +44,6 @@
           <button id="openOrganizerSmall" data-screen="organizer" class="btn btn-outline small-only">Organize files</button>
           <button data-screen="lectures" class="btn btn-outline small-only">Lectures</button>
           <button data-screen="review" class="btn btn-outline small-only">Review</button>
-          <button data-screen="vault" class="btn btn-outline small-only">Obsidian</button>
           <button id="filesToggle" class="btn btn-outline" aria-pressed="true">Files</button>
         </div>
       </header>
@@ -80,7 +78,9 @@
           <div>
             <input id="fileInput" type="file" multiple class="sr-only" />
             <button type="button" id="attachBtn" class="btn btn-ghost">Attach file</button>
+            <button type="button" id="classFilesBtn" class="btn btn-ghost hidden" aria-pressed="true" title="Let the AI read the parts of this class's files that fit each question. Your files are only read.">📚 Class files on</button>
             <button type="button" id="findBtn" class="btn btn-ghost" title="Search your own files for parts that fit your question">Find files</button>
+            <button type="button" id="reviewChatBtn" class="btn btn-ghost" title="Send the draft attached to this chat, with the other files and the chat, to Review a draft">✍️ Review draft</button>
             <button type="button" id="previewBtn" class="btn btn-ghost">See exact request</button>
             <button type="button" id="talkBtn" class="btn btn-ghost hidden" aria-pressed="false" title="Ask out loud. Your words show up here so you can check them.">🎤 Talk</button>
             <button type="button" id="aloudBtn" class="btn btn-ghost hidden" aria-pressed="false" title="Read each new answer out loud">🔈 Read answers</button>
@@ -101,9 +101,8 @@
     <!-- Lectures: recording and transcripts (filled in by lectures.js) -->
     <section id="lectures" class="organizer hidden" aria-label="Lectures"></section>
 
-    <!-- Draft review (filled in by review.js) and Obsidian (filled in by vault.js) -->
+    <!-- Draft review (filled in by review.js) -->
     <section id="review" class="organizer hidden" aria-label="Review a draft"></section>
-    <section id="vault" class="organizer hidden" aria-label="Obsidian and sharing"></section>
 
     <!-- Right: one user-chosen folder (read-only) -->
     <aside id="filesPanel" class="files">
@@ -158,6 +157,21 @@
     </form>
   </dialog>
 
+  <!-- Dialog: add due dates from Halo, Canvas or a calendar file -->
+  <dialog id="dueDialog" aria-labelledby="dueTitle">
+    <form id="dueForm">
+      <h2 id="dueTitle">Add due dates</h2>
+      <p class="hint"><b>From Halo:</b> open the class's calendar or assignments page, press Ctrl+A then Ctrl+C, and paste it here. Paste again when dates change.<br>
+        <b>From Canvas:</b> open Calendar, click <b>Calendar Feed</b>, copy the link, and paste it here. DAJ checks it again every few hours.<br>
+        Your school password is never needed. Everything stays on this computer.</p>
+      <textarea id="dueText" aria-label="Paste due dates or a calendar link" placeholder="Paste the page or the calendar link here"></textarea>
+      <p class="hint">Or choose a calendar file (.ics): <input id="dueFile" type="file" accept=".ics,text/calendar" aria-label="Choose a calendar file" /></p>
+      <p id="dueNote" class="hint" role="status"></p>
+      <div id="dueSources"></div>
+      <div class="dialog-row"><button type="button" id="dueCancel" class="btn btn-outline">Close</button><button id="dueAdd" class="btn btn-primary">Add</button></div>
+    </form>
+  </dialog>
+
   <!-- Dialog: find files for this chat -->
   <dialog id="findDialog" aria-labelledby="findTitle">
     <h2 id="findTitle">Find files for this chat</h2>
@@ -198,6 +212,11 @@
       <label><input id="introAlways" type="checkbox" /> Play the DJ intro every time DAJ opens</label>
       <button id="introReplay" type="button" class="btn btn-outline">Play it now</button>
     </div>
+    <details class="online" id="moreModelsBox">
+      <summary>More AI models (free, on your computer)</summary>
+      <p class="hint">Add models from other companies, such as DeepSeek and NVIDIA, for different styles of answers. They run on this computer like the built-in one, and you pick one for each question at the top. Bigger models answer better but more slowly, and each needs the free space shown.</p>
+      <div id="moreModels"></div>
+    </details>
     <details class="online">
       <summary>Online models (optional)</summary>
       <p class="hint">Off unless you add your own key. Online models can be smarter, but what you send leaves your computer. DAJ uses one only in chat, and only while you have it picked. It goes back to the AI on your computer each time you open DAJ.</p>
@@ -211,13 +230,13 @@
         <li>If you add a key and pick an online model, that chat goes to the service you chose, including its attached files. DAJ asks first when something hasn't been online yet. Sorting, photos, reviews, and chat names always use your local AI.</li>
         <li>Your keys are saved on this computer, locked to your Windows account.</li>
         <li>Chats are saved as files in DAJ's <code>data</code> folder.</li>
-        <li>File text goes into a chat message only when you attach it, and you can review or trim it first.</li>
+        <li>File text goes into a chat message when you attach it, and you can review or trim it first. Pictures you attach are shrunk on this computer first.</li>
         <li>The organizer reads only the folder you pick and copies files only after you approve the list. Originals stay where they are. If you click Ask AI, the names and first lines of unmatched files, and small copies of photos and scans, go to your local model.</li>
         <li>Find files reads only the places you tick. Your reference folder is searched only when it's ticked.</li>
-        <li>A class or project page lists your files and the matching names in your reference folder. Asking DAJ to open a file searches those two places. It never changes them.</li>
+        <li>A class or project page lists your files and the matching names in your reference folders. Asking DAJ to open a file searches those places. It never changes them.</li>
+        <li>In a class chat, DAJ searches that class&#39;s files on this computer for each question and sends the best-fitting parts, and the file names, with your message. You can turn this off with the Class files button.</li>
         <li>After the first answer in a chat, your local model gives the chat a short name.</li>
         <li>Draft reviews are saved in DAJ's <code>data</code> folder, with the draft's text, until you delete them.</li>
-        <li>Obsidian and the shared library get copies only in the folders you choose. DAJ never uploads them.</li>
         <li>While DAJ is open, it checks the folder you're organizing for new files, using only their names, sizes, and dates. You can turn this off in the Folders step.</li>
         <li>The microphone is on only while a lecture is recording or you're using Talk. Talk's sound is turned into text on this computer, then deleted. Lecture audio and transcripts are made and kept on this computer. To find related notes, DAJ reads the files in that class's organized folder.</li>
       </ul>
@@ -231,12 +250,12 @@
   <script src="/app.js"></script>
   <script src="/voice.js"></script>
   <script src="/online.js"></script>
+  <script src="/models.js"></script>
   <script src="/course.js"></script>
   <script src="/organizer.js"></script>
   <script src="/lectures.js"></script>
   <script src="/find.js"></script>
   <script src="/review.js"></script>
-  <script src="/vault.js"></script>
   <script src="/intro.js"></script>
 </body>
 </html>

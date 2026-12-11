@@ -200,10 +200,20 @@
     </div>`;
   }
 
+  // Busy lectures always show. Saved ones show for this semester unless cleared.
+  const busy = (m) => !["done", "failed"].includes(m.state);
+  const thisTerm = (m) => !view.info.semesterStart || new Date(m.startedAt) >= new Date(`${view.info.semesterStart}T00:00:00`);
   function listHtml() {
-    const items = view.info.lectures.filter((m) => m.id !== rec?.id);
-    if (!items.length) return `<p class="hint">Your recordings will show up here.</p>`;
-    return `<ul class="lec-list">${items.map((m) => `<li>
+    const all = view.info.lectures.filter((m) => m.id !== rec?.id);
+    const items = all.filter((m) => busy(m) || (view.showCleared ? m.hidden : !m.hidden && (view.showOlder || thisTerm(m))));
+    const older = all.filter((m) => !busy(m) && !m.hidden && !thisTerm(m)).length;
+    const cleared = all.filter((m) => !busy(m) && m.hidden).length;
+    const tools = `<div class="org-row lec-tools">${!view.showCleared && items.some((m) => !busy(m)) ? `<button class="btn btn-ghost sm" data-act="clearList">Clear this list</button>` : ""}
+      ${!view.showCleared && older ? `<button class="btn btn-ghost sm" data-act="older">${view.showOlder ? "Hide earlier semesters" : `Show earlier semesters (${older})`}</button>` : ""}
+      ${cleared ? `<button class="btn btn-ghost sm" data-act="cleared">${view.showCleared ? "Back to my list" : `Show cleared (${cleared})`}</button>` : ""}
+      ${view.showCleared && cleared ? `<button class="btn btn-ghost sm" data-act="unclear">Put them all back</button>` : ""}</div>`;
+    if (!items.length) return `${tools}<p class="hint">${all.length ? `Nothing here${view.info.semester ? ` for ${esc(view.info.semester)}` : ""}. Your recordings and transcripts are still in your class folders.` : "Your recordings will show up here."}</p>`;
+    return `${tools}<ul class="lec-list">${items.map((m) => `<li>
       <div><b>${esc(titleOf(m))}</b> <span class="hint">${esc(dateOf(m))}${m.state === "recording" ? "" : ` · ${clock(m.seconds)}`}</span>
         <div class="hint ${m.state === "failed" ? "bad" : ""}">${esc(stateText(m))}${m.audioMissing ? " · audio was moved or deleted" : ""}</div></div>
       <div class="org-row">${m.state === "recording"
@@ -278,6 +288,13 @@
     if (name === "stop") return act(stopRecording);
     if (name === "open") return act(() => openLecture(id));
     if (name === "retry") return act(async () => { await post(`${id}/retry`); await refresh(); });
+    if (name === "older") { view.showOlder = !view.showOlder; return render(); }
+    if (name === "cleared") { view.showCleared = !view.showCleared; return render(); }
+    if (name === "unclear") return act(async () => { await post("hide", { ids: view.info.lectures.filter((m) => m.hidden).map((m) => m.id), hidden: false }); view.showCleared = false; await refresh(); });
+    if (name === "clearList") {
+      if (!confirm("Clear these lectures from this list? Their recordings and transcripts stay in your class folders, and you can bring them back with Show cleared.")) return;
+      return act(async () => { await post("hide", { ids: view.info.lectures.filter((m) => !busy(m) && !m.hidden && (view.showOlder || thisTerm(m))).map((m) => m.id) }); await refresh(); });
+    }
     if (name === "recover") {
       return act(async () => {
         const saved = await post(`${id}/finish`, { course: form.course, lecture: form.lecture, topic: form.topic });

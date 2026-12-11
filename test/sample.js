@@ -49,6 +49,11 @@ function tinyDocx(body) {
     "_rels/.rels": '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
     "word/document.xml": `<?xml version="1.0"?><w:document ${W}><w:body>${body}</w:body></w:document>`,
   };
+  return tinyZip(entries);
+}
+
+/** A zip file holding these { name: text } entries. */
+function tinyZip(entries) {
   const locals = [];
   const central = [];
   let offset = 0;
@@ -115,4 +120,4 @@ async function createSample(root) {
   };
 }
 
-module.exports = { createSample, scannedPdf, tinyPdf, tinyDocx, wordLines };
+module.exports = { createSample, scannedPdf, tinyPdf, tinyDocx, tinyZip, wordLines };

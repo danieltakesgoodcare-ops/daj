@@ -67,6 +67,9 @@ function createEngine({ exe, modelsDir, logFile }) {
 
   return {
     models,
+    dir: modelsDir,
+    /** Stop the engine so the next question starts it again and finds newly added models. */
+    reload() { if (!starting) kill(); },
     headers: { Authorization: `Bearer ${key}` },
     /** Start if needed (also after a crash) and return the address. */
     async ensure() {

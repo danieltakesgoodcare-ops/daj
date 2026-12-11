@@ -3,16 +3,21 @@
 
 (() => {
   const panel = $("courseFiles");
-  const view = { classes: [], info: null, error: "", filter: "", semester: "" };
-  const classOf = (code) => view.classes.find((c) => c.code === code);
+  const view = { classes: [], info: null, error: "", filter: "", semester: "", due: null, dueAll: false };
+  // A semester chat is "@" and the semester's name. It reads the files of every class in it.
+  const semesters = () => [...new Set(view.classes.filter((c) => !c.project).map((c) => c.semester || view.semester))].filter(Boolean);
+  const classOf = (code) => view.classes.find((c) => c.code === code)
+    || (String(code).startsWith("@") && semesters().includes(code.slice(1)) ? { code, name: "", semester: code.slice(1), whole: true } : undefined);
 
   // ---------- sidebar ----------
   function renderList() {
     const item = (c) => `<li class="${c.code === state.course ? "active" : ""}"><button class="open" data-course="${esc(c.code)}" aria-pressed="${c.code === state.course}" title="${esc(c.name || c.code)}">${esc(c.code)}${c.name ? ` <span class="hint">${esc(c.name)}</span>` : ""}</button></li>`;
+    const whole = (s) => `<li class="semester-chat ${`@${s}` === state.course ? "active" : ""}"><button class="open" data-course="${esc(`@${s}`)}" aria-pressed="${`@${s}` === state.course}" title="Questions about all your ${esc(s)} classes">🗂 All classes <span class="hint">${esc(s)}</span></button></li>`;
     const older = view.classes.filter((c) => c.semester);
-    const open = $("courseList").querySelector("details")?.open || older.some((c) => c.code === state.course);
+    const open = $("courseList").querySelector("details")?.open || older.some((c) => c.code === state.course) || (state.course.startsWith("@") && state.course !== `@${view.semester}`);
+    const now = view.classes.filter((c) => !c.semester);
     $("courseList").innerHTML = view.classes.length
-      ? `<ul>${view.classes.filter((c) => !c.semester).map(item).join("")}</ul>${older.length ? `<details ${open ? "open" : ""}><summary>Other semesters</summary>${[...new Set(older.map((c) => c.semester))].map((s) => `<p class="hint">${esc(s)}</p><ul>${older.filter((c) => c.semester === s).map(item).join("")}</ul>`).join("")}</details>` : ""}`
+      ? `<ul>${now.some((c) => !c.project) && view.semester ? whole(view.semester) : ""}${now.map(item).join("")}</ul>${older.length ? `<details ${open ? "open" : ""}><summary>Other semesters</summary>${[...new Set(older.map((c) => c.semester))].map((s) => `<p class="hint">${esc(s)}</p><ul>${whole(s)}${older.filter((c) => c.semester === s).map(item).join("")}</ul>`).join("")}</details>` : ""}`
       : `<p class="hint">Add classes in Organize files and they show up here.</p>`;
   }
 
@@ -21,7 +26,7 @@
     const words = view.filter.toLowerCase().split(/\s+/).filter(Boolean);
     const shown = files.filter((f) => words.every((w) => f.path.toLowerCase().includes(w)));
     if (!shown.length) return `<p class="hint">${files.length ? "No names match." : ""}</p>`;
-    return [...new Set(shown.map((f) => f.group))].map((g) => `<h4>${esc(g)}</h4><ul class="file-list">${shown.filter((f) => f.group === g).map((f) => `<li><button data-open="${esc(f.path)}" data-place="${place}" ${f.picture ? "data-picture" : ""} title="${esc(f.path)}"><span>${f.picture && extOf(f.name) !== ".pdf" ? "🖼️" : "📄"} ${esc(f.name)}</span><span class="sz">${fmtSize(f.size)}</span></button></li>`).join("")}</ul>`).join("");
+    return [...new Set(shown.map((f) => f.group))].map((g) => `<h4>${esc(g)}</h4><ul class="file-list">${shown.filter((f) => f.group === g).map((f) => `<li><button data-open="${esc(f.path)}" data-place="${f.place || place}" ${f.picture ? "data-picture" : ""} title="${esc(f.path)}"><span>${f.picture && extOf(f.name) !== ".pdf" ? "🖼️" : "📄"} ${esc(f.name)}</span><span class="sz">${fmtSize(f.size)}</span></button></li>`).join("")}</ul>`).join("");
   }
   function renderLists() {
     const v = view.info;
@@ -35,17 +40,107 @@
     if (!state.course) return;
     const v = view.info;
     if (!v) { panel.innerHTML = `<p class="hint" role="status">${esc(view.error || "Looking for files…")}</p>`; return; }
-    panel.innerHTML = `<div class="course-head"><b>${esc(v.code)} files</b><button class="btn btn-ghost sm" data-refresh>Refresh</button></div>
+    const isProject = view.classes.find((c) => c.code === v.code)?.project;
+    panel.innerHTML = `<div class="course-head"><b>${esc(courseLabel(v.code))} files</b><button class="btn btn-ghost sm" data-refresh>Refresh</button></div>
+      ${isProject ? "" : `<div class="course-head"><h3>Due dates</h3><button class="btn btn-ghost sm" data-due-add>Add</button></div><div id="courseDue"></div>`}
       <input id="courseFilter" type="search" placeholder="Filter by name" aria-label="Filter files by name" value="${esc(view.filter)}" />
       <h3>My files <span class="hint">${v.mineTotal}</span></h3><div id="courseMine"></div>
       <h3>Examples <span class="hint">${v.examplesTotal}</span></h3>
-      ${v.hasReference ? `<select id="courseFolder" aria-label="Where this course's examples are"><option value="">Match by course name</option>${[...new Set([...v.folders, v.examplesFolder])].filter(Boolean).map((f) => `<option value="${esc(f)}" ${f === v.examplesFolder ? "selected" : ""}>${esc(f)}</option>`).join("")}</select>` : ""}
+      ${v.hasReference && !v.whole ? `<select id="courseFolder" aria-label="Where this course's examples are"><option value="">Match by course name</option>${[...new Set([...v.folders, v.examplesFolder])].filter(Boolean).map((f) => `<option value="${esc(f)}" ${f === v.examplesFolder ? "selected" : ""}>${esc(f)}</option>`).join("")}</select>` : ""}
       <div id="courseExamples"></div>
       ${v.truncated || v.mineTotal > v.mine.length || v.examplesTotal > v.examples.length ? `<p class="hint">There are too many files to list them all. You can still ask for one by name in chat.</p>` : ""}`;
     renderLists();
+    renderDue();
   }
+
+  // ---------- due dates (from Halo, Canvas or a calendar file; see calendar.js) ----------
+  const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const toDate = (key) => { const [y, m, d, h = 0, mi = 0] = key.match(/\d+/g).map(Number); return new Date(y, m - 1, d, h, mi); };
+  const whenText = (key) => {
+    const d = toDate(key);
+    return `${DAYS[d.getDay()]} ${MONTHS[d.getMonth()]} ${d.getDate()}${key.length > 10 ? ` ${(d.getHours() % 12) || 12}:${String(d.getMinutes()).padStart(2, "0")}${d.getHours() < 12 ? "am" : "pm"}` : ""}`;
+  };
+  function renderDue() {
+    const box = $("courseDue");
+    if (!box) return;
+    const due = view.due;
+    if (!due) { box.innerHTML = `<p class="hint">Looking for due dates…</p>`; return; }
+    const whole = state.course.startsWith("@");
+    const soon = Date.now() + 3 * 86400000;
+    const item = (e, past) => `<li class="${past ? "past" : toDate(e.end || e.date) < soon ? "soon" : ""}"><span class="when">${esc(e.from ? `${whenText(e.from)} –` : "")} ${esc(whenText(e.date))}${e.end ? ` – ${esc(whenText(e.end))}` : ""}</span><span>${whole && e.code ? `<b>${esc(e.code)}</b> ` : ""}${esc(e.title)}</span></li>`;
+    const shown = view.dueAll ? due.upcoming : due.upcoming.slice(0, 8);
+    const broken = due.sources.filter((s) => s.error);
+    box.innerHTML = (due.upcoming.length || due.recent.length
+      ? `<ul class="due-list">${due.recent.slice(-3).map((e) => item(e, true)).join("")}${shown.map((e) => item(e, false)).join("")}</ul>${due.upcoming.length > shown.length ? `<button class="btn btn-ghost sm" data-due-more>Show all ${due.upcoming.length}</button>` : ""}`
+      : `<p class="hint">${due.sources.length ? "Nothing due for this one. Ask \"what's due this week\" in chat any time." : "Click Add to bring in due dates from Halo or Canvas. Then ask \"what's due this week\" in chat."}</p>`)
+      + broken.map((s) => `<p class="hint">⚠️ ${esc(s.name)}: ${esc(s.error)}</p>`).join("");
+  }
+  async function loadDue(code) {
+    if (code.startsWith("@") ? false : view.classes.find((c) => c.code === code)?.project) return;
+    try {
+      const due = await api(`/api/calendar?code=${encodeURIComponent(code)}`);
+      if (state.course === code) { view.due = due; renderDue(); }
+    } catch (e) {
+      if (state.course === code) { view.due = { upcoming: [], recent: [], sources: [] }; renderDue(); }
+    }
+  }
+  function renderSources() {
+    const all = view.due?.sources || [];
+    const what = { link: "calendar link", pasted: "pasted", file: "calendar file" };
+    $("dueSources").innerHTML = all.length
+      ? `<h3>Added so far</h3><ul class="due-sources">${all.map((s) => `<li><span>${esc(s.name)} <span class="hint">${esc(what[s.kind] || "")}${s.code ? `, for ${esc(s.code)}` : ""}, ${s.count} dates${s.error ? ` ⚠️ ${esc(s.error)}` : ""}</span></span><button type="button" class="btn btn-ghost sm" data-due-remove="${esc(s.id)}">Remove</button></li>`).join("")}</ul>${all.some((s) => s.kind === "link") ? `<button type="button" class="btn btn-ghost sm" data-due-refresh>Check links now</button>` : ""}`
+      : "";
+  }
+  function openDue() {
+    $("dueText").value = "";
+    $("dueFile").value = "";
+    const c = classOf(state.course);
+    $("dueTitle").textContent = c?.whole ? `Add due dates for your ${c.semester} classes` : `Add due dates for ${state.course}`;
+    $("dueNote").textContent = c?.whole ? "Dates are matched to classes by their code or a nickname." : `Dates that don't name another class are kept with ${state.course}.`;
+    renderSources();
+    $("dueDialog").showModal();
+    $("dueText").focus();
+  }
+  async function sendDue(path, body, note) {
+    const code = state.course;
+    $("dueNote").textContent = note;
+    $("dueAdd").disabled = true;
+    try {
+      view.due = await api(path, { method: "POST", body: JSON.stringify({ code: code.startsWith("@") ? "" : code, ...body }) });
+      if (!code.startsWith("@")) renderDue(); else loadDue(code);
+      renderSources();
+      return true;
+    } catch (e) {
+      $("dueNote").textContent = e.message;
+      return false;
+    } finally { $("dueAdd").disabled = false; }
+  }
+  $("dueCancel").addEventListener("click", () => $("dueDialog").close());
+  $("dueForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = $("dueText").value;
+    const link = /^\s*(https|webcals?):\/\/\S+\s*$/i.test(text);
+    if (await sendDue("/api/calendar", { text }, link ? "Reading the calendar link…" : "Reading the dates…")) {
+      $("dueText").value = "";
+      $("dueNote").textContent = "Added. Add more, or close this.";
+    }
+  });
+  $("dueFile").addEventListener("change", async () => {
+    const file = $("dueFile").files[0];
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) { $("dueNote").textContent = "That file is too big for a calendar."; return; }
+    if (await sendDue("/api/calendar", { text: await file.text(), name: file.name.replace(/\.ics$/i, "") }, "Reading the calendar file…")) $("dueNote").textContent = "Added. Add more, or close this.";
+    $("dueFile").value = "";
+  });
+  $("dueSources").addEventListener("click", async (e) => {
+    const id = e.target.closest("[data-due-remove]")?.dataset.dueRemove;
+    if (id && confirm("Remove these due dates from DAJ? You can add them again later.")) await sendDue("/api/calendar/remove", { id }, "Removing…");
+    if (e.target.closest("[data-due-refresh]")) await sendDue("/api/calendar/refresh", {}, "Checking your calendar links…");
+  });
   async function load(code) {
     view.error = "";
+    loadDue(code);
     try {
       const info = await api(`/api/course?code=${encodeURIComponent(code)}`);
       if (state.course !== code) return;
@@ -61,24 +156,29 @@
   // ---------- switching ----------
   function heading() {
     const c = classOf(state.course);
-    $("emptyTitle").textContent = c ? `${c.code}${c.name ? ` ${c.name}` : ""}` : "What are you working on?";
-    $("emptyText").textContent = c ? `Chats you start here are kept with ${c.code}. Ask a question, or ask for a file, such as "open my example for lab 2".` : "Ask a question, plan a project, or attach a file. Answers come from a model running on your own computer, unless you pick an online one.";
-    $("chatsLabel").textContent = c ? `${c.code} chats` : "Chats";
+    $("emptyTitle").textContent = c?.whole ? `${c.semester}: all classes` : c ? `${c.code}${c.name ? ` ${c.name}` : ""}` : "What are you working on?";
+    $("emptyText").textContent = c?.whole ? `Ask about any of your ${c.semester} classes. DAJ reads the parts of their files that fit each question.`
+      : c ? `Chats you start here are kept with ${c.code}. Ask about the class and DAJ reads the parts of its files that fit, or ask for a file, such as "open my example for lab 2".` : "Ask a question, plan a project, or attach a file. Answers come from a model running on your own computer, unless you pick an online one.";
+    $("chatsLabel").textContent = c?.whole ? `${c.semester} chats` : c ? `${c.code} chats` : "Chats";
     $("allChats").classList.toggle("hidden", !c);
   }
   /** Go to a course ("" for everything). The open chat is left to the caller. */
   window.setCourse = (code) => {
     const next = classOf(code) ? code : "";
-    if (next !== state.course) { state.course = next; view.info = null; view.filter = ""; closePreview(); }
+    if (next !== state.course) { state.course = next; view.info = null; view.filter = ""; view.due = null; view.dueAll = false; closePreview(); }
     renderList();
     heading();
     renderChatList();
     renderPanel();
+    renderNote();
     if (next) load(next);
   };
+  /** Classes and projects for pickers on other screens: [code, label]. */
+  window.courseChoices = () => view.classes.map((c) => [c.code, `${c.code}${c.name ? ` · ${c.name}` : ""}`]);
   /** The organizer calls this whenever the class list changes. */
   window.showCourses = (config) => {
     view.classes = config.classes;
+    view.semester = config.semester || "";
     if (state.course && !classOf(state.course)) return window.setCourse("");
     renderList();
     heading();
@@ -96,6 +196,8 @@
   $("allChats").addEventListener("click", () => { if (state.current?.course) state.current = null; renderMessages(); window.setCourse(""); });
   panel.addEventListener("click", (e) => {
     if (e.target.closest("[data-refresh]")) return load(state.course);
+    if (e.target.closest("[data-due-add]")) return openDue();
+    if (e.target.closest("[data-due-more]")) { view.dueAll = true; return renderDue(); }
     const f = e.target.closest("[data-open]");
     if (f) previewFile(f.dataset.open, f.dataset.picture !== undefined, f.dataset.place);
   });
@@ -121,7 +223,7 @@
     const chat = state.chats.find((c) => c.id === id);
     editing = id;
     $("chatName").value = chat.title;
-    $("chatCourse").innerHTML = `<option value="">None</option>${view.classes.map((c) => `<option ${c.code === chat.course ? "selected" : ""}>${esc(c.code)}</option>`).join("")}`;
+    $("chatCourse").innerHTML = `<option value="">None</option>${semesters().map((s) => `<option value="${esc(`@${s}`)}" ${`@${s}` === chat.course ? "selected" : ""}>All ${esc(s)} classes</option>`).join("")}${view.classes.map((c) => `<option ${c.code === chat.course ? "selected" : ""}>${esc(c.code)}</option>`).join("")}`;
     $("chatDialog").showModal();
     $("chatName").select();
   });

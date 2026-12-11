@@ -14,7 +14,7 @@ See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it use
 
 You need 64-bit Windows 10 or 11 and about 6 GB of free space. A graphics card makes the AI much faster.
 
-1. Download `DAJ-0.2.1-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
+1. Download `DAJ-0.2.2-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
 2. In the `DAJ` folder, double-click **Get the AI model**. It downloads the AI once, about 3.3 GB. After that, DAJ works offline.
 3. Double-click **DAJ**.
 
@@ -64,27 +64,26 @@ To post a new version, change `version` in `package.json` and the text in `RELEA
 | Built-in AI | Runs the models in DAJ's own folder. In Settings you can point DAJ at another model server on this computer, such as LM Studio or Ollama. |
 | No cloud fallback | The local model setting refuses any address that isn't on your computer. If your local server is off, the message fails with an error and nothing is sent anywhere. |
 | Chat | Streams answers from the model you pick. The Stop button cancels. |
-| Attach files | PDF, Word (.docx), and plain-text formats (.txt, .md, .csv, .json, .m, .py, .c, .ino, and similar). Files are read on your computer. Click an attached file to see and trim the exact text before sending. Other formats are refused with a message, never guessed at. |
+| Attach files | PDF, Word, PowerPoint (with speaker notes), Excel, MATLAB live scripts, code and plain text (.txt, .md, .csv, .m, .py, .c, .ino, and similar), and pictures, including iPhone photos. Files are read on your computer. Click an attached file to see and trim the exact text before sending. Pictures are shrunk first and need a model that can see, such as the built-in one. Recordings, videos, and program files such as Multisim or NI files can't be attached; use Lectures for recordings. |
 | See exact request | Shows the exact JSON that will go to your local server, including the system prompt and attached text. |
 | Document instructions | Attached text is wrapped in FILE markers, and the model is told to treat it as material, not commands. |
 | Model council | Optional. Tick two or more of your installed models; each answers separately, one after another. "Compare these answers" runs only when you click it and is labeled as analysis, not a verdict. |
 | Chat history | Saved as JSON files in `daj/data/conversations`. Chats survive restarts. Deleting a chat removes only that chat file. After the first answer, the model names the chat after its assignment or topic. Press ✎ to rename it or move it to another class. |
-| Classes and projects | Each one keeps its chats, your files, and its examples together. See below. |
+| Classes and projects | Each one keeps its chats, your files, and its examples together, and its chats read the parts of those files that fit each question. Each semester also has an **All classes** chat. Due dates from Halo or Canvas show on each class page and in its chats. See below. |
 | Workspace folder | Pick one folder, or press **Open my organized files**. DAJ shows text, PDF pages, Word text, and photos from that folder beside the chat, read-only. Press **Bigger** for a wider preview. You can attach files that have text. |
 | Find files | In chat, searches your own files for parts that fit your question, and attaches the ones you tick. See below. |
 | Review a draft | Up to nine AI reviewers give separate feedback, then one writes a report. See below. |
-| Obsidian and sharing | Copies organized files to your Obsidian vault, and fills a separate folder you can share. See below. |
 | Organize files | Suggests a class or project, type, and name for each file in one folder you pick, then copies the ones you approve. See below. |
 | Lectures | Records a class, makes a transcript, and shows related notes. See below. |
-| Privacy | The DAJ server listens on 127.0.0.1 only and blocks requests from other websites. |
+| Privacy | The DAJ server listens on 127.0.0.1 only and blocks requests from other websites. The only school site it reads is a calendar link you add, such as Canvas's Calendar Feed. |
 
-Run `npm test` to check the organizer, file reading, lectures, search, course pages, draft comparison, and Obsidian copies (it uses temporary folders only). Run `npm run test:app` while DAJ is running to check chat and the local model connection.
+Run `npm test` to check the organizer, file reading, lectures, search, course pages, due dates, and draft comparison (it uses temporary folders only). Run `npm run test:app` while DAJ is running to check chat and the local model connection.
 
 ## Organize files
 
 Click **Organize files**.
 
-1. **Folders:** pick the folder to organize, add more folders if you want, where copies go (by default, a `DAJ` folder in Downloads), and the semester. You can also name a reference folder, which DAJ never organizes or changes.
+1. **Folders:** pick the folder to organize, add more folders if you want, where copies go (by default, a `DAJ` folder in Downloads), and the semester. You can also name reference folders, such as past semesters or a classmate's examples, which DAJ never organizes or changes. Choose whether each class folder holds a folder for each week (Week 1, Week 2…) or for each type of file.
 2. **Classes and projects:** add a project by name for anything that isn't a class; its files go in `Projects`. For classes, choose your schedule or syllabus files (PDF, Word, or text), paste the text, or add classes by hand. Check the days and times DAJ found. If a schedule covers several semesters, DAJ asks which ones you want and fills in the semester dates. Classes from another semester get their own semester folder. In **Also called**, add nicknames you use for a class, such as DOE, so files and folders with that name match it.
 3. **Names:** set a naming rule for each type of file. The default photo rule makes names like `STG-242L8T5-11-22.jpg`.
 4. **Review and copy:** check the suggestions, see every new path, then approve the copies.
@@ -105,6 +104,10 @@ Press **Add files**, or drop files anywhere on the Organize files screen. DAJ co
 
 While DAJ is open, it checks the folders you're organizing about every 10 seconds. Once a file has finished arriving (usually within 20 seconds), **Organize files** shows how many are new and the taskbar button lights up. Press **Sort new files** to set the class, type, lecture, topic, and date for just those, then approve the copies as usual. Files that arrived while DAJ was closed show up the next time you open it.
 
+**Sort new files by themselves:** tick this in step 1 and DAJ copies a new file on its own when it's sure of the class: the class code or a nickname is in the file or folder name, or it's a photo taken during that class. This suits the folder Phone Link saves your phone's photos to: add it as another folder to organize. Everything else waits for you to check it.
+
+Apps and installers are always left alone, so it's safe to organize Downloads: programs, app packages, and zips named like installers (such as `setup-x64.zip` or `DAJ-0.2.1-windows.zip`).
+
 Pick Downloads as the folder if you save email attachments there or send photos with Phone Link. DAJ doesn't connect to your email. To turn this off, untick **Tell me when new files arrive in these folders** in the Folders step.
 
 ## Notes from Squid, Google Drive, or OneDrive
@@ -123,9 +126,32 @@ If you change a note after DAJ copied it, press **Scan again**. The new version 
 Click a class or project on the left. Its chats show on the left, and its files on the right:
 
 - **My files** are the copies DAJ organized for it.
-- **Examples** are files in your reference folder with the class code or name in their file or folder name. If DAJ misses them, pick the folder yourself. DAJ only reads them.
+- **Examples** are files in your reference folders with the class code, name, or a nickname in their file or folder name. If DAJ misses them, pick the folder yourself. DAJ only reads them.
+- **Copy examples into class folders** (in **Organize files**, step 4) copies each class's examples into an `Examples` folder inside that class, keeping their folders. Your originals stay where they are, recordings and videos are left out, and nothing is overwritten. Run it again any time; only new files are copied.
 
 Click a file to see it beside the chat, or press **Open in app** to open it in Word or whatever you normally use. If it opens there, changes you save change that file.
+
+**Chats read the class's files:** when you ask something in a class chat, DAJ searches the text of that class's files on your computer and sends the parts that fit your question, plus the names of all its files, with your message. Under your question it lists the files it read; click one to see it. Photos, handwriting, and recordings have no text to search, so only their names are sent. The first question in a class takes longer while DAJ reads the files; after that it remembers them. Press **📚 Class files on** to turn this off.
+
+**All classes:** each semester has an **🗂 All classes** chat at the top of its list, for questions about the whole semester. It reads the files of every class in it.
+
+## Due dates from Halo and Canvas
+
+Each class page has a **Due dates** list, so you can see what's coming up. Click **Add** beside it:
+
+- **Halo:** Halo has no calendar link to share, so copy the dates instead. Open the class's calendar or assignments page in Halo, press **Ctrl+A** then **Ctrl+C**, and paste it into the box. DAJ finds each date and the name of the item next to it. When dates change, paste the page again, and remove the old one under **Added so far**.
+- **Canvas:** open **Calendar**, click **Calendar Feed** at the bottom right, copy the link, and paste it into the box. DAJ checks the link again every few hours while it's open, so new due dates show up on their own. Press **Check links now** to check right away.
+- **Any other calendar:** choose a calendar file (.ics), such as one saved from Google or Outlook Calendar.
+
+**Which class:** DAJ matches each date to a class by its code (such as PSY-102 or psy102) or by a nickname you added in **Also called**. Dates that don't name a class stay with the class you added them for. If you add them in **All classes**, dates that don't name a class show in that semester's **All classes** chat.
+
+**Ask in chat:** in a class chat, ask "what's due this week?" DAJ gives the AI that class's due dates from last week to a few months ahead, sorted by week, along with today's date. The **All classes** chat gets the dates for every class in that semester. This works while **📚 Class files on** is on.
+
+**Privacy:** DAJ never asks for your school password. Your Canvas link works without signing in, so treat it like a password: don't share it. DAJ keeps it and your dates only on this computer, in `data/calendars.json`. To get a new Canvas link, use **Reset** in Canvas's Calendar Feed window, and the old link stops working.
+
+**Files you attach in a class chat** are also copied into that class's folder, named and sorted like organized files, unless the same file is already there. **Copy** on any answer copies it with its headings and lists, ready to paste into Word or Google Docs.
+
+**Review a draft from chat:** attach your draft (and the instructions or rubric, if you have them) and press **✍️ Review draft**. DAJ fills in Review a draft with them and the chat, so you can check them and start.
 
 **Ask for a file:** type something like "open my example for lab 2". DAJ looks through file names, then the text inside, and opens the best match. No AI is used, and the file isn't attached until you attach it. If you meant it as a question, press **Ask the AI instead**.
 
@@ -141,15 +167,9 @@ Type your question and press **Find files**. DAJ searches the text of your organ
 2. Choose up to nine reviewers. Each is a model plus a focus, such as evidence, clarity, or devil's advocate, so two models can fill all nine places.
 3. Read each reviewer's feedback and the final report, save it as a file, or press **Work on it in chat**.
 
+When a review is done, the report is saved in a chat: the chat you sent the draft from, or a new chat in the class you choose under **Save the review in** (the class you were in, at first). The boxes clear as soon as a review starts, so you can begin the next one, and a file you choose there is also copied into that class's folder.
+
 Reviewers give feedback and are told not to rewrite your draft. The matching-wording score is counted by DAJ, not a model: the share of your words that match the sample in runs of six or more, outside quotation marks. It only compares with that one sample. Models make mistakes, and nothing is ever submitted.
-
-## Obsidian and sharing
-
-**Private vault:** choose your vault and DAJ copies organized files into its `DAJ` folder, with an index note for each class and project. It updates when you organize files and when DAJ opens. Recordings are left out, transcripts are included, and text files become `.md` so Obsidian shows them. DAJ rewrites only the marked list in its own index notes, never overwrites your files, and doesn't bring back copies you delete.
-
-**Shared library:** a separate folder for notes and photos you pick one at a time and confirm you may share. Assignments, slides, and recordings can't be added. Photos are redrawn to remove hidden details such as location. DAJ never uploads the folder.
-
-DAJ also makes a web page for the library, `index.html`, with search, classes, and related notes. **Preview the web page** opens it from your computer. The folder is ready for a public GitHub project with GitHub Pages turned on: people can read and search it, but only people you approve can change or delete files. Remember that anything put there is public, and older versions can stay in the project's history after you remove a file.
 
 ## Record a lecture
 
@@ -157,9 +177,10 @@ Ask your professor first. Some classes and schools don't allow recording.
 
 1. Open **Lectures**. If class is on now, DAJ picks it from your schedule. Otherwise choose it, or record without a class.
 2. Press **Start recording**. You can pause, and use the rest of DAJ while it records. Keep the laptop lid open.
-3. Press **Stop and save**. The audio goes in the class's `Lectures` folder with a name like `STG-242L8T5-Lecture-02-12.wav`, and the transcript is saved beside it.
+3. Press **Stop and save**. The audio goes in the class's `Audio` folder with a name like `STG-242L8T5-Lecture-02-12.wav`, and the transcript goes in its `Transcripts` folder. Class chats read the transcripts, never the audio, so answers stay quick.
 4. Open the lecture to read it, click a time to hear that part, see related notes, or ask DAJ about it.
 
+- **Your lectures** shows this semester's recordings. Press **Clear this list** for a clean slate; the recordings and transcripts stay in your class folders, and **Show cleared** brings them back. Earlier semesters are one click away.
 - Audio is written to disk about once a second. If DAJ or the computer stops, the recording is waiting under Lectures the next time you open DAJ.
 - Related notes come from the same class's organized folder. They're matched by shared topic words, date, and lecture number, and DAJ says why each one matched. Your reference folder isn't read.
 
@@ -173,6 +194,10 @@ Ask your professor first. Some classes and schools don't allow recording.
 - Click **Read aloud** on any answer to hear it, or turn on **Read answers** to hear each new one. It's off at first, and DAJ never starts reading by itself while a lecture is recording.
 - Listening and speaking both happen on your computer. The sound is deleted as soon as it's been used.
 - The voice works out how to say names and terms it doesn't know, so some will sound a little off. It can also stumble on long formulas.
+
+## More AI models (free, on your computer)
+
+DAJ comes with Qwen 3.5. In **Settings and privacy**, **More AI models**, you can download others for different styles of answers: DeepSeek R1 8B, NVIDIA Nemotron 3 Nano 4B, Microsoft Phi-4 mini, Mistral 7B, and Meta Llama 3.2 3B. Each is between 2 and 5.2 GB and is checked before DAJ uses it. Pick one for each question in the list at the top of the chat, or for **Ask AI** in **Organize files**. Bigger models answer better but more slowly.
 
 ## Online models (optional)
 
@@ -211,7 +236,7 @@ Online models were tested with a pretend service, not yet with real keys.
 3. **First prototypes:** with OpenAI's [Codex](https://openai.com/codex/), he tried a web page, a Windows app, a setup inside LM Studio's [Bionic](https://lmstudio.ai/docs/bionic/quick-start), and an add-on for [LibreChat](https://github.com/LibreChat-AI/LibreChat). These shaped the form for each file, the copy-only rules, and the idea of chat beside your files.
 4. **App builders:** he tried versions of the idea in [Base44](https://base44.com), [Dyad](https://www.dyad.sh), [Lovable](https://lovable.dev), [Blink](https://blink.new), [Freebuff](https://freebuff.com), and [Google AI Studio](https://aistudio.google.com).
 5. **The starting point for this app:** [Perplexity Computer](https://www.perplexity.ai/computer) built the first DAJ v0.1, based on the Lovable chat page. It had local chat, text attachments, the model council, and a read-only folder view.
-6. **This app:** Claude (Opus 5.5), in [Claude Code](https://claude.com/claude-code), built on that v0.1. It added the organizer, PDF and photo reading, built-in AI, lectures, draft reviews, Obsidian copies, class pages, and the DJ intro, and packed it all into one Windows app. It also made the tests, instructions, and tour video.
+6. **This app:** Claude (Opus 5.5), in [Claude Code](https://claude.com/claude-code), built on that v0.1. It added the organizer, PDF and photo reading, built-in AI, lectures, draft reviews, class pages, and the DJ intro, and packed it all into one Windows app. It also made the tests, instructions, and tour video.
 
 ## Credits
 
@@ -265,6 +290,6 @@ Thanks to the people sharing AI tools and tips on Instagram: [@alex.nex.tech](ht
 
 Talk to DAJ was inspired by [@benkimball.ai](https://www.instagram.com/reel/DgwXEErOulS/)'s post about OpenJarvis. The online models option came from posts by [@nick_saraev](https://www.instagram.com/reel/Dgb8TzBvQtt/), [@tiberiu.ai](https://www.instagram.com/reel/Dgt-A6bOLnd/), and [@benkimball.ai](https://www.instagram.com/reel/DgMZbHPBOPa/).
 
-**Works with or inspired by:** DAJ can copy files to [Obsidian](https://obsidian.md) and use models from [LM Studio](https://lmstudio.ai) or Ollama. The DJ intro was inspired by the game Jetpack Joyride, but uses its own drawings.
+**Works with or inspired by:** DAJ can use models from [LM Studio](https://lmstudio.ai) or Ollama. The DJ intro was inspired by the game Jetpack Joyride, but uses its own drawings.
 
 DAJ's own code uses the [MIT license](LICENSE). The full license texts for the parts inside the app come with the download.

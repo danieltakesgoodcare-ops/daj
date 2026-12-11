@@ -53,8 +53,8 @@ async function start() {
   // The only web permission DAJ's page gets is the microphone, for lectures and spoken questions. Never the camera.
   const isDaj = (url) => { try { return !!origin && new URL(url).origin === origin; } catch { return false; } };
   session.defaultSession.setPermissionRequestHandler((_, permission, done, details) =>
-    done(permission === "media" && isDaj(details.requestingUrl) && details.mediaTypes?.length === 1 && details.mediaTypes[0] === "audio"));
-  session.defaultSession.setPermissionCheckHandler((_, permission, from, details) => permission === "media" && isDaj(from) && details.mediaType === "audio");
+    done((permission === "clipboard-sanitized-write" && isDaj(details.requestingUrl)) || permission === "media" && isDaj(details.requestingUrl) && details.mediaTypes?.length === 1 && details.mediaTypes[0] === "audio"));
+  session.defaultSession.setPermissionCheckHandler((_, permission, from, details) => (permission === "clipboard-sanitized-write" && isDaj(from)) || permission === "media" && isDaj(from) && details.mediaType === "audio");
   const { createEngine } = require("./engine");
   const daj = require("./server");
   stopHelpers = daj.stopHelpers;
