@@ -53,7 +53,12 @@ jobs:
           Push-Location "$out\DAJ"
           Get-ChildItem -Recurse -File | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $((Resolve-Path -Relative $_.FullName).Substring(2).Replace('\', '/'))" } | Sort-Object | Set-Content "$out\checksums.txt"
           Pop-Location
+          # The small in-place update: only DAJ's own code, plus update.json with its checksum. See updater.js.
+          & "$env:SystemRoot\System32\tar.exe" -a -c -f "$out\DAJ-$env:VERSION-app.zip" -C "$out\DAJ\resources\app" .
+          if ($LASTEXITCODE) { throw "Couldn't make the update zip." }
+          $engines = (Get-Content package.json -Raw | ConvertFrom-Json).dajEngines
+          @{ version = $env:VERSION; engines = $engines; windows = @{ name = "DAJ-$env:VERSION-app.zip"; sha256 = (Get-FileHash "$out\DAJ-$env:VERSION-app.zip").Hash.ToLower() } } | ConvertTo-Json | Set-Content "$out\update.json"
       - name: Post it
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME "$env:RUNNER_TEMP\out\DAJ-$env:VERSION-windows.zip" "$env:RUNNER_TEMP\out\checksums.txt" --verify-tag --title "DAJ $env:VERSION" --notes-file RELEASE_NOTES.md
+        run: gh release create $env:GITHUB_REF_NAME "$env:RUNNER_TEMP\out\DAJ-$env:VERSION-windows.zip" "$env:RUNNER_TEMP\out\checksums.txt" "$env:RUNNER_TEMP\out\DAJ-$env:VERSION-app.zip" "$env:RUNNER_TEMP\out\update.json" --verify-tag --title "DAJ $env:VERSION" --notes-file RELEASE_NOTES.md

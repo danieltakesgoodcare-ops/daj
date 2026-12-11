@@ -3,23 +3,39 @@
 
 (() => {
   const panel = $("courseFiles");
-  const view = { classes: [], info: null, error: "", filter: "", semester: "", due: null, dueAll: false };
-  // A semester chat is "@" and the semester's name. It reads the files of every class in it.
-  const semesters = () => [...new Set(view.classes.filter((c) => !c.project).map((c) => c.semester || view.semester))].filter(Boolean);
+  const view = { classes: [], info: null, error: "", filter: "", semester: "", show: localStorage.getItem("daj.semester") || "", due: null, dueAll: false };
+  // A semester chat is "@" and the semester's name. It reads the files of every class in it. "@*" is General inquiries: every file.
+  const GENERAL = "@*";
+  // Newest first: "Spring Semester - 2027" before "Fall Semester - 2026".
+  const order = (s) => { const y = +(/(\d{4})/.exec(s) || [])[1] || 0; const t = /spring|winter/i.test(s) ? 1 : /summer/i.test(s) ? 2 : /fall|autumn/i.test(s) ? 3 : 0; return y * 10 + t; };
+  const semesters = () => [...new Set(view.classes.filter((c) => !c.project).map((c) => c.semester || view.semester))].filter(Boolean).sort((a, b) => order(b) - order(a));
+  const semesterOf = (c) => (c.project ? "" : c.semester || view.semester);
   const classOf = (code) => view.classes.find((c) => c.code === code)
+    || (code === GENERAL && view.classes.length ? { code, name: "", semester: "", whole: true, general: true } : undefined)
     || (String(code).startsWith("@") && semesters().includes(code.slice(1)) ? { code, name: "", semester: code.slice(1), whole: true } : undefined);
 
   // ---------- sidebar ----------
   function renderList() {
     const item = (c) => `<li class="${c.code === state.course ? "active" : ""}"><button class="open" data-course="${esc(c.code)}" aria-pressed="${c.code === state.course}" title="${esc(c.name || c.code)}">${esc(c.code)}${c.name ? ` <span class="hint">${esc(c.name)}</span>` : ""}</button></li>`;
     const whole = (s) => `<li class="semester-chat ${`@${s}` === state.course ? "active" : ""}"><button class="open" data-course="${esc(`@${s}`)}" aria-pressed="${`@${s}` === state.course}" title="Questions about all your ${esc(s)} classes">🗂 All classes <span class="hint">${esc(s)}</span></button></li>`;
-    const older = view.classes.filter((c) => c.semester);
-    const open = $("courseList").querySelector("details")?.open || older.some((c) => c.code === state.course) || (state.course.startsWith("@") && state.course !== `@${view.semester}`);
-    const now = view.classes.filter((c) => !c.semester);
-    $("courseList").innerHTML = view.classes.length
-      ? `<ul>${now.some((c) => !c.project) && view.semester ? whole(view.semester) : ""}${now.map(item).join("")}</ul>${older.length ? `<details ${open ? "open" : ""}><summary>Other semesters</summary>${[...new Set(older.map((c) => c.semester))].map((s) => `<p class="hint">${esc(s)}</p><ul>${whole(s)}${older.filter((c) => c.semester === s).map(item).join("")}</ul>`).join("")}</details>` : ""}`
-      : `<p class="hint">Add classes in Organize files and they show up here.</p>`;
+    if (!view.classes.length) { $("courseList").innerHTML = `<p class="hint">Add classes in Organize files and they show up here.</p>`; return; }
+    const all = semesters();
+    // The menu shows the semester of the open class, or the one you picked, or this semester.
+    const open = classOf(state.course);
+    const shown = open && !open.general && (open.semester || semesterOf(open)) ? (open.semester || semesterOf(open)) : all.includes(view.show) ? view.show : view.semester || all[0] || "";
+    const general = `<li class="semester-chat ${state.course === GENERAL ? "active" : ""}"><button class="open" data-course="${GENERAL}" aria-pressed="${state.course === GENERAL}" title="Questions about any of your files, every class and every semester">🌐 General inquiries <span class="hint">every file</span></button></li>`;
+    const menu = all.length > 1 ? `<label class="semester-pick"><span class="hint">Semester</span><select id="semesterPick">${all.map((s) => `<option value="${esc(s)}" ${s === shown ? "selected" : ""}>${esc(s.replace(/\s*semester\s*-?\s*/i, " ").trim())}${s === view.semester ? " (now)" : ""}</option>`).join("")}</select></label>` : "";
+    const classes = view.classes.filter((c) => !c.project && semesterOf(c) === shown);
+    const projects = view.classes.filter((c) => c.project);
+    $("courseList").innerHTML = `<ul>${general}</ul>${menu}<ul>${classes.length && shown ? whole(shown) : ""}${classes.map(item).join("")}</ul>${projects.length ? `<p class="hint">Projects</p><ul>${projects.map(item).join("")}</ul>` : ""}`;
   }
+  $("courseList").addEventListener("change", (e) => {
+    if (e.target.id !== "semesterPick") return;
+    view.show = e.target.value;
+    localStorage.setItem("daj.semester", view.show);
+    // Leave a class of another semester, so the menu shows the one you picked.
+    if (state.course && state.course !== GENERAL) window.setCourse(`@${view.show}`); else renderList();
+  });
 
   // ---------- files ----------
   function groups(files, place) {
@@ -101,7 +117,7 @@
     $("dueText").value = "";
     $("dueFile").value = "";
     const c = classOf(state.course);
-    $("dueTitle").textContent = c?.whole ? `Add due dates for your ${c.semester} classes` : `Add due dates for ${state.course}`;
+    $("dueTitle").textContent = c?.general ? "Add due dates for your classes" : c?.whole ? `Add due dates for your ${c.semester} classes` : `Add due dates for ${state.course}`;
     $("dueNote").textContent = c?.whole ? "Dates are matched to classes by their code or a nickname." : `Dates that don't name another class are kept with ${state.course}.`;
     renderSources();
     $("dueDialog").showModal();
@@ -171,10 +187,11 @@
   // ---------- switching ----------
   function heading() {
     const c = classOf(state.course);
-    $("emptyTitle").textContent = c?.whole ? `${c.semester}: all classes` : c ? `${c.code}${c.name ? ` ${c.name}` : ""}` : "What are you working on?";
-    $("emptyText").textContent = c?.whole ? `Ask about any of your ${c.semester} classes. DAJ reads the parts of their files that fit each question.`
+    $("emptyTitle").textContent = c?.general ? "General inquiries" : c?.whole ? `${c.semester}: all classes` : c ? `${c.code}${c.name ? ` ${c.name}` : ""}` : "What are you working on?";
+    $("emptyText").textContent = c?.general ? "Ask about anything in your files: every class, every semester, your projects and your reference folders. DAJ reads the parts that fit each question."
+      : c?.whole ? `Ask about any of your ${c.semester} classes. DAJ reads the parts of their files that fit each question.`
       : c ? `Chats you start here are kept with ${c.code}. Ask about the class and DAJ reads the parts of its files that fit, or ask for a file, such as "open my example for lab 2".` : "Ask a question, plan a project, or attach a file. Answers come from a model running on your own computer, unless you pick an online one.";
-    $("chatsLabel").textContent = c?.whole ? `${c.semester} chats` : c ? `${c.code} chats` : "Chats";
+    $("chatsLabel").textContent = c?.general ? "General inquiries chats" : c?.whole ? `${c.semester} chats` : c ? `${c.code} chats` : "Chats";
     $("allChats").classList.toggle("hidden", !c);
   }
   /** Go to a course ("" for everything). The open chat is left to the caller. */
@@ -238,7 +255,7 @@
     const chat = state.chats.find((c) => c.id === id);
     editing = id;
     $("chatName").value = chat.title;
-    $("chatCourse").innerHTML = `<option value="">None</option>${semesters().map((s) => `<option value="${esc(`@${s}`)}" ${`@${s}` === chat.course ? "selected" : ""}>All ${esc(s)} classes</option>`).join("")}${view.classes.map((c) => `<option ${c.code === chat.course ? "selected" : ""}>${esc(c.code)}</option>`).join("")}`;
+    $("chatCourse").innerHTML = `<option value="">None</option><option value="${GENERAL}" ${chat.course === GENERAL ? "selected" : ""}>General inquiries</option>${semesters().map((s) => `<option value="${esc(`@${s}`)}" ${`@${s}` === chat.course ? "selected" : ""}>All ${esc(s)} classes</option>`).join("")}${view.classes.map((c) => `<option ${c.code === chat.course ? "selected" : ""}>${esc(c.code)}</option>`).join("")}`;
     $("chatDialog").showModal();
     $("chatName").select();
   });

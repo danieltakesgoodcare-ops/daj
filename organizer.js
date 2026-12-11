@@ -25,6 +25,7 @@ const DEFAULT_CONFIG = {
   destination: path.join(os.homedir(), "Downloads", "DAJ"),
   reference: "", // a folder of past work and examples. DAJ only reads it.
   references: [], // more folders like that
+  mirror: "", // optional: another folder, such as one in Google Drive, that gets a copy of every organized file (recordings left out)
   semester: "",
   layout: "types", // inside a class folder: "types" (Notes, Assignments…) or "weeks" (Week 1, Week 2…)
   semesterStart: "",
@@ -187,7 +188,7 @@ function normalizeClass(c) {
 
 function normalizeConfig(body, current = DEFAULT_CONFIG) {
   const next = { ...DEFAULT_CONFIG, ...current, templates: { ...DEFAULT_CONFIG.templates, ...current.templates } };
-  for (const key of ["inbox", "destination", "reference"]) {
+  for (const key of ["inbox", "destination", "reference", "mirror"]) {
     if (typeof body[key] === "string") next[key] = body[key].trim().replace(/^"(.*)"$/, "$1");
   }
   const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
@@ -198,6 +199,11 @@ function normalizeConfig(body, current = DEFAULT_CONFIG) {
   // A reference folder is only read, so it can't also be a folder to organize.
   const refs = [next.reference, ...next.references].filter(Boolean);
   next.sources = (next.sources || []).filter((s) => !refs.some((r) => same(r, s)));
+  if (next.mirror) {
+    if (!path.isAbsolute(next.mirror)) throw bad("Give the full path of the folder to copy into, such as C:\\Users\\you\\My Drive\\DAJ.");
+    if ([next.destination, next.inbox, ...refs, ...next.sources].filter(Boolean).some((f) => within(path.resolve(next.mirror), path.resolve(f)) || within(path.resolve(f), path.resolve(next.mirror))))
+      throw bad("The folder to copy into must be separate from your other DAJ folders.");
+  }
   if (typeof body.watch === "boolean") next.watch = body.watch;
   if (typeof body.autoSort === "boolean") next.autoSort = body.autoSort;
   if (body.layout === "weeks" || body.layout === "types") next.layout = body.layout;
@@ -680,6 +686,39 @@ async function copyOne(destination, e) {
   }
 }
 
+// Recordings and video are big, and their transcripts already hold what they say, so they aren't copied to the mirror folder.
+const NOT_MIRRORED = new Set([".wav", ".m4a", ".mp3", ".aac", ".wma", ".flac", ".ogg", ".mp4", ".mov", ".avi", ".mkv", ".webm", ".lnk", ".url", ".tmp", ".ini", ".part"]);
+
+/**
+ * Copy every organized file that isn't in the mirror folder yet, keeping the same folders. Nothing is ever deleted
+ * or overwritten there. Returns { copied, already, left, failed: [{ path, error }] }.
+ */
+async function mirror(config, { onProgress = () => {}, shouldStop = () => false } = {}) {
+  if (!config.mirror) return { copied: 0, already: 0, left: 0, failed: [] };
+  const from = await destinationRoot(config);
+  const to = path.resolve(config.mirror);
+  if (!(await isDir(path.dirname(to)))) throw bad(`The folder that should hold the copy doesn't exist: ${path.dirname(to)}`);
+  await fsp.mkdir(to, { recursive: true });
+  const { files } = await walk(from, { exclude: [to], maxFiles: 50000 });
+  const result = { copied: 0, already: 0, left: 0, failed: [] };
+  for (const [i, f] of files.entries()) {
+    if (shouldStop()) break;
+    const rel = path.relative(from, f.full);
+    if (path.basename(f.full) === LOG_NAME || NOT_MIRRORED.has(path.extname(f.full).toLowerCase()) || path.basename(f.full).startsWith(".daj-")) { result.left++; continue; }
+    const target = path.join(to, rel);
+    if (await fsp.lstat(target).then(() => true, () => false)) { result.already++; continue; }
+    try {
+      const st = await fsp.stat(f.full);
+      await copyOne(to, { source: f.full, target, size: st.size, mtimeMs: st.mtimeMs, sha256: await hashFile(f.full) });
+      result.copied++;
+    } catch (err) {
+      result.failed.push({ path: rel.split(path.sep).join("/"), error: err.message });
+    }
+    onProgress({ done: i + 1, total: files.length });
+  }
+  return result;
+}
+
 // The copy log lives in DAJ's own data folder (set by the server), so it doesn't clutter your class folders.
 let logDir = "";
 const setLogDir = (dir) => { logDir = dir; };
@@ -1023,7 +1062,7 @@ function readLook(config, { path: rel = "", timeCourse = "", date = "" }, text) 
 }
 
 module.exports = {
-  KINDS, DAYS, DEFAULT_CONFIG, LOG_NAME, setLogDir, normalizeConfig, resolveRoots, buildName, exampleNames, courseRegex, guessKind, guessNumbers, dateFromName,
+  KINDS, DAYS, DEFAULT_CONFIG, LOG_NAME, setLogDir, mirror, NOT_MIRRORED, normalizeConfig, resolveRoots, buildName, exampleNames, courseRegex, guessKind, guessNumbers, dateFromName,
   exifDate, estimateLecture, scan, makePlan, applyPlan, parseSchedule, parseTerms, classesFromDocument, suggestRequest, readSuggestion, inboxFile, lookRequest, readLook,
   matchCourse, validDate, heicDate, walkSources, idOf, readOnly, weekFolder, folderFor, addFile, fileInto, destinationRoot, classNow, copyOne, safeMkdir, hashFile, walk, within, realish, toIsoDate, words,
 };

@@ -1,6 +1,12 @@
-DAJ can now pick the best AI model for each question. Version 0.2.3 brought due dates read from Halo by DAJ itself and a new tour video. Version 0.2.2 brought class chats that read your files, due dates from Halo and Canvas, a chat for the whole semester, and more AI models.
+A Semester menu with all your past classes, a General inquiries chat that reads every file, a copy of your class folders in Google Drive for Perplexity and NotebookLM, and DAJ now updates itself. Version 0.2.4 brought Auto, which picks the best AI model for each question. Version 0.2.3 brought due dates read from Halo by DAJ itself and a new tour video. Version 0.2.2 brought class chats that read your files, due dates from Halo and Canvas, a chat for the whole semester, and more AI models.
 
 **[▶ Watch the tour](https://danieltakesgoodcare-ops.github.io/daj/)** · **[Join the Discord](https://discord.gg/xYjCWYP59t)**
+
+**New in 0.2.5**
+- **Semester menu:** pick a semester above your classes to see its classes and its All classes chat, back to your first year.
+- **🌐 General inquiries:** a chat at the top of the list that reads every file DAJ knows: every class, every semester, your projects, your reference folders and your due dates.
+- **Google Drive copy, for Perplexity and NotebookLM:** in Organize files, step 1, choose **Also keep a copy in** and pick a Google Drive folder. DAJ copies every organized file there with the same folders, so each class's Perplexity project and NotebookLM notebook can use them. Recordings are left out; their transcripts are copied. Nothing is ever deleted or overwritten there.
+- **DAJ updates itself:** from this version on, DAJ checks GitHub every few hours, downloads only its own code, checks it, and puts it in when you close it. Turn it off in Settings and privacy. This version still needs the normal download once.
 
 **New in 0.2.4**
 - **Auto (best for this question):** pick it at the top of the model list in chat, and DAJ chooses one of the models on your computer for each question. Pictures go to the model that can see, math, physics, engineering, code and "step by step" go to DeepSeek R1 if you downloaded it, your files go to Qwen 3.5, and short questions go to the quickest model. A small line under each answer says which model it picked and why. Auto never picks an online model.

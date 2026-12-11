@@ -379,7 +379,7 @@ function contextHtml(m, mi) {
   if (!ctx.files.length) return `<div class="msg-context hint">📚${ctx.dueDates ? " 📅 The AI read your due dates." : ""} None of your ${esc(courseLabel(ctx.course))} files fit this, so the AI only saw their names.</div>`;
   return `<div class="msg-context"><span class="hint">📚 Read from your ${esc(courseLabel(ctx.course))} files:</span> ${ctx.files.map((f, i) => `<button type="button" class="file-tag" data-ctx="${mi}:${i}" title="${esc(f.path)}">${esc(f.name)}</button>`).join(" ")}</div>`;
 }
-const courseLabel = (code) => (String(code).startsWith("@") ? String(code).slice(1) : String(code));
+const courseLabel = (code) => (code === "@*" ? "General inquiries" : String(code).startsWith("@") ? String(code).slice(1) : String(code));
 
 /** Find the parts of this class's files that fit the question. Returns null when there's nothing to read. */
 async function readClassFiles(text, history, chat) {

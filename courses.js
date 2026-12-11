@@ -16,6 +16,7 @@ const byPath = (a, b) => a.path.localeCompare(b.path, undefined, { numeric: true
 const ASKING = /\b(hey|ok|okay|daj|please|can|could|will|would|you|open|pull|bring|show|up|me|my|mine|the|a|an|one|for|from|of|in|on|it|that|this|file|files|doc|docs|document|documents|example|examples|sample|samples|reference|class|course)\b/gi;
 
 const SEMESTER = "@";
+const GENERAL = "@*"; // General inquiries: every class, every semester, every project, and all your reference folders
 const EXAMPLES = "Examples"; // the folder in each class that holds copies of its files from your reference folders
 // Recordings and videos are large and have no text the AI can read, and shortcuts and cloud placeholders aren't files.
 const NOT_COPIED = new Set([".m4a", ".mp3", ".wav", ".aac", ".wma", ".mp4", ".mov", ".avi", ".mkv", ".lnk", ".url", ".gdoc", ".gsheet", ".gslides", ".tmp", ".ini"]); // "@Fall Semester - 2026" is every class in that semester
@@ -26,6 +27,10 @@ function createCourses({ getConfig }) {
   const realDir = async (p) => (p && path.isAbsolute(p) && (await fsp.stat(p).then((s) => s.isDirectory(), () => false)) ? fsp.realpath(p) : "");
   /** A class, a project, or a whole semester. Returns { code, name, classes, semester, folder }. */
   const groupOf = (config, code) => {
+    if (code === GENERAL) {
+      if (!config.classes.length) throw fail("Add classes in Organize files first.", 404);
+      return { code, name: "General inquiries", classes: config.classes, semester: "", folder: [], whole: true, general: true };
+    }
     if (typeof code === "string" && code.startsWith(SEMESTER)) {
       const semester = code.slice(1);
       const classes = config.classes.filter((c) => !c.project && (c.semester || config.semester) === semester);
@@ -70,7 +75,7 @@ function createCourses({ getConfig }) {
     }
     // Examples already copied into your class folders are shown once, as your files.
     const copied = new Set(own.files.map((f) => `${path.basename(f.full).toLowerCase()}|${f.size}`));
-    const examples = (!group ? all.files : [...new Set(group.classes.flatMap((c) => examplesFor(c, all.files)))]).filter((f) => !copied.has(`${path.basename(f.full).toLowerCase()}|${f.size}`));
+    const examples = (!group || group.general ? all.files : [...new Set(group.classes.flatMap((c) => examplesFor(c, all.files)))]).filter((f) => !copied.has(`${path.basename(f.full).toLowerCase()}|${f.size}`));
     return { destination, roots, own, all, examples, hasReference: roots.length > 0 };
   }
   const rootOf = (found, place) => (place === "organized" ? found.destination : found.roots.find((r) => r.place === place)?.root);
@@ -223,4 +228,4 @@ function readTitle(answer) {
   return title.charAt(0).toUpperCase() + title.slice(1);
 }
 
-module.exports = { SEMESTER, createCourses, titleRequest, readTitle };
+module.exports = { SEMESTER, GENERAL, createCourses, titleRequest, readTitle };

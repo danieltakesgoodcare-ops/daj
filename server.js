@@ -25,6 +25,27 @@ const { createCalendars } = require("./calendar");
 let PORT = Number(process.env.DAJ_PORT || 4747);
 let engine = null; // DAJ's built-in AI, when running as the desktop app
 let catalog = null; // more models to download for it
+let updater = null; // keeps the installed app up to date (updater.js)
+// The mirror folder (for example in Google Drive) gets a copy of every organized file: after each sort, and every 30 minutes.
+const mirrored = { at: 0, copied: 0, total: 0, problem: "", running: false };
+let mirrorTimer = null;
+async function runMirror() {
+  const config = await readOrganizer();
+  if (!config.mirror || mirrored.running) return;
+  mirrored.running = true;
+  try {
+    const r = await organizer.mirror(config);
+    Object.assign(mirrored, { at: Date.now(), copied: r.copied, total: r.copied + r.already, problem: r.failed.length ? `${r.failed.length} file(s) couldn't be copied, such as ${r.failed[0].path}: ${r.failed[0].error}` : "" });
+  } finally {
+    mirrored.running = false;
+  }
+}
+function mirrorSoon(ms = 15000) {
+  clearTimeout(mirrorTimer);
+  mirrorTimer = setTimeout(() => runMirror().catch((err) => { mirrored.problem = err.message; }), ms);
+  mirrorTimer.unref?.();
+}
+let restartNow = null; // closes DAJ so an update can go in, then opens it again
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, "public");
 const PDFJS_DIR = path.join(ROOT, "vendor", "pdfjs"); // the page uses it to draw scanned PDFs
@@ -60,6 +81,7 @@ function autoSort() {
         const to = new Map(plan.entries.map((e) => [e.from, e.to]));
         await organizer.applyPlan(plan.id, (r) => { if (r.ok) copied.push(r.from); }, () => false);
         await inbox.seen(copied);
+        mirrorSoon();
         sorted.files = [...copied.map((c) => to.get(c) || c), ...(Date.now() - sorted.at < 60 * 60 * 1000 ? sorted.files : [])].slice(0, 50);
         sorted.at = Date.now();
       }
@@ -99,6 +121,7 @@ const DEFAULT_SETTINGS = {
   introAlways: false,
   introSound: false,
   readAloud: false,
+  autoUpdate: true, // the installed app checks GitHub for a newer DAJ every few hours and updates itself
 };
 
 // ---------- helpers ----------
@@ -377,6 +400,7 @@ async function handleOrganizer(req, res, p) {
     const copied = [];
     const summary = await organizer.applyPlan(body.planId, (r) => { if (r.ok) copied.push(r.from); line(r); }, () => closed);
     await inbox.seen(copied).catch(() => {}); // the copies are fine either way
+    mirrorSoon();
     line({ summary });
     return res.end();
   }
@@ -402,7 +426,7 @@ async function searchPlaces({ organized, workspace, reference, course }) {
   if (work && !refs.some((r) => organizer.within(work, r))) add("Workspace folder", work, refs);
   if (group) {
     const found = await courses.gather(config, courses.groupOf(config, group));
-    for (const p of courses.placesOf(found)) if (p.label === "organized" ? organized : reference) places.push({ ...p, label: p.label === "organized" ? "Organized files" : `${group.replace(SEMESTER, "")} examples` });
+    for (const p of courses.placesOf(found)) if (p.label === "organized" ? organized : reference) places.push({ ...p, label: p.label === "organized" ? "Organized files" : group === "@*" ? "Reference folders" : `${group.replace(SEMESTER, "")} examples` });
   } else if (reference) refs.forEach((r, i) => add(i ? `Reference folder ${i + 1}` : "Reference folder", r));
   return places;
 }
@@ -612,6 +636,11 @@ async function handleApi(req, res, url) {
     try { code = decodeURIComponent(String(req.headers["x-course"] || "")); } catch { /* not a class */ }
     return send(res, 200, await organizer.fileInto(await readOrganizer(), code, fileNameOf(req), req));
   }
+  if (p === "/api/organizer/mirror" && req.method === "GET") return send(res, 200, mirrored);
+  if (p === "/api/organizer/mirror" && req.method === "POST") {
+    try { await runMirror(); } catch (err) { mirrored.problem = err.message; }
+    return send(res, 200, mirrored);
+  }
   if (p === "/api/course/copy-examples" && req.method === "POST") {
     let closed = false;
     res.on("close", () => { closed = true; });
@@ -669,6 +698,15 @@ async function handleApi(req, res, url) {
   }
   if (p === "/api/lectures" || p.startsWith("/api/lectures/")) return handleLectures(req, res, url);
 
+  // Updates: only in the installed app. Checking asks GitHub for the newest release and sends nothing about you.
+  if (p === "/api/update" && req.method === "GET") return send(res, 200, updater ? { available: true, on: (await readSettings()).autoUpdate !== false, ...updater.view() } : { available: false });
+  if (p === "/api/update/check" && req.method === "POST") return send(res, 200, updater ? { available: true, on: (await readSettings()).autoUpdate !== false, ...(await updater.check()) } : { available: false });
+  if (p === "/api/update/restart" && req.method === "POST") {
+    if (!updater || !restartNow || !updater.view().ready) return send(res, 409, { error: "There's no update ready yet." });
+    send(res, 200, { ok: true });
+    setTimeout(restartNow, 300);
+    return;
+  }
   if (p === "/api/settings" && req.method === "GET") {
     return send(res, 200, await readSettings());
   }
@@ -684,7 +722,8 @@ async function handleApi(req, res, url) {
     }
     if (typeof body.model === "string") next.model = body.model;
     if (typeof body.visionModel === "string") next.visionModel = body.visionModel;
-    for (const key of ["autoModel", "councilOn", "introSeen", "introAlways", "introSound", "readAloud"]) if (typeof body[key] === "boolean") next[key] = body[key];
+    for (const key of ["autoModel", "councilOn", "introSeen", "introAlways", "introSound", "readAloud", "autoUpdate"]) if (typeof body[key] === "boolean") next[key] = body[key];
+    if (updater && typeof body.autoUpdate === "boolean") { if (body.autoUpdate) updater.start(5000); else updater.stop(); }
     if (Array.isArray(body.councilModels)) next.councilModels = body.councilModels.filter((m) => typeof m === "string");
     if (typeof body.workspaceFolder === "string") next.workspaceFolder = body.workspaceFolder.trim().replace(/^"(.*)"$/, "$1");
     await writeJsonAtomic(SETTINGS_FILE, next);
@@ -956,12 +995,17 @@ async function startServer(options) {
   reveal = options.reveal || null;
   openFile = options.openFile || null;
   onNewFiles = options.onNewFiles || null;
+  updater = options.updater || null;
+  restartNow = options.restartNow || null;
   await ensureDirs();
+  if (updater && (await readSettings()).autoUpdate !== false) updater.start();
   openLectures(options.speech);
   voice = createVoice({ dir: path.join(DATA_DIR, "voice"), speech: options.speech, folder: options.voice });
   const test = process.env.DAJ_ONLINE_TEST; // only for tests, and only on this computer
   online = createOnline({ file: path.join(DATA_DIR, "online.json"), lock: options.lock, bases: test && isLocalUrl(test) ? { groq: `${test}/groq`, openrouter: `${test}/openrouter` } : {} });
   inbox.start();
+  mirrorSoon(60 * 1000);
+  setInterval(() => mirrorSoon(0), 30 * 60 * 1000).unref?.();
   // Due dates: Halo (in the desktop app) and calendar links are read again every few hours while DAJ is open.
   calendars.setHalo(options.halo);
   setTimeout(() => calendars.refresh().catch(() => {}), 15000).unref();

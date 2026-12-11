@@ -90,6 +90,9 @@
       <p class="hint">Sure means the class code or a nickname is in the file or folder name, or it's a photo taken during that class, such as photos Phone Link sends to your computer. Other new files wait for you to check them.</p>
       <label class="field">Where organized copies go
         <input type="text" id="orgDestination" value="${esc(c.destination)}" /></label>
+      <label class="field">Also keep a copy in (optional)
+        <input type="text" id="orgMirror" value="${esc(c.mirror || "")}" placeholder="A folder in Google Drive, such as My Drive\\DAJ School Folders" /></label>
+      <p class="hint">DAJ copies every organized file here too, with the same folders, after each sort and every 30 minutes. Recordings are left out, because their transcripts are copied. Pick a folder in Google Drive and you can add each class's folder to a Perplexity project or a NotebookLM notebook. DAJ never deletes anything there.</p>
       <label class="field">Reference folder (optional)
         <input type="text" id="orgReference" value="${esc(c.reference)}" placeholder="Notes or a course database to leave alone" /></label>
       <div id="orgReferences">${(c.references || []).map(referenceHtml).join("")}</div>
@@ -313,7 +316,7 @@
     showNew();
     if (org.busy) for (const el of root.querySelectorAll("button, input, select, textarea")) if (el.dataset.act !== "stopAi") el.disabled = true;
     if (org.step === "names" && !org.busy) showExamples();
-    if (org.step === "folders" && !org.busy) for (const input of [$("orgInbox"), $("orgDestination"), $("orgReference"), ...root.querySelectorAll("[data-source], [data-reference]")]) addBrowse(input);
+    if (org.step === "folders" && !org.busy) for (const input of [$("orgInbox"), $("orgDestination"), $("orgMirror"), $("orgReference"), ...root.querySelectorAll("[data-source], [data-reference]")]) addBrowse(input);
   }
 
   // ---------- actions ----------
@@ -349,7 +352,7 @@
       input.focus();
     },
     saveFolders: () => {
-      const patch = { watch: $("orgWatch").checked, autoSort: $("orgAuto").checked, inbox: $("orgInbox").value, sources: [...root.querySelectorAll("[data-source]")].map((i) => i.value.trim()).filter(Boolean), destination: $("orgDestination").value, reference: $("orgReference").value, references: [...root.querySelectorAll("[data-reference]")].map((i) => i.value.trim()).filter(Boolean), layout: $("orgLayout").value, semester: $("orgSemester").value, semesterStart: $("orgStart").value, semesterEnd: $("orgEnd").value };
+      const patch = { watch: $("orgWatch").checked, autoSort: $("orgAuto").checked, inbox: $("orgInbox").value, sources: [...root.querySelectorAll("[data-source]")].map((i) => i.value.trim()).filter(Boolean), destination: $("orgDestination").value, mirror: $("orgMirror").value, reference: $("orgReference").value, references: [...root.querySelectorAll("[data-reference]")].map((i) => i.value.trim()).filter(Boolean), layout: $("orgLayout").value, semester: $("orgSemester").value, semesterStart: $("orgStart").value, semesterEnd: $("orgEnd").value };
       const before = org.config;
       // A new semester: keep last semester's classes, with their files where they are.
       if (before.semester && patch.semester.trim() && patch.semester.trim() !== before.semester && before.classes.some((c) => !c.project && !c.semester)

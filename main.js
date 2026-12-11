@@ -14,6 +14,7 @@ process.env.DAJ_DATA = DATA;
 
 let win = null;
 let engine = null;
+let updater = null; // see updater.js
 let origin = "";
 let awake = null; // set while a lecture is recording, so the computer doesn't fall asleep
 let stopHelpers = () => {}; // the speech engine and the iPhone reader
@@ -65,7 +66,15 @@ async function start() {
     logFile: path.join(DATA, "ai-log.txt"),
   });
   engine.ensure().catch(() => {}); // any problem is shown on DAJ's page
+  // Updates: only for the installed app, where DAJ's code is in its own folder that can be swapped.
+  const pkg = require("./package.json");
+  updater = app.isPackaged && (process.platform === "win32" || process.platform === "darwin") ? require("./updater").createUpdater({
+    current: pkg.version, engines: pkg.dajEngines || "", appDir: app.getAppPath(), dataDir: DATA, platform: process.platform === "win32" ? "windows" : "mac",
+    exe: process.platform === "darwin" ? path.resolve(process.execPath, "..", "..", "..") : process.execPath,
+    log: (line) => fs.appendFile(path.join(DATA, "ai-log.txt"), `${new Date().toISOString()} ${line}\n`, () => {}),
+  }) : null;
   const port = await daj.startServer({
+    updater, restartNow: () => { if (updater?.install({ restart: true })) app.quit(); },
     port: 0, engine, reveal: (file) => shell.showItemInFolder(file),
     openFile: async (file) => { const problem = await shell.openPath(file); if (problem) throw new Error(problem); },
     onNewFiles: () => { if (win && !win.isFocused()) win.flashFrame(true); }, // the taskbar button lights up
@@ -95,7 +104,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.on("activate", () => { if (!win && origin) openWindow(); });
   app.on("window-all-closed", () => app.quit());
-  app.on("will-quit", () => { stopHelpers(); if (engine) engine.stop(); });
+  app.on("will-quit", () => { stopHelpers(); if (engine) engine.stop(); updater?.install(); }); // a downloaded update goes in once DAJ has closed
   app.whenReady().then(start).catch((err) => {
     dialog.showErrorBox("DAJ couldn't open", err.message);
     app.quit();

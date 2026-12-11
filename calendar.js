@@ -321,6 +321,7 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
 
   /** The classes a class page or chat covers: one class, or every class in a semester. */
   const groupCodes = (config, code) => {
+    if (code === "@*") return { codes: config.classes.filter((c) => !c.project).map((c) => c.code), whole: true, current: true }; // General inquiries
     if (typeof code === "string" && code.startsWith(SEMESTER)) {
       const semester = code.slice(1);
       return { codes: config.classes.filter((c) => !c.project && (c.semester || config.semester) === semester).map((c) => c.code), whole: true, current: semester === config.semester };

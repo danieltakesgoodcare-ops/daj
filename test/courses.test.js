@@ -107,6 +107,10 @@ test("class and semester chats read the files that fit, from every reference fol
   const all = await courses.context("forces in a truss and gage studies", "@Spring");
   assert.deepEqual(all.files.map((f) => f.name).sort(), ["STG-242-truss copy.txt", "gage.txt", "pins.txt"]);
   assert.equal((await courses.view("@Spring")).name, "All Spring classes");
+  const general = await courses.context("soup made with joints of meat", "@*");
+  assert.ok(general.files.some((f) => f.name === "cooking.txt"), "General inquiries reads every file, even ones no class claims");
+  assert.ok(general.classes.length >= 2, "and knows every class");
+  assert.equal((await courses.view("@*")).name, "General inquiries");
   await assert.rejects(o.resolveRoots({ ...s.config, references: [at("inbox", "x")] }), /not found|protected/);
   await assert.rejects(o.resolveRoots({ ...s.config, references: [at("inbox")] }), /protected/);
 });

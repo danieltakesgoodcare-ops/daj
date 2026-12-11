@@ -47,6 +47,7 @@
           <button id="filesToggle" class="btn btn-outline" aria-pressed="true">Files</button>
         </div>
       </header>
+      <div id="updateBar" class="update-bar hidden" role="status"></div>
       <div id="councilBar" class="council-bar hidden">
         <p>Your question goes to each ticked model, one after another. Every answer is shown separately. Nothing is compared unless you ask.</p>
         <div id="councilModels" class="chips"></div>
@@ -210,6 +211,11 @@
       <input id="serverInput" type="text" placeholder="http://127.0.0.1:1234" />
     </label>
     <p class="hint">Leave blank to use DAJ's built-in AI. If you run DAJ without the app, blank finds LM Studio (1234) or Ollama (11434). Only localhost addresses are accepted.</p>
+    <div class="intro-setting" id="updateSetting">
+      <label><input id="autoUpdate" type="checkbox" /> Keep DAJ up to date by itself</label>
+      <button id="updateCheck" type="button" class="btn btn-outline">Check now</button>
+    </div>
+    <p class="hint" id="updateNote"></p>
     <div class="intro-setting">
       <label><input id="introAlways" type="checkbox" /> Play the DJ intro every time DAJ opens</label>
       <button id="introReplay" type="button" class="btn btn-outline">Play it now</button>
@@ -232,6 +238,7 @@
         <li>If you add a key and pick an online model, that chat goes to the service you chose, including its attached files. DAJ asks first when something hasn't been online yet. Sorting, photos, reviews, and chat names always use your local AI.</li>
         <li>Your keys are saved on this computer, locked to your Windows account.</li>
         <li>Chats are saved as files in DAJ's <code>data</code> folder.</li>
+        <li>Every few hours the app asks GitHub whether there's a newer DAJ, and downloads it if there is. That sends nothing about you or your files. You can turn it off above.</li>
         <li>File text goes into a chat message when you attach it, and you can review or trim it first. Pictures you attach are shrunk on this computer first.</li>
         <li>The organizer reads only the folder you pick and copies files only after you approve the list. Originals stay where they are. If you click Ask AI, the names and first lines of unmatched files, and small copies of photos and scans, go to your local model.</li>
         <li>Find files reads only the places you tick. Your reference folder is searched only when it's ticked.</li>
@@ -254,6 +261,7 @@
   <script src="/voice.js"></script>
   <script src="/online.js"></script>
   <script src="/models.js"></script>
+  <script src="/update.js"></script>
   <script src="/course.js"></script>
   <script src="/organizer.js"></script>
   <script src="/lectures.js"></script>

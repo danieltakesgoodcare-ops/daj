@@ -14,7 +14,7 @@ See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it use
 
 You need 64-bit Windows 10 or 11 and about 6 GB of free space. A graphics card makes the AI much faster.
 
-1. Download `DAJ-0.2.4-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
+1. Download `DAJ-0.2.5-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
 2. In the `DAJ` folder, double-click **Get the AI model**. It downloads the AI once, about 3.3 GB. After that, DAJ works offline.
 3. Double-click **DAJ**.
 
@@ -30,9 +30,11 @@ There is no Mac app yet.
 
 ## Update DAJ
 
-DAJ never checks the internet for updates. To hear about new versions, press **Watch**, **Custom**, **Releases** at the top of this page.
+From version 0.2.5, DAJ updates itself. Every few hours it asks GitHub whether there's a newer DAJ. If there is, it downloads only DAJ's own code (a few megabytes), checks it against the checksum posted with the release, and puts it in when you close DAJ. A banner offers **Restart now** if you want it sooner. Your chats, settings, models and files are never touched. Checking sends nothing about you. To turn it off, open **Settings and privacy** and untick **Keep DAJ up to date by itself**; **Check now** checks right away.
 
-To update, close DAJ, download the new zip, and extract it. Copy everything inside the new `DAJ` folder into your old one, and choose to replace files. The zip has no chats, settings, or models in it, so yours stay.
+When a release also changes the AI programs inside DAJ, the banner says so and links to the full download instead.
+
+To update by hand, or from a version before 0.2.5: close DAJ, download the new zip, and extract it. Copy everything inside the new `DAJ` folder into your old one, and choose to replace files. The zip has no chats, settings, or models in it, so yours stay.
 
 ## The intro
 
@@ -119,6 +121,12 @@ DAJ can organize any folder that syncs to this computer. It doesn't sign in to y
 
 For [Squid](https://squidnotes.com), choose the folder where it exports PDFs. DAJ skips Squid's own `.squidnote` backups, because only Squid can open them. Handwritten notes have no text to search, so name the note or its folder after the class, or use **Ask AI**.
 
+**Keep a copy in Google Drive (for Perplexity and NotebookLM):** in **Organize files**, step 1, fill in **Also keep a copy in** with a folder inside Google Drive, such as `My Drive\DAJ School Folders`. DAJ copies every organized file there too, with the same semester and class folders, after each sort and every 30 minutes. Recordings and videos are left out, because their transcripts are copied. DAJ never deletes or overwrites anything there.
+
+Then link each class once:
+- **Perplexity:** connect Google Drive under Settings, Connectors, then in each class's project add that class's Drive folder. Perplexity keeps Drive files it syncs up to date.
+- **NotebookLM:** in each class's notebook, add sources from Google Drive and pick the class folder's files. NotebookLM keeps Google Docs, Sheets and Slides up to date by itself; PDFs and new files have to be added again.
+
 If you change a note after DAJ copied it, press **Scan again**. The new version is saved beside the old one, because DAJ never overwrites a file.
 
 ## Classes and projects
@@ -133,7 +141,11 @@ Click a file to see it beside the chat, or press **Open in app** to open it in W
 
 **Chats read the class's files:** when you ask something in a class chat, DAJ searches the text of that class's files on your computer and sends the parts that fit your question, plus the names of all its files, with your message. Under your question it lists the files it read; click one to see it. Photos, handwriting, and recordings have no text to search, so only their names are sent. The first question in a class takes longer while DAJ reads the files; after that it remembers them. Press **📚 Class files on** to turn this off.
 
+**Semester menu:** pick a semester in the **Semester** menu above your classes to see that semester's classes and its **🗂 All classes** chat. To add older classes, add them in **Organize files**, step 2, and type their semester.
+
 **All classes:** each semester has an **🗂 All classes** chat at the top of its list, for questions about the whole semester. It reads the files of every class in it.
+
+**General inquiries:** the **🌐 General inquiries** chat at the very top reads everything: every class from every semester, your projects, your reference folders, and all your due dates. Use it for questions that cross classes, such as "where did I learn Fourier series?"
 
 ## Due dates from Halo and Canvas
 
