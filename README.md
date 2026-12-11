@@ -26,7 +26,15 @@ Windows may say it doesn't recognize the app, because DAJ isn't signed with a pa
 - Your chats and settings are in the `data` folder inside the `DAJ` folder, and models are in `models`.
 - **To remove DAJ,** close it, then delete the `DAJ` folder. Organized files you keep somewhere else stay where they are.
 
-There is no Mac app yet.
+## Get DAJ (Mac, preview)
+
+For Macs with Apple silicon (M1 or newer), with about 6 GB of free space. The Mac version is new and hasn't been tried on a real Mac by us yet, so please tell us on Discord how it goes.
+
+1. Download `DAJ-<version>-mac.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest) and open it. Drag **DAJ** into your Applications folder.
+2. Double-click **Get the AI model.command** to download the AI once, about 3.3 GB. If the Mac won't open it, right-click it, choose **Open**, then **Open** again.
+3. The first time, right-click **DAJ** in Applications, choose **Open**, then **Open** again. DAJ isn't signed by Apple, so the Mac asks once. If it says DAJ "is damaged", open Terminal and run `xattr -cr /Applications/DAJ.app`, then open it again.
+
+On a Mac, your chats, settings and models are in your home folder under `Library/Application Support/DAJ`. The Mac version doesn't update itself yet: when there's a new version, a banner links to the download.
 
 ## Update DAJ
 

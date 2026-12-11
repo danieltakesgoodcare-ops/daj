@@ -1,12 +1,15 @@
-# Builds DAJ for Windows and posts it on the Releases page whenever a version tag such as v0.1.0 is pushed.
+# Builds DAJ for Windows and Mac and posts them on the Releases page whenever a version tag such as v0.1.0 is pushed.
+# Pushing to the mac-build branch only builds and checks the Mac version.
 name: Release
 on:
   push:
     tags: ['v*']
+    branches: [mac-build]
 permissions:
   contents: write
 jobs:
   windows:
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: windows-latest
     defaults:
       run:
@@ -62,3 +65,66 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create $env:GITHUB_REF_NAME "$env:RUNNER_TEMP\out\DAJ-$env:VERSION-windows.zip" "$env:RUNNER_TEMP\out\checksums.txt" "$env:RUNNER_TEMP\out\DAJ-$env:VERSION-app.zip" "$env:RUNNER_TEMP\out\update.json" --verify-tag --title "DAJ $env:VERSION" --notes-file RELEASE_NOTES.md
+  mac:
+    needs: windows
+    if: ${{ !cancelled() && (needs.windows.result == 'success' || needs.windows.result == 'skipped') }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get the engines
+        run: |
+          set -eu
+          echo "VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+          w="$RUNNER_TEMP/parts"; mkdir -p "$w" && cd "$w"
+          get() { curl --fail --silent --show-error --location --retry 5 --output "$1" "$2" || { echo "::error::Couldn't download $1"; exit 1; }
+                  echo "$3  $1" | shasum -a 256 -c - || { echo "::error::$1 isn't the expected file"; exit 1; }; }
+          get electron.zip https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-darwin-arm64.zip 6ccded869a1211225ae94258a0988429fe02aedbdafd979e09fb91c9445a01b3
+          get llama.tar.gz https://github.com/ggml-org/llama.cpp/releases/download/b13132/llama-b13132-bin-macos-arm64.tar.gz 32af61fb235f2cced4a291977c425926884e6f2dc59bdd72017fa8285cabe7db
+          get sherpa.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-osx-arm64-shared.tar.bz2 c90764fa60b1a9df34e67e2770a41d1f55e7e412c0f8a38cf43415b5ab8e028e
+          get kokoro.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2 60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4
+          mkdir whisper voice llama
+          (cd whisper && get ggml-small.en-q5_1.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.en-q5_1.bin bfdff4894dcb76bbf647d56263ea2a96645423f1669176f4844a1bf8e478ad30)
+          (cd whisper && get ggml-silero-v6.2.0.bin https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v6.2.0.bin 2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987)
+          ditto -x -k electron.zip electron
+          tar -xzf llama.tar.gz -C llama
+          tar -xjf sherpa.tar.bz2 -C voice; tar -xjf kokoro.tar.bz2 -C voice
+      - name: Build the speech engine
+        run: |
+          set -eu
+          # whisper.cpp has no ready-made Mac program, so it's built from the same version DAJ uses on Windows (b5907).
+          s="$RUNNER_TEMP/whisper-src"; git init -q "$s"
+          git -C "$s" fetch -q --depth 1 https://github.com/ggml-org/whisper.cpp 5eaee0cc9024eb9e9a99469199920c8b7f5cb9ec
+          git -C "$s" checkout -q FETCH_HEAD
+          cmake -S "$s" -B "$s/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_METAL_EMBED_LIBRARY=ON -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF > "$RUNNER_TEMP/cmake.log" || { tail -20 "$RUNNER_TEMP/cmake.log" | sed 's/^/::error::/'; exit 1; }
+          cmake --build "$s/build" --config Release -j 4 --target whisper-cli > "$RUNNER_TEMP/make.log" 2>&1 || { grep -i error "$RUNNER_TEMP/make.log" | head -10 | sed 's/^/::error::/'; exit 1; }
+          cp "$s/build/bin/whisper-cli" "$RUNNER_TEMP/parts/whisper/"
+      - name: Build
+        run: |
+          set -eu
+          w="$RUNNER_TEMP/parts"; out="$RUNNER_TEMP/out"
+          sh tools/build-mac.sh "$w/electron" "$w/llama/$(ls "$w/llama" | head -1)" "$w/whisper" "$w/voice" "$out/DAJ" > "$RUNNER_TEMP/build.log" 2>&1 || { tail -15 "$RUNNER_TEMP/build.log" | sed 's/^/::error::/'; exit 1; }
+          R="$out/DAJ/DAJ.app/Contents/Resources"
+          "$R/ai/llama-server" --version > "$RUNNER_TEMP/check.log" 2>&1 || { tail -5 "$RUNNER_TEMP/check.log" | sed 's/^/::error::llama-server: /'; exit 1; }
+          "$R/speech/whisper-cli" --help > "$RUNNER_TEMP/check.log" 2>&1 || { tail -5 "$RUNNER_TEMP/check.log" | sed 's/^/::error::whisper-cli: /'; exit 1; }
+          "$R/voice/sherpa-onnx-offline-tts" --kokoro-model="$R/voice/model.onnx" --kokoro-voices="$R/voice/voices.bin" --kokoro-tokens="$R/voice/tokens.txt" --kokoro-lexicon="$R/voice/lexicon-gb-en.txt" --output-filename="$RUNNER_TEMP/hi.wav" "Hello." > "$RUNNER_TEMP/check.log" 2>&1 || true
+          [ -s "$RUNNER_TEMP/hi.wav" ] || { tail -5 "$RUNNER_TEMP/check.log" | sed 's/^/::warning::voice: /'; }
+          codesign --verify --deep "$out/DAJ/DAJ.app" || { echo "::error::The app's signature doesn't check out."; exit 1; }
+          # Open DAJ and make sure its page comes up.
+          "$out/DAJ/DAJ.app/Contents/MacOS/Electron" --remote-debugging-port=9333 > "$RUNNER_TEMP/run.log" 2>&1 &
+          pid=$!; ok=""
+          for i in $(seq 1 60); do sleep 1; if curl -s http://127.0.0.1:9333/json/list | grep -q '"url": "http://127.0.0.1'; then ok=1; break; fi; done
+          kill $pid 2>/dev/null || true
+          [ -n "$ok" ] || { tail -10 "$RUNNER_TEMP/run.log" | sed 's/^/::error::DAJ did not open: /'; exit 1; }
+          echo "::notice::DAJ opened on a Mac and its page came up."
+          ditto -c -k --keepParent "$out/DAJ" "$out/DAJ-$VERSION-mac.zip"
+      - name: Post it
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/out/DAJ-$VERSION-mac.zip" --clobber
+      - name: Keep the test build
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: DAJ-mac
+          path: ${{ runner.temp }}/out/DAJ-${{ env.VERSION }}-mac.zip

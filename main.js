@@ -7,6 +7,8 @@ const path = require("path");
 // On Windows everything DAJ saves stays in its own folder, so deleting that folder removes all of it.
 const HOME = process.env.DAJ_HOME || (process.platform === "win32" && app.isPackaged ? path.dirname(process.execPath) : app.getPath("userData"));
 const DATA = path.join(HOME, "data");
+// DAJ's AI, speech and voice programs: inside the app on a Mac (DAJ.app/Contents/Resources), beside DAJ.exe on Windows.
+const ENGINES = !process.env.DAJ_HOME && process.platform === "darwin" && app.isPackaged ? process.resourcesPath : HOME;
 fs.mkdirSync(DATA, { recursive: true });
 app.setPath("userData", path.join(DATA, "window"));
 app.setAppUserModelId("DAJ");
@@ -59,16 +61,16 @@ async function start() {
   const { createEngine } = require("./engine");
   const daj = require("./server");
   stopHelpers = daj.stopHelpers;
-  const speech = (name) => path.join(HOME, "speech", name);
+  const speech = (name) => path.join(ENGINES, "speech", name);
   engine = createEngine({
-    exe: path.join(HOME, "ai", process.platform === "win32" ? "llama-server.exe" : "llama-server"),
+    exe: path.join(ENGINES, "ai", process.platform === "win32" ? "llama-server.exe" : "llama-server"),
     modelsDir: path.join(HOME, "models"),
     logFile: path.join(DATA, "ai-log.txt"),
   });
   engine.ensure().catch(() => {}); // any problem is shown on DAJ's page
   // Updates: only for the installed app, where DAJ's code is in its own folder that can be swapped.
   const pkg = require("./package.json");
-  updater = app.isPackaged && (process.platform === "win32" || process.platform === "darwin") ? require("./updater").createUpdater({
+  updater = app.isPackaged && (process.platform === "win32" || process.platform === "darwin") && !process.env.DAJ_HOME ? require("./updater").createUpdater({
     current: pkg.version, engines: pkg.dajEngines || "", appDir: app.getAppPath(), dataDir: DATA, platform: process.platform === "win32" ? "windows" : "mac",
     exe: process.platform === "darwin" ? path.resolve(process.execPath, "..", "..", "..") : process.execPath,
     log: (line) => fs.appendFile(path.join(DATA, "ai-log.txt"), `${new Date().toISOString()} ${line}\n`, () => {}),
@@ -79,7 +81,7 @@ async function start() {
     openFile: async (file) => { const problem = await shell.openPath(file); if (problem) throw new Error(problem); },
     onNewFiles: () => { if (win && !win.isFocused()) win.flashFrame(true); }, // the taskbar button lights up
     speech: { exe: speech(process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli"), model: speech("ggml-small.en-q5_1.bin"), vad: speech("ggml-silero-v6.2.0.bin") },
-    voice: path.join(HOME, "voice"),
+    voice: path.join(ENGINES, "voice"),
     // Halo due dates: you sign in yourself in a Halo window, and DAJ reads the calendar out of sight. See halo.js.
     halo: require("./halo").createHalo({ electron: require("electron"), parent: () => win }),
     // Keys for online models are saved only in a form this Windows account can open.

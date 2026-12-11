@@ -1,0 +1,13 @@
+DAJ for Mac (preview, for Macs with Apple silicon: M1 or newer)
+
+1. Drag DAJ into your Applications folder.
+2. Double-click "Get the AI model.command" to download DAJ's AI model (about 3.3 GB).
+   If the Mac won't open it, right-click it, choose Open, then Open again.
+3. Open DAJ: the first time, right-click DAJ in Applications, choose Open, then Open again.
+   DAJ isn't signed by Apple (that costs money every year), so the Mac asks once.
+   If the Mac says DAJ "is damaged", open Terminal and run:  xattr -cr /Applications/DAJ.app
+   Then open it again.
+
+Your chats, settings and models are kept in your home folder, under Library/Application Support/DAJ.
+You can also download more AI models inside DAJ: Settings and privacy, More AI models.
+New versions: download the new zip from the Releases page and replace DAJ in Applications. Your chats stay.
