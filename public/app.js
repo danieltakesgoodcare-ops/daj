@@ -166,7 +166,19 @@ async function loadOnline() { state.onlineInfo = await api("/api/online").catch(
 function targets() {
   if (state.online) return [state.online];
   if (state.settings.councilOn) return state.settings.councilModels.filter((m) => state.status.models.includes(m));
+  if (state.settings.autoModel && state.status.models.length) return [AUTO];
   return state.settings.model && state.status.models.includes(state.settings.model) ? [state.settings.model] : [];
+}
+/** "Auto (best for this question)" in the chat menu: DAJ picks one of the models on this computer for each question. See auto-model.js. */
+const AUTO = "auto";
+async function autoPick(text) {
+  const texts = state.attachments.filter((f) => !f.image);
+  const pictures = state.attachments.length - texts.length;
+  const vision = pictures ? await api("/api/vision").catch(() => ({})) : {};
+  return window.dajAuto.chooseModel({
+    text, pictures, fileChars: texts.reduce((n, f) => n + f.text.length, 0), classFiles: !!state.course && state.classFiles,
+    installed: state.status.models, visionModel: vision.model || "", fallback: state.settings.model,
+  });
 }
 
 // ---------- screens ----------
@@ -244,9 +256,9 @@ function renderStatus() {
     : s.ok ? `${s.runtime} is running but has no chat models` : "Not connected - nothing will be sent";
   const sel = $("modelSelect");
   const options = (list) => list.map((m) => `<option value="${esc(m)}">${esc(modelName(m))}</option>`).join("");
-  const local = s.models.length ? options(s.models) : `<option value="">No models</option>`;
+  const local = s.models.length ? `<option value="${AUTO}">Auto (best for this question)</option>${options(s.models)}` : `<option value="">No models</option>`;
   sel.innerHTML = onlineModels().length ? `<optgroup label="On this computer">${local}</optgroup><optgroup label="Online: leaves this computer">${options(onlineModels())}</optgroup>` : local;
-  sel.value = state.online || state.settings.model || "";
+  sel.value = state.online || (state.settings.autoModel && s.models.length ? AUTO : state.settings.model) || "";
   sel.disabled = (!s.models.length && !onlineModels().length) || state.settings.councilOn;
   $("setupCard").classList.toggle("hidden", connected);
   $("setupDetail").textContent = s.detail || "";
@@ -269,6 +281,7 @@ function renderNote() {
   if (!connected) note = "Nothing can be sent until a local model is available. DAJ never falls back to a cloud model.";
   else if (far) note = `Online: this whole chat goes to ${far.name} over the internet, including files attached earlier. Don't send anything private.`;
   else if (state.settings.councilOn && t.length < 2) note = "Tick at least two council models above.";
+  else if (t[0] === AUTO) note = "Auto picks one of the models on this computer for each question. Online models are never picked.";
   else note = state.status.builtIn ? `${t.join(", ")} answers on this computer. The first answer takes longer while it loads.` : `Sends to ${t.join(", ")} at ${host}.`;
   const texts = state.attachments.filter((f) => !f.image);
   const pictures = state.attachments.length - texts.length;
@@ -415,7 +428,7 @@ function answerHtml(a, label, key, isComparison = false) {
   const body = a.state === "error" ? esc(a.error || "Something went wrong.") : a.content ? renderMarkdown(a.content) : `<span class="hint">${a.state === "waiting" ? "Waiting for its turn…" : ""}</span>`;
   return `<div class="answer ${a.state === "error" ? "error" : ""} ${isComparison ? "comparison" : ""}">
     <div class="answer-head"><span>${esc(label)} · <b>${esc(modelName(a.model))}</b></span><span>${stateLabel}${a.state === "done" && a.content ? `<button class="lec-link" data-copy="${key}" title="Copy this answer. It keeps its headings and lists when you paste into Word or Google Docs.">Copy</button>` : ""}${window.voice?.button(a, key) || ""}</span></div>
-    <div class="answer-body">${body}</div></div>`;
+    <div class="answer-body">${body}</div>${a.auto ? `<p class="hint">${esc(a.auto)}</p>` : ""}</div>`;
 }
 /** Copy an answer as formatted text (for Word and Docs) and as plain text (for everything else). */
 $("messages").addEventListener("click", async (e) => {
@@ -557,11 +570,13 @@ async function sendMessage(toAi = false) {
   const reads = !!state.course && state.classFiles;
   if (far && (reads || state.attachments.length || state.current?.messages.some((m) => m.role === "user" && m.sentTo !== far.id))
     && !confirm(`Send this to ${far.name} over the internet?\n\nIt includes ${[reads && `the parts of your ${courseLabel(state.course)} files that fit your question, and their names`, state.attachments.length && `the text of ${state.attachments.map((f) => f.name).join(", ")}`, state.current?.messages.length && "everything earlier in this chat, with its attached files"].filter(Boolean).join(", and ")}.`)) return;
+  const auto = t[0] === AUTO ? await autoPick(text) : null;
+  if (auto && !auto.model) return;
   const now = startChat(text);
   const user = { id: uid(), role: "user", content: text, files: state.attachments, createdAt: now, ...(far ? { sentTo: far.id } : {}) };
   const chat = state.answering = state.current;
   const history = [...chat.messages, user];
-  const assistant = { id: uid(), role: "assistant", council: !!state.settings.councilOn && !far, answers: t.map((m) => ({ model: m, content: "", state: "waiting", error: null })), comparison: null, createdAt: now };
+  const assistant = { id: uid(), role: "assistant", council: !!state.settings.councilOn && !far, answers: auto ? [{ model: auto.model, auto: auto.note, content: "", state: "waiting", error: null }] : t.map((m) => ({ model: m, content: "", state: "waiting", error: null })), comparison: null, createdAt: now };
   chat.messages.push(user, assistant);
   state.attachments = [];
   state.fileWarning = "";
@@ -712,8 +727,9 @@ function viewSent(mi, fi) {
   $("editSave").classList.add("hidden");
   $("editDialog").showModal();
 }
-function previewRequest() {
-  const t = targets();
+async function previewRequest() {
+  let t = targets();
+  if (t[0] === AUTO) t = [(await autoPick($("input").value.trim())).model].filter(Boolean);
   const model = t[0] || "(no model selected)";
   const history = [...(state.current ? state.current.messages : []), { role: "user", content: $("input").value.trim() || "(your message)", files: state.attachments }];
   const far = onlineProvider(state.online);
@@ -837,7 +853,8 @@ function bind() {
   $("newChat").addEventListener("click", () => { state.current = null; renderMessages(); renderChatList(); $("input").focus(); });
   $("modelSelect").addEventListener("change", async (e) => {
     state.online = isOnline(e.target.value) ? e.target.value : "";
-    if (!state.online) await saveSettings({ model: e.target.value });
+    if (e.target.value === AUTO) await saveSettings({ autoModel: true });
+    else if (!state.online) await saveSettings({ autoModel: false, model: e.target.value });
     renderStatus();
   });
   $("councilToggle").addEventListener("click", async () => { state.online = ""; await saveSettings({ councilOn: !state.settings.councilOn }); renderStatus(); });

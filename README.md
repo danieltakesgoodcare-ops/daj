@@ -200,6 +200,16 @@ Ask your professor first. Some classes and schools don't allow recording.
 
 DAJ comes with Qwen 3.5. In **Settings and privacy**, **More AI models**, you can download others for different styles of answers: DeepSeek R1 8B, NVIDIA Nemotron 3 Nano 4B, Microsoft Phi-4 mini, Mistral 7B, and Meta Llama 3.2 3B. Each is between 2 and 5.2 GB and is checked before DAJ uses it. Pick one for each question in the list at the top of the chat, or for **Ask AI** in **Organize files**. Bigger models answer better but more slowly.
 
+Not sure which to use? Pick **Auto (best for this question)** at the top of the list. DAJ then picks one of the models on your computer for each question, by simple rules, without asking an AI:
+
+- A picture attached: the model that can look at pictures.
+- Math, proofs, physics, engineering, code, or "step by step": DeepSeek R1, if you've downloaded it. It thinks first, so it's slower.
+- Your files or class files: Qwen 3.5.
+- A short, simple question: the smallest, quickest model.
+- Anything else: Qwen 3.5.
+
+A small line under each answer says which model Auto picked and why. Auto never picks an online model.
+
 ## Online models (optional)
 
 *New in 0.2.0.*

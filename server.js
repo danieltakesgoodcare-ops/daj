@@ -90,6 +90,7 @@ const OPENABLE = new Set([".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".cs
 const DEFAULT_SETTINGS = {
   serverUrl: "",
   model: "",
+  autoModel: false, // Auto (best for this question) in the chat menu. model stays the last model picked by hand.
   councilOn: false,
   councilModels: [],
   workspaceFolder: "",
@@ -683,7 +684,7 @@ async function handleApi(req, res, url) {
     }
     if (typeof body.model === "string") next.model = body.model;
     if (typeof body.visionModel === "string") next.visionModel = body.visionModel;
-    for (const key of ["councilOn", "introSeen", "introAlways", "introSound", "readAloud"]) if (typeof body[key] === "boolean") next[key] = body[key];
+    for (const key of ["autoModel", "councilOn", "introSeen", "introAlways", "introSound", "readAloud"]) if (typeof body[key] === "boolean") next[key] = body[key];
     if (Array.isArray(body.councilModels)) next.councilModels = body.councilModels.filter((m) => typeof m === "string");
     if (typeof body.workspaceFolder === "string") next.workspaceFolder = body.workspaceFolder.trim().replace(/^"(.*)"$/, "$1");
     await writeJsonAtomic(SETTINGS_FILE, next);
