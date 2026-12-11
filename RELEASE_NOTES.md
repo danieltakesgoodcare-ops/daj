@@ -1,6 +1,10 @@
-DAJ now reads your due dates from Halo by itself, plus small fixes and a new tour video. Version 0.2.2 brought class chats that read your files, due dates from Halo and Canvas, a chat for the whole semester, and more AI models.
+DAJ can now pick the best AI model for each question. Version 0.2.3 brought due dates read from Halo by DAJ itself and a new tour video. Version 0.2.2 brought class chats that read your files, due dates from Halo and Canvas, a chat for the whole semester, and more AI models.
 
 **[▶ Watch the tour](https://danieltakesgoodcare-ops.github.io/daj/)** · **[Join the Discord](https://discord.gg/xYjCWYP59t)**
+
+**New in 0.2.4**
+- **Auto (best for this question):** pick it at the top of the model list in chat, and DAJ chooses one of the models on your computer for each question. Pictures go to the model that can see, math, physics, engineering, code and "step by step" go to DeepSeek R1 if you downloaded it, your files go to Qwen 3.5, and short questions go to the quickest model. A small line under each answer says which model it picked and why. Auto never picks an online model.
+- Due dates from Halo show the assignment's name even when Halo's details only list the points.
 
 **Fixed in 0.2.3**
 - `DAJ_Copy_Log.csv`, the record of every copy, is now kept in DAJ's `data` folder instead of your class folders.

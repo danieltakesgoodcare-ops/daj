@@ -14,7 +14,7 @@ See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it use
 
 You need 64-bit Windows 10 or 11 and about 6 GB of free space. A graphics card makes the AI much faster.
 
-1. Download `DAJ-0.2.3-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
+1. Download `DAJ-0.2.4-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
 2. In the `DAJ` folder, double-click **Get the AI model**. It downloads the AI once, about 3.3 GB. After that, DAJ works offline.
 3. Double-click **DAJ**.
 
