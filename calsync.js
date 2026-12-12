@@ -1,7 +1,7 @@
 // Due dates out to your planners: Google Calendar, Google Tasks and Apple's iCloud Calendar (which shows on an iPhone).
-// Every assignment from Halo, Canvas or a pasted list becomes one event with an alert 1 week before and 1 day before,
-// in a calendar DAJ makes called "DAJ due dates", plus one task in a "DAJ assignments" task list. Changed due dates are
-// updated; DAJ never touches your other calendars, events or tasks.
+// Every assignment from Halo, Canvas or a pasted list becomes one event with an alert 1 week before and 1 day before.
+// By default it goes in DAJ's own "DAJ due dates" calendar; on iCloud, the user can choose another calendar. DAJ only
+// updates or removes its own events. Google stays in DAJ's calendar; Google Tasks go in "DAJ assignments".
 // iCloud has no sign-in button for apps: you make an app-specific password at account.apple.com and type it into DAJ once.
 "use strict";
 const crypto = require("crypto");
@@ -22,6 +22,7 @@ const addMinutes = (local, n) => { const [y, m, d, h, mi] = local.match(/\d+/g).
 const icsEscape = (s) => String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 const icsTime = (local) => local.replace(/[-:]/g, "") + "00";
 const xmlText = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const xmlUnescape = (s) => String(s || "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&");
 
 /** One assignment as an iCalendar event with the two alerts. Times are "floating", so they show at the same clock time on the phone. */
 function icsEvent(e, uid) {
@@ -52,7 +53,7 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
     const g = await google?.view().catch(() => null);
     return {
       google: { available: !!g?.available, connected: !!g?.calendar, email: g?.email || "", on: !!s.google?.on, last: s.google?.last || "", problem: s.google?.problem || "", count: Object.keys(s.google?.events || {}).length },
-      icloud: { available: !!lock, connected: !!s.icloud?.password, appleId: s.icloud?.appleId || "", last: s.icloud?.last || "", problem: s.icloud?.problem || "", count: Object.keys(s.icloud?.events || {}).length },
+      icloud: { available: !!lock, connected: !!s.icloud?.password, appleId: s.icloud?.appleId || "", last: s.icloud?.last || "", problem: s.icloud?.problem || "", count: Object.keys(s.icloud?.events || {}).length, targetCalendar: s.icloud?.targetCalendar || "", targetCalendarName: s.icloud?.targetCalendarName || NAME },
       running: !!running,
     };
   }
@@ -148,8 +149,7 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
     await save();
     return c.calendar;
   }
-  async function readIcloudCalendarEvents({ now = new Date() } = {}) {
-    const c = (await load()).icloud;
+  async function listIcloudCalendars(c) {
     if (!c?.password) throw fail("Connect iCloud Calendar in DAJ first.");
     const find = (tag) => `<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><${tag}/></d:prop></d:propfind>`;
     let r = await dav(c, `${ICLOUD}/`, "PROPFIND", find("d:current-user-principal"), { Depth: "0" });
@@ -164,13 +164,17 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
     r = await dav(c, home.href, "PROPFIND", props, { Depth: "1" });
     if (!r.ok && r.status !== 207) throw fail(`iCloud couldn't list your calendars (${r.status}).`, 502);
     const listing = await r.text();
-    const decode = (s) => String(s || "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&");
     const responses = [...listing.matchAll(/<(?:\w+:)?response\b[^>]*>([\s\S]*?)<\/(?:\w+:)?response>/gi)].map((m) => m[1]);
-    const calendars = responses.map((block) => {
+    return responses.map((block) => {
       const href = /<(?:\w+:)?href\b[^>]*>([^<]+)<\//i.exec(block)?.[1];
       const displayname = /<(?:\w+:)?displayname\b[^>]*>([\s\S]*?)<\//i.exec(block)?.[1];
-      return href ? { url: new URL(decode(href), home).href, name: decode(displayname || "Apple Calendar"), isCalendar: /<(?:\w+:)?calendar\b/i.test(block) } : null;
-    }).filter((x) => x?.isCalendar && x.url !== home.href);
+      return href ? { url: new URL(xmlUnescape(href), home).href, name: xmlUnescape(displayname || "Apple Calendar"), isCalendar: /<(?:\w+:)?calendar\b/i.test(block) } : null;
+    }).filter((x) => x?.isCalendar && x.url !== home.href).map(({ url, name }) => ({ url, name }));
+  }
+  async function readIcloudCalendarEvents({ now = new Date() } = {}) {
+    const c = (await load()).icloud;
+    if (!c?.password) throw fail("Connect iCloud Calendar in DAJ first.");
+    const calendars = await listIcloudCalendars(c);
     const start = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
     const end = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + 42));
     const stamp = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
@@ -182,30 +186,117 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
       if (result.status === 404 || result.status === 410) continue; // a stale calendar can disappear between discovery and read
       if (!result.ok && result.status !== 207) throw fail(`iCloud couldn't read ${calendar.name} (${result.status}).`, 502);
       const xml = await result.text();
-      const data = [...xml.matchAll(/<(?:\w+:)?calendar-data\b[^>]*>([\s\S]*?)<\/(?:\w+:)?calendar-data>/gi)].map((m) => decode(m[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")));
-      for (const text of data) for (const event of parseIcs(text)) out.push({ ...event, source: "Apple Calendar" });
+      const data = [...xml.matchAll(/<(?:\w+:)?calendar-data\b[^>]*>([\s\S]*?)<\/(?:\w+:)?calendar-data>/gi)].map((m) => xmlUnescape(m[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")));
+      for (const source of data) {
+        const text = source.replace(/BEGIN:VEVENT[\s\S]*?END:VEVENT/gi, (event) => /^UID:daj-[^@\r\n]+@daj$/im.test(event) ? "" : event);
+        for (const event of parseIcs(text)) out.push({ ...event, source: "Apple Calendar" });
+      }
     }
     return out.slice(0, 3000);
+  }
+  async function availableIcloudCalendars() {
+    const c = (await load()).icloud;
+    if (!c?.password) throw fail("Connect iCloud Calendar in DAJ first.");
+    return (await listIcloudCalendars(c)).filter((calendar) => calendar.name.trim().toLowerCase() !== NAME.toLowerCase() && !/daj-due-dates\/?$/i.test(new URL(calendar.url).pathname));
+  }
+  async function setIcloudCalendar(url) {
+    const s = await load();
+    const c = s.icloud;
+    if (!c?.password) throw fail("Connect iCloud Calendar in DAJ first.");
+    url = String(url || "").trim();
+    if (url) {
+      const calendars = await availableIcloudCalendars();
+      const choice = calendars.find((calendar) => calendar.url === url);
+      if (!choice) throw fail("That iCloud calendar isn't in your account. Refresh the list and choose again.");
+      c.targetCalendar = choice.url;
+      c.targetCalendarName = choice.name;
+    } else {
+      delete c.targetCalendar;
+      delete c.targetCalendarName;
+    }
+    c.events ||= {};
+    await save();
+    await run();
+    return view();
+  }
+  const uidIn = (ics) => /^UID:([^\r\n]+)/im.exec(ics)?.[1]?.trim() || "";
+  async function deleteOwnedIcloudEvent(c, record) {
+    if (!record?.href || !record.uid) return;
+    const current = await dav(c, record.href, "GET");
+    if (current.status === 404 || current.status === 410) return;
+    if (!current.ok) throw fail(`iCloud couldn't check a DAJ event (${current.status}).`, 502);
+    if (uidIn(await current.text()) !== record.uid) return; // never change an event whose UID is not DAJ's
+    const removed = await dav(c, record.href, "DELETE");
+    if (removed.status === 404 || removed.status === 410) return;
+    if (!removed.ok) throw fail(`iCloud couldn't remove a DAJ event (${removed.status}).`, 502);
+  }
+  async function putCustomIcloudEvent(c, calendar, id, event, uid, previous) {
+    let href = previous?.href || `${calendar}daj-${id}.ics`;
+    const check = async (candidate) => {
+      const r = await dav(c, candidate, "GET");
+      if (r.status === 404 || r.status === 410) return "free";
+      if (!r.ok) throw fail(`iCloud couldn't check a calendar event (${r.status}).`, 502);
+      return uidIn(await r.text()) === uid ? "owned" : "occupied";
+    };
+    let state = await check(href);
+    if (state === "occupied") {
+      for (let attempt = 0; attempt < 8 && state === "occupied"; attempt++) {
+        href = `${calendar}daj-${id}-${crypto.randomUUID()}.ics`;
+        state = await check(href);
+      }
+      if (state === "occupied") throw fail("iCloud couldn't find a free place for a DAJ event.", 502);
+    }
+    const r = await dav(c, href, "PUT", icsEvent(event, `daj-${id}`));
+    if (!r.ok) throw fail(`iCloud said ${r.status} for ${titleOf(event)}.`, 502);
+    return href;
   }
   async function icloudSync(list) {
     const s = await load();
     const c = s.icloud;
     c.events ||= {};
-    const fresh = !c.calendar;
-    const cal = await icloudCalendar(c);
-    if (!fresh) {
-      const r = await dav(c, cal, "PROPFIND", `<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>`, { Depth: "0" });
-      if (r.status === 404 || r.status === 410) throw gone("icloud");
+    let target, defaultCalendar = c.calendar || "";
+    if (c.targetCalendar) {
+      target = c.targetCalendar;
+      const r = await dav(c, target, "PROPFIND", `<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>`, { Depth: "0" });
+      if (r.status === 404 || r.status === 410) throw fail("The selected iCloud calendar is no longer available. Choose another calendar.");
+      if (!r.ok && r.status !== 207) throw fail(`iCloud couldn't check the selected calendar (${r.status}).`, 502);
+    } else {
+      const fresh = !c.calendar;
+      target = await icloudCalendar(c);
+      defaultCalendar = target;
+      if (!fresh) {
+        const r = await dav(c, target, "PROPFIND", `<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>`, { Depth: "0" });
+        if (r.status === 404 || r.status === 410) throw gone("icloud");
+      }
     }
     let sent = 0;
+    const active = new Set();
     for (const e of list) {
       const id = idOf(e), v = versionOf(e);
-      if (c.events[id] === v) continue;
-      const r = await dav(c, `${cal}${id}.ics`, "PUT", icsEvent(e, id));
-      if (r.status === 404 || r.status === 409 || r.status === 410) throw gone("icloud");
-      if (!r.ok) throw fail(`iCloud said ${r.status} for ${titleOf(e)}.`, 502);
-      c.events[id] = v;
+      active.add(id);
+      const raw = c.events[id];
+      const previous = typeof raw === "string" ? { v: raw, calendar: defaultCalendar, href: `${defaultCalendar}${id}.ics`, uid: `${id}@daj` } : raw;
+      const uid = c.targetCalendar ? `daj-${id}@daj` : `${id}@daj`;
+      const href = c.targetCalendar ? (previous?.calendar === target ? previous.href : `${target}daj-${id}.ics`) : `${target}${id}.ics`;
+      if (previous?.v === v && previous.calendar === target && previous.href === href && previous.uid === uid) continue;
+      if (previous && (previous.calendar !== target || previous.href !== href)) await deleteOwnedIcloudEvent(c, previous);
+      if (c.targetCalendar) {
+        const actualHref = await putCustomIcloudEvent(c, target, id, e, uid, previous?.calendar === target ? previous : null);
+        c.events[id] = { v, calendar: target, href: actualHref, uid };
+      } else {
+        const r = await dav(c, href, "PUT", icsEvent(e, id));
+        if (r.status === 404 || r.status === 409 || r.status === 410) throw gone("icloud");
+        if (!r.ok) throw fail(`iCloud said ${r.status} for ${titleOf(e)}.`, 502);
+        c.events[id] = { v, calendar: target, href, uid };
+      }
       sent++;
+      await save();
+    }
+    for (const [id, raw] of Object.entries(c.events)) {
+      if (active.has(id)) continue;
+      const previous = typeof raw === "string" ? { v: raw, calendar: defaultCalendar, href: `${defaultCalendar}${id}.ics`, uid: `${id}@daj` } : raw;
+      await deleteOwnedIcloudEvent(c, previous);
+      delete c.events[id];
       await save();
     }
     return sent;
@@ -219,7 +310,9 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
     if (!/^\S+@\S+\.\S+$/.test(appleId)) throw fail("Type the email address of your Apple ID.");
     if (!/^[a-z]{4}-?[a-z]{4}-?[a-z]{4}-?[a-z]{4}$/i.test(password)) throw fail("Use an app-specific password (it looks like abcd-efgh-ijkl-mnop), not your Apple ID password. Make one at account.apple.com, under Sign-In and Security.");
     const s = await load();
-    const c = { appleId, password: lock.lock(password.toLowerCase().replace(/^(\w{4})-?(\w{4})-?(\w{4})-?(\w{4})$/, "$1-$2-$3-$4")), events: {} };
+    const prior = s.icloud;
+    const sameAccount = prior?.appleId?.toLowerCase() === appleId.toLowerCase();
+    const c = { ...(sameAccount ? prior : {}), appleId, password: lock.lock(password.toLowerCase().replace(/^(\w{4})-?(\w{4})-?(\w{4})-?(\w{4})$/, "$1-$2-$3-$4")), events: sameAccount ? (prior.events || {}) : {} };
     await icloudCalendar(c);
     s.icloud = c;
     await save();
@@ -273,7 +366,7 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
     return running;
   }
 
-  return { view, run, connectIcloud, readIcloudCalendarEvents, disconnect, setGoogle };
+  return { view, run, connectIcloud, readIcloudCalendarEvents, listIcloudCalendars: availableIcloudCalendars, setIcloudCalendar, disconnect, setGoogle };
 }
 
 module.exports = { createCalSync, icsEvent, idOf };
