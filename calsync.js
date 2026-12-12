@@ -174,16 +174,18 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
     const start = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
     const end = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + 42));
     const stamp = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
-    const query = `<?xml version="1.0"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${stamp(start)}" end="${stamp(end)}"/></c:comp-filter><c:comp-filter name="VTODO"><c:time-range start="${stamp(start)}" end="${stamp(end)}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`;
+    const query = (component) => `<?xml version="1.0"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="${component}">${component === "VEVENT" ? `<c:expand start="${stamp(start)}" end="${stamp(end)}"/>` : ""}<c:time-range start="${stamp(start)}" end="${stamp(end)}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`;
     const out = [];
     for (const calendar of calendars) {
       if (calendar.name.trim().toLowerCase() === NAME.toLowerCase() || /daj-due-dates\/?$/i.test(new URL(calendar.url).pathname)) continue;
-      const result = await dav(c, calendar.url, "REPORT", query, { Depth: "1" });
-      if (result.status === 404 || result.status === 410) continue; // a stale calendar can disappear between discovery and read
-      if (!result.ok && result.status !== 207) throw fail(`iCloud couldn't read ${calendar.name} (${result.status}).`, 502);
-      const xml = await result.text();
-      const data = [...xml.matchAll(/<(?:\w+:)?calendar-data\b[^>]*>([\s\S]*?)<\/(?:\w+:)?calendar-data>/gi)].map((m) => decode(m[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")));
-      for (const text of data) for (const event of parseIcs(text)) out.push({ ...event, source: "Apple Calendar" });
+      for (const component of ["VEVENT", "VTODO"]) {
+        const result = await dav(c, calendar.url, "REPORT", query(component), { Depth: "1" });
+        if (result.status === 404 || result.status === 410) break; // a stale calendar can disappear between discovery and read
+        if (!result.ok && result.status !== 207) throw fail(`iCloud couldn't read ${calendar.name} (${result.status}).`, 502);
+        const xml = await result.text();
+        const data = [...xml.matchAll(/<(?:\w+:)?calendar-data\b[^>]*>([\s\S]*?)<\/(?:\w+:)?calendar-data>/gi)].map((m) => decode(m[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")));
+        for (const text of data) for (const event of parseIcs(text)) out.push({ ...event, source: "Apple Calendar" });
+      }
     }
     return out.slice(0, 3000);
   }
@@ -259,7 +261,7 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
     running = (async () => {
       const s = await load();
       const today = new Date(Date.now() - 86400000).toLocaleDateString("en-CA");
-      const list = (await items()).filter((e) => (e.end || e.date).slice(0, 10) >= today && e.title);
+      const list = (await items()).filter((e) => !["google", "icloud"].includes(e.sourceKind) && (e.end || e.date).slice(0, 10) >= today && e.title);
       const out = {};
       if (s.google?.on && (await google?.has("calendar").catch(() => false))) {
         try { out.google = await again(() => googleSync(list), (what) => { if (what === "calendar") { delete s.google.calendarId; s.google.events = {}; } else { delete s.google.listId; s.google.tasks = {}; } }); s.google.problem = ""; s.google.last = new Date().toISOString(); } catch (err) { s.google.problem = err.message; }

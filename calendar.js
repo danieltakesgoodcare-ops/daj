@@ -47,7 +47,7 @@ function parseIcs(text) {
   for (const line of lines) {
     if (/^BEGIN:(VEVENT|VTODO)\b/i.test(line)) { cur = { component: line.split(":")[1].toUpperCase() }; continue; }
     if (/^END:(VEVENT|VTODO)\b/i.test(line)) {
-      const due = cur && (cur.DTSTART || cur.DUE);
+      const due = cur && (cur.component === "VTODO" ? (cur.DUE || cur.DTSTART) : (cur.DTSTART || cur.DUE));
       const start = due && icsDate(due.value, due.params);
       if (start && cur.SUMMARY && !(cur.component === "VTODO" && /^COMPLETED$/i.test(cur.STATUS?.value || ""))) {
         const end = cur.DTEND && icsDate(cur.DTEND.value, cur.DTEND.params);
@@ -374,7 +374,7 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
     for (const s of data.sources) {
       for (const e of s.events || []) {
         const cls = classFor(e, config.classes) || s.code;
-        if (codes.includes(cls) || (whole && current && !cls)) items.push({ ...e, code: cls, source: s.name });
+        if (codes.includes(cls) || (whole && current && !cls)) items.push({ ...e, code: cls, source: s.name, sourceKind: s.kind });
       }
     }
     return items.sort((a, b) => a.date.localeCompare(b.date));

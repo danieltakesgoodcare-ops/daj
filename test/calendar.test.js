@@ -101,6 +101,7 @@ test("Apple calendar source reuses its connection and keeps the last good events
   const { cal } = setup(t, undefined, icloud);
   await cal.connectIcloud();
   assert.equal((await cal.itemsFor("@*"))[0].title, "Apple calendar event");
+  assert.equal((await cal.itemsFor("@*"))[0].sourceKind, "icloud");
   failRead = true;
   await cal.refresh(true);
   assert.equal((await cal.itemsFor("@*"))[0].title, "Apple calendar event");
