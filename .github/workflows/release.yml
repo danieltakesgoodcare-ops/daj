@@ -1,15 +1,16 @@
 # Builds DAJ for Windows and Mac and posts them on the Releases page whenever a version tag such as v0.1.0 is pushed.
 # Pushing to the mac-build branch only builds and checks the Mac version.
+# Pushing to the windows-build branch only builds the Windows version and keeps it as a test download (Actions → the run → Artifacts).
 name: Release
 on:
   push:
     tags: ['v*']
-    branches: [mac-build]
+    branches: [mac-build, windows-build]
 permissions:
   contents: write
 jobs:
   windows:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/windows-build'
     runs-on: windows-latest
     defaults:
       run:
@@ -19,7 +20,7 @@ jobs:
       - name: Check the version
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "The tag is $env:GITHUB_REF_NAME but package.json says $version." }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and "v$version" -ne $env:GITHUB_REF_NAME) { throw "The tag is $env:GITHUB_REF_NAME but package.json says $version." }
           "VERSION=$version" >> $env:GITHUB_ENV
       - name: Get the engines
         run: |
@@ -67,13 +68,20 @@ jobs:
           if ($LASTEXITCODE) { throw "Couldn't make the update zip." }
           $engines = (Get-Content package.json -Raw | ConvertFrom-Json).dajEngines
           @{ version = $env:VERSION; engines = $engines; windows = @{ name = "DAJ-$env:VERSION-app.zip"; sha256 = (Get-FileHash "$out\DAJ-$env:VERSION-app.zip").Hash.ToLower() } } | ConvertTo-Json | Set-Content "$out\update.json"
+      - name: Keep the test build
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: DAJ-windows-test
+          path: ${{ runner.temp }}/out/DAJ-${{ env.VERSION }}-windows.zip
       - name: Post it
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create $env:GITHUB_REF_NAME "$env:RUNNER_TEMP\out\DAJ-$env:VERSION-windows.zip" "$env:RUNNER_TEMP\out\checksums.txt" "$env:RUNNER_TEMP\out\DAJ-$env:VERSION-app.zip" "$env:RUNNER_TEMP\out\update.json" --verify-tag --title "DAJ $env:VERSION" --notes-file RELEASE_NOTES.md
   mac:
     needs: windows
-    if: ${{ !cancelled() && (needs.windows.result == 'success' || needs.windows.result == 'skipped') }}
+    if: ${{ !cancelled() && github.ref != 'refs/heads/windows-build' && (needs.windows.result == 'success' || needs.windows.result == 'skipped') }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
