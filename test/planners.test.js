@@ -276,7 +276,7 @@ test("iCloud calendar selection moves due dates and only edits or deletes DAJ-ow
   assert.equal(seen.ical.get(foreignPath), foreign, "deleting a DAJ due date leaves the unrelated event alone");
 });
 
-test("iCloud cleanup removes legacy DAJ events after a successful nonempty read", async (t) => {
+test("iCloud cleanup preserves legacy DAJ events whose due dates are unknown", async (t) => {
   const { base, seen } = await pretend(t);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-icloud-legacy-cleanup-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -289,7 +289,7 @@ test("iCloud cleanup removes legacy DAJ events after a successful nonempty read"
   const items = [{ title: "Still active", date: new Date(Date.now() + 10 * 86400000).toLocaleDateString("en-CA"), code: "BIO-181", source: "DAJ" }];
   const plan = createCalSync({ file, lock, items: async () => items, urls: { icloud: `${base}/ical` } });
   await plan.run();
-  assert.ok(!seen.ical.has(oldPath), "a stale legacy record is deleted only after its DAJ UID is verified");
+  assert.ok(seen.ical.has(oldPath), "without a stored date DAJ cannot know whether the legacy event is past due");
 });
 
 test("a failed iCloud calendar move keeps the old DAJ event", async (t) => {

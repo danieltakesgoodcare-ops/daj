@@ -305,10 +305,9 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
       if (active.has(id)) continue;
       const previous = typeof raw === "string" ? { v: raw, calendar: defaultCalendar, href: `${defaultCalendar}${id}.ics`, uid: `${id}@daj` } : raw;
       const yesterday = new Date(Date.now() - 86400000).toLocaleDateString("en-CA");
-      // Empty/partial imports and past-due records are not evidence that a DAJ event should be deleted.
-      // Legacy records have no date. A successful nonempty import plus an exact
-      // DAJ UID match is enough to remove the stale owned event safely.
-      if (!list.length || (previous.date && previous.date.slice(0, 10) < yesterday)) continue;
+      // Empty/partial imports, past-due records, and legacy records without a
+      // stored date are not evidence that a DAJ event should be deleted.
+      if (!list.length || !previous.date || previous.date.slice(0, 10) < yesterday) continue;
       await deleteOwnedIcloudEvent(c, previous);
       delete c.events[id];
       await save();
