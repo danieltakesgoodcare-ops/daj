@@ -375,7 +375,7 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
     for (const s of data.sources) {
       for (const e of s.events || []) {
         const cls = classFor(e, config.classes) || s.code;
-        if (codes.includes(cls) || (whole && current && !cls)) items.push({ ...e, code: cls, source: s.name });
+        if (codes.includes(cls) || (whole && current && !cls)) items.push({ ...e, code: cls, source: s.name, sourceKind: s.kind });
       }
     }
     return items.sort((a, b) => a.date.localeCompare(b.date));

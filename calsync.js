@@ -219,7 +219,7 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
     running = (async () => {
       const s = await load();
       const today = new Date(Date.now() - 86400000).toLocaleDateString("en-CA");
-      const list = (await items()).filter((e) => (e.end || e.date).slice(0, 10) >= today && e.title);
+      const list = (await items()).filter((e) => !["google", "icloud"].includes(e.sourceKind) && (e.end || e.date).slice(0, 10) >= today && e.title);
       const out = {};
       if (s.google?.on && (await google?.has("calendar").catch(() => false))) {
         try { out.google = await again(() => googleSync(list), (what) => { if (what === "calendar") { delete s.google.calendarId; s.google.events = {}; } else { delete s.google.listId; s.google.tasks = {}; } }); s.google.problem = ""; s.google.last = new Date().toISOString(); } catch (err) { s.google.problem = err.message; }

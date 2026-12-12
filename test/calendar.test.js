@@ -103,6 +103,7 @@ test("Google calendar source is opt-in and keeps its last good events after a re
   assert.equal((await cal.googleState()).enabled, false, "the source starts off");
   await cal.connectGoogle();
   assert.equal((await cal.itemsFor("@*"))[0].title, "Primary calendar event");
+  assert.equal((await cal.itemsFor("@*"))[0].sourceKind, "google");
   failRead = true;
   await cal.refresh(true);
   assert.equal((await cal.itemsFor("@*"))[0].title, "Primary calendar event");

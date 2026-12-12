@@ -144,6 +144,8 @@ test("due dates go to Google Calendar, Google Tasks and iCloud with 1-week and 1
     { title: "Lab 2: Truss analysis", date: `${soon(10)}T23:59`, code: "STG-242", source: "Halo" },
     { title: "Quiz 2", date: soon(4), code: "BIO-181", source: "Halo" },
     { title: "Old homework", date: soon(-5), code: "STG-242", source: "Halo" },
+    { title: "Private Google event", date: soon(8), code: "BIO-181", source: "Google Calendar", sourceKind: "google" },
+    { title: "Private Apple reminder", date: soon(9), code: "BIO-181", source: "Apple Calendar", sourceKind: "icloud" },
   ];
   const plan = createCalSync({ file: path.join(dir, "planners.json"), google, lock, items: async () => items, urls: { calendar: `${base}/cal`, tasks: `${base}/tasks`, icloud: `${base}/ical` } });
   await assert.rejects(plan.connectIcloud("me@icloud.com", "MyRealPassword1"), /app-specific password/);
