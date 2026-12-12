@@ -237,6 +237,39 @@ test("iCloud calendar selection moves due dates and only edits or deletes DAJ-ow
   assert.equal(seen.ical.get(foreignPath), foreign, "deleting a DAJ due date leaves the unrelated event alone");
 });
 
+test("iCloud cleanup removes legacy DAJ events after a successful nonempty read", async (t) => {
+  const { base, seen } = await pretend(t);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-icloud-legacy-cleanup-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "planners.json");
+  const oldId = "old-assignment";
+  const calendar = `${base}/ical/123/calendars/daj-due-dates/`;
+  const oldPath = `/ical/123/calendars/daj-due-dates/${oldId}.ics`;
+  seen.ical.set(oldPath, `BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:${oldId}@daj\r\nSUMMARY:Legacy DAJ due date\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
+  fs.writeFileSync(file, JSON.stringify({ icloud: { appleId: "me@icloud.com", password: lock.lock("abcd-efgh-ijkl-mnop"), calendar, events: { [oldId]: "old-version" } } }));
+  const items = [{ title: "Still active", date: new Date(Date.now() + 10 * 86400000).toLocaleDateString("en-CA"), code: "BIO-181", source: "DAJ" }];
+  const plan = createCalSync({ file, lock, items: async () => items, urls: { icloud: `${base}/ical` } });
+  await plan.run();
+  assert.ok(!seen.ical.has(oldPath), "a stale legacy record is deleted only after its DAJ UID is verified");
+});
+
+test("a failed iCloud calendar move keeps the old DAJ event", async (t) => {
+  const { base, seen } = await pretend(t);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-icloud-move-failure-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "planners.json");
+  const date = new Date(Date.now() + 10 * 86400000).toLocaleDateString("en-CA");
+  const item = { title: "A future assignment", date, code: "BIO-181", source: "DAJ" };
+  const id = idOf(item);
+  const oldPath = `/ical/123/calendars/daj-due-dates/${id}.ics`;
+  seen.ical.set(oldPath, icsEvent(item, id));
+  fs.writeFileSync(file, JSON.stringify({ icloud: { appleId: "me@icloud.com", password: lock.lock("abcd-efgh-ijkl-mnop"), calendar: `${base}/ical/123/calendars/daj-due-dates/`, events: { [id]: { v: "old", calendar: `${base}/ical/123/calendars/daj-due-dates/`, href: oldPath, uid: `${id}@daj`, date } } } }));
+  const plan = createCalSync({ file, lock, items: async () => [item], urls: { icloud: `${base}/ical` } });
+  seen.failPut = true;
+  await assert.rejects(plan.setIcloudCalendar(`${base}/ical/123/calendars/personal/`), /iCloud said 500/);
+  assert.ok(seen.ical.has(oldPath), "the previous copy remains if writing the new one fails");
+});
+
 test("iCloud calendar selection reports a failed move instead of success", async (t) => {
   const { base, seen } = await pretend(t);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-icloud-target-failure-"));

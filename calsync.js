@@ -283,14 +283,17 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
       const uid = c.targetCalendar ? `daj-${id}@daj` : `${id}@daj`;
       const href = c.targetCalendar ? (previous?.calendar === target ? previous.href : `${target}daj-${id}.ics`) : `${target}${id}.ics`;
       if (previous?.v === v && previous.calendar === target && previous.href === href && previous.uid === uid) continue;
-      if (previous && (previous.calendar !== target || previous.href !== href)) await deleteOwnedIcloudEvent(c, previous);
       if (c.targetCalendar) {
         const actualHref = await putCustomIcloudEvent(c, target, id, e, uid, previous?.calendar === target ? previous : null);
+        // Write the replacement before removing the old copy, so a failed move
+        // never leaves the assignment without a calendar event.
+        if (previous && (previous.calendar !== target || previous.href !== actualHref)) await deleteOwnedIcloudEvent(c, previous);
         c.events[id] = { v, calendar: target, href: actualHref, uid, date: e.date };
       } else {
         const r = await dav(c, href, "PUT", icsEvent(e, id));
         if (r.status === 404 || r.status === 409 || r.status === 410) throw gone("icloud");
         if (!r.ok) throw fail(`iCloud said ${r.status} for ${titleOf(e)}.`, 502);
+        if (previous && (previous.calendar !== target || previous.href !== href)) await deleteOwnedIcloudEvent(c, previous);
         c.events[id] = { v, calendar: target, href, uid, date: e.date };
       }
       sent++;
@@ -301,7 +304,9 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
       const previous = typeof raw === "string" ? { v: raw, calendar: defaultCalendar, href: `${defaultCalendar}${id}.ics`, uid: `${id}@daj` } : raw;
       const yesterday = new Date(Date.now() - 86400000).toLocaleDateString("en-CA");
       // Empty/partial imports and past-due records are not evidence that a DAJ event should be deleted.
-      if (!list.length || !previous.date || previous.date.slice(0, 10) < yesterday) continue;
+      // Legacy records have no date. A successful nonempty import plus an exact
+      // DAJ UID match is enough to remove the stale owned event safely.
+      if (!list.length || (previous.date && previous.date.slice(0, 10) < yesterday)) continue;
       await deleteOwnedIcloudEvent(c, previous);
       delete c.events[id];
       await save();
