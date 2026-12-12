@@ -749,6 +749,7 @@ async function handleApi(req, res, url) {
   if (p === "/api/planners" && req.method === "GET") {
     const v = planners ? await planners.view() : {};
     if (v.google) v.google.read = await calendars.googleState();
+    if (v.icloud) v.icloud.read = await calendars.icloudState();
     return send(res, 200, v);
   }
   if (p === "/api/calendar/google" && req.method === "POST") {
@@ -757,8 +758,18 @@ async function handleApi(req, res, url) {
     else await calendars.disableGoogle();
     return send(res, 200, await calendars.googleState());
   }
-  if (p === "/api/planners/icloud" && req.method === "POST") { const b = await readBody(req); return send(res, 200, await planners.connectIcloud(b.appleId, b.password)); }
-  if (p === "/api/planners/disconnect" && req.method === "POST") return send(res, 200, await planners.disconnect(String((await readBody(req)).which || "")));
+  if (p === "/api/planners/icloud" && req.method === "POST") {
+    const b = await readBody(req);
+    const v = await planners.connectIcloud(b.appleId, b.password);
+    await calendars.connectIcloud().catch(() => {});
+    return send(res, 200, v);
+  }
+  if (p === "/api/planners/disconnect" && req.method === "POST") {
+    const which = String((await readBody(req)).which || "");
+    const v = await planners.disconnect(which);
+    if (which === "icloud") await calendars.disableIcloud();
+    return send(res, 200, v);
+  }
   if (p === "/api/planners/run" && req.method === "POST") { await planners.run(); return send(res, 200, await planners.view()); }
   if (p === "/api/organizer/mirror" && req.method === "GET") return send(res, 200, mirrored);
   if (p === "/api/organizer/mirror" && req.method === "POST") {
@@ -1163,6 +1174,7 @@ async function startServer(options) {
     calendars.setGoogle(google);
   }
   planners = createCalSync({ file: path.join(DATA_DIR, "planners.json"), google, lock: options.lock || null, items: () => calendars.itemsFor("@*") });
+  calendars.setIcloud(planners);
   setTimeout(() => planners.run().catch(() => {}), 60 * 1000).unref();
   setInterval(() => planners.run().catch(() => {}), 2 * 60 * 60 * 1000).unref();
   setTimeout(() => calendars.refresh().catch(() => {}), 15000).unref();

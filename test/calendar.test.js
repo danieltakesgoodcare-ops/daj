@@ -82,12 +82,33 @@ test("only https and webcal links count as calendar links", () => {
   assert.equal(feedUrl("Topic 3 Quiz due Dec 13"), "");
 });
 
-function setup(t, fetchText, google = null) {
+function setup(t, fetchText, google = null, icloud = null) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-calendar-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, "data", "calendars.json");
-  return { file, cal: createCalendars({ file, getConfig: async () => config, fetchText, now: () => NOW, google }) };
+  return { file, cal: createCalendars({ file, getConfig: async () => config, fetchText, now: () => NOW, google, icloud }) };
 }
+
+test("Apple Calendar source reuses its connection and keeps its last good events after a read error", async (t) => {
+  let failRead = false;
+  const icloud = {
+    view: async () => ({ icloud: { connected: true } }),
+    readIcloudCalendarEvents: async () => {
+      if (failRead) throw new Error("Apple didn't accept that Apple ID and app-specific password.");
+      return [{ title: "Apple calendar event", date: "2026-12-12", source: "Apple Calendar" }];
+    },
+  };
+  const { cal } = setup(t, undefined, null, icloud);
+  await cal.connectIcloud();
+  assert.equal((await cal.itemsFor("@*"))[0].title, "Apple calendar event");
+  assert.equal((await cal.itemsFor("@*"))[0].sourceKind, "icloud");
+  failRead = true;
+  await cal.refresh(true);
+  assert.equal((await cal.itemsFor("@*"))[0].title, "Apple calendar event");
+  assert.match((await cal.view("@*")).sources[0].error, /app-specific password/);
+  await cal.disableIcloud();
+  assert.deepEqual(await cal.itemsFor("@*"), []);
+});
 
 test("Google calendar source is opt-in and keeps its last good events after a read error", async (t) => {
   let failRead = false;

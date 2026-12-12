@@ -13,7 +13,7 @@ const { createCalSync, icsEvent } = require("../calsync");
 const lock = { lock: (t) => `locked:${t}`, unlock: (t) => t.replace(/^locked:/, "") };
 
 function pretend(t) {
-  const seen = { dead: new Set(), calendars: [], events: new Map(), lists: [], tasks: new Map(), folders: [], uploads: [], ical: new Map(), token: [], reads: [] };
+  const seen = { dead: new Set(), calendars: [], events: new Map(), lists: [], tasks: new Map(), folders: [], uploads: [], ical: new Map(), token: [], reads: [], reports: [] };
   const server = http.createServer((req, res) => {
     let body = "";
     req.on("data", (d) => { body += d; });
@@ -65,8 +65,21 @@ function pretend(t) {
         if (req.headers.authorization !== `Basic ${Buffer.from("me@icloud.com:abcd-efgh-ijkl-mnop").toString("base64")}`) { res.writeHead(401); return res.end(); }
         if (req.method === "MKCALENDAR") seen.dead.delete("ical");
         else if (seen.dead.has("ical") && u.pathname.includes("/daj-due-dates/")) { res.writeHead(404); return res.end(); }
+        if (req.method === "REPORT") {
+          seen.reports.push({ path: u.pathname, body });
+          if (u.pathname.endsWith("/gone/")) { res.writeHead(404); return res.end(); }
+        }
         res.writeHead(req.method === "MKCALENDAR" ? 201 : req.method === "PUT" ? 201 : 207, { "Content-Type": "application/xml" });
         if (req.method === "PROPFIND" && u.pathname === "/ical/") return res.end(`<d:multistatus xmlns:d="DAV:"><d:response><d:propstat><d:prop><d:current-user-principal><d:href>/ical/123/principal/</d:href></d:current-user-principal></d:prop></d:propstat></d:response></d:multistatus>`);
+        if (req.method === "PROPFIND" && u.pathname === "/ical/123/principal/") return res.end(`<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:propstat><d:prop><c:calendar-home-set><d:href>/ical/123/calendars/</d:href></c:calendar-home-set></d:prop></d:propstat></d:response></d:multistatus>`);
+        if (req.method === "PROPFIND" && u.pathname === "/ical/123/calendars/" && req.headers.depth === "1") return res.end(`<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/ical/123/calendars/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype><d:displayname>Calendars</d:displayname></d:prop></d:propstat></d:response><d:response><d:href>/ical/123/calendars/personal/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>Personal</d:displayname></d:prop></d:propstat></d:response><d:response><d:href>/ical/123/calendars/daj-due-dates/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>DAJ due dates</d:displayname></d:prop></d:propstat></d:response><d:response><d:href>/ical/123/calendars/gone/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>Removed calendar</d:displayname></d:prop></d:propstat></d:response></d:multistatus>`);
+        if (req.method === "REPORT" && u.pathname.endsWith("/personal/")) {
+          const component = /name="(VEVENT|VTODO)"/.exec(body)?.[1];
+          const content = component === "VEVENT"
+            ? "BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20261215\r\nSUMMARY:Apple calendar event\r\nEND:VEVENT"
+            : "BEGIN:VTODO\r\nDTSTART;VALUE=DATE:20261218\r\nDUE;VALUE=DATE:20261220\r\nSUMMARY:Apple reminder\r\nEND:VTODO";
+          return res.end(`<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:propstat><d:prop><c:calendar-data>BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${content}\r\nEND:VCALENDAR</c:calendar-data></d:prop></d:propstat></d:response></d:multistatus>`);
+        }
         if (req.method === "PROPFIND") return res.end(`<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav"><d:response><d:propstat><d:prop><cal:calendar-home-set><d:href>/ical/123/calendars/</d:href></cal:calendar-home-set></d:prop></d:propstat></d:response></d:multistatus>`);
         if (req.method === "PUT") seen.ical.set(u.pathname, body);
         return res.end();
@@ -131,6 +144,21 @@ test("optional Google calendar reader uses read-only access, skips DAJ task echo
 
   const bad = createGoogle({ file, lock, client: { id: "client1" }, openBrowser: () => {}, fetch: async () => ({ ok: false, status: 400, json: async () => ({ error: "invalid_grant" }) }), urls: { token: `${base}/token` } });
   await assert.rejects(bad.readCalendarAndTasks(), /Google signed DAJ out.*Connect Google again/);
+});
+
+test("iCloud reading uses separate event and task queries, expands recurrence, and prefers VTODO due dates", async (t) => {
+  const { base, seen } = await pretend(t);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-icloud-read-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "planners.json");
+  fs.writeFileSync(file, JSON.stringify({ icloud: { appleId: "me@icloud.com", password: lock.lock("abcd-efgh-ijkl-mnop"), events: {} } }));
+  const plan = createCalSync({ file, lock, items: async () => [], urls: { icloud: `${base}/ical` } });
+  const items = await plan.readIcloudCalendarEvents({ now: new Date("2026-12-12T12:00:00Z") });
+  assert.deepEqual(items.map((e) => [e.title, e.source]), [["Apple calendar event", "Apple Calendar"], ["Apple reminder", "Apple Calendar"]]);
+  assert.equal(items.find((e) => e.title === "Apple reminder").date, "2026-12-20");
+  assert.equal(seen.reports.filter((r) => r.path.endsWith("/personal/")).length, 2);
+  assert.ok(seen.reports.some((r) => r.path.endsWith("/personal/") && /<c:expand start=/.test(r.body)));
+  assert.ok(!seen.reports.some((r) => r.path.endsWith("/daj-due-dates/")));
 });
 
 test("due dates go to Google Calendar, Google Tasks and iCloud with 1-week and 1-day alerts, and moved dates are updated", async (t) => {
