@@ -735,6 +735,7 @@ async function handleApi(req, res, url) {
     const v = await google.connect(what);
     if (what === "drive") mirrorSoon(0);
     if (what === "calendar") await planners.setGoogle(true);
+    if (what === "calendarRead") await calendars.connectGoogle();
     return send(res, 200, v);
   }
   if (p === "/api/google/disconnect" && req.method === "POST") {
@@ -742,9 +743,20 @@ async function handleApi(req, res, url) {
     const v = await google.disconnect();
     await gdrive.forget();
     await planners.disconnect("google");
+    await calendars.disableGoogle();
     return send(res, 200, v);
   }
-  if (p === "/api/planners" && req.method === "GET") return send(res, 200, planners ? await planners.view() : {});
+  if (p === "/api/planners" && req.method === "GET") {
+    const v = planners ? await planners.view() : {};
+    if (v.google) v.google.read = await calendars.googleState();
+    return send(res, 200, v);
+  }
+  if (p === "/api/calendar/google" && req.method === "POST") {
+    const b = await readBody(req);
+    if (b.enabled) await calendars.connectGoogle();
+    else await calendars.disableGoogle();
+    return send(res, 200, await calendars.googleState());
+  }
   if (p === "/api/planners/icloud" && req.method === "POST") { const b = await readBody(req); return send(res, 200, await planners.connectIcloud(b.appleId, b.password)); }
   if (p === "/api/planners/disconnect" && req.method === "POST") return send(res, 200, await planners.disconnect(String((await readBody(req)).which || "")));
   if (p === "/api/planners/run" && req.method === "POST") { await planners.run(); return send(res, 200, await planners.view()); }
@@ -1148,6 +1160,7 @@ async function startServer(options) {
   if (options.googleClient?.id && options.lock && options.openBrowser) {
     google = createGoogle({ file: path.join(DATA_DIR, "google.json"), lock: options.lock, client: options.googleClient, openBrowser: options.openBrowser });
     gdrive = createDrive({ google, file: path.join(DATA_DIR, "google-drive.json") });
+    calendars.setGoogle(google);
   }
   planners = createCalSync({ file: path.join(DATA_DIR, "planners.json"), google, lock: options.lock || null, items: () => calendars.itemsFor("@*") });
   setTimeout(() => planners.run().catch(() => {}), 60 * 1000).unref();

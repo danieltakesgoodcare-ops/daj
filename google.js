@@ -2,7 +2,8 @@
 // You sign in on Google's own page in your normal browser. Google sends DAJ a key, which is saved locked to this
 // computer's account (the same lock as online model keys). DAJ only asks for what each feature needs:
 //   Drive: only files and folders DAJ itself made (drive.file). It can't see anything else in your Drive.
-//   Calendar: only calendars DAJ made (calendar.app.created). Tasks: your task lists.
+//   Calendar sync: only calendars DAJ made (calendar.app.created). Optional reading: primary calendar events
+//     (calendar.events.readonly) and dated, open Google Tasks. DAJ never changes these personal items.
 "use strict";
 const http = require("http");
 const crypto = require("crypto");
@@ -15,6 +16,7 @@ const USER = "https://openidconnect.googleapis.com/v1/userinfo";
 const SCOPES = {
   drive: ["https://www.googleapis.com/auth/drive.file"],
   calendar: ["https://www.googleapis.com/auth/calendar.app.created", "https://www.googleapis.com/auth/tasks"],
+  calendarRead: ["https://www.googleapis.com/auth/calendar.events.readonly", "https://www.googleapis.com/auth/tasks"],
 };
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const b64url = (buf) => buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -24,7 +26,8 @@ const b64url = (buf) => buf.toString("base64").replace(/\+/g, "-").replace(/\//g
  * lock: { lock(text), unlock(text) }. openBrowser(url) shows Google's page in the normal browser.
  */
 function createGoogle({ file, lock, client, openBrowser, fetch = globalThis.fetch, urls = {} }) {
-  const at = { auth: urls.auth || AUTH, token: urls.token || TOKEN, revoke: urls.revoke || REVOKE, user: urls.user || USER };
+  const at = { auth: urls.auth || AUTH, token: urls.token || TOKEN, revoke: urls.revoke || REVOKE, user: urls.user || USER,
+    calendar: urls.calendar || "https://www.googleapis.com/calendar/v3", tasks: urls.tasks || "https://tasks.googleapis.com/tasks/v1" };
   let saved = null;
   let access = null; // { token, expires }
   let waiting = null; // a sign-in that's open in the browser
@@ -41,11 +44,11 @@ function createGoogle({ file, lock, client, openBrowser, fetch = globalThis.fetc
 
   async function view() {
     const s = await load();
-    return { available: available(), connected: !!s.refresh, email: s.email || "", drive: has(s, "drive"), calendar: has(s, "calendar"), waiting: !!waiting };
+    return { available: available(), connected: !!s.refresh, email: s.email || "", drive: has(s, "drive"), calendar: has(s, "calendar"), calendarRead: has(s, "calendarRead"), waiting: !!waiting };
   }
   const has = (s, what) => !!s.refresh && SCOPES[what].every((x) => (s.scopes || []).includes(x));
 
-  /** Open Google's sign-in in the browser and wait (up to 5 minutes) for the person to finish. what: "drive" or "calendar". */
+  /** Open Google's sign-in in the browser and wait (up to 5 minutes). */
   async function connect(what) {
     if (!available()) throw fail("Google sign-in isn't set up in this copy of DAJ yet.");
     if (!SCOPES[what]) throw fail("Unknown Google feature.");
@@ -128,6 +131,56 @@ function createGoogle({ file, lock, client, openBrowser, fetch = globalThis.fetc
     return body;
   }
 
+  /** Read only the primary calendar and dated, open tasks for the next six weeks. */
+  async function readCalendarAndTasks({ now = new Date() } = {}) {
+    if (!has(await load(), "calendarRead")) throw fail("Connect Google Calendar and Tasks to show them in DAJ.");
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 42);
+    const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const dayMin = key(start), dayMax = key(end);
+    const timeMin = start.toISOString();
+    const timeMax = end.toISOString();
+    const pages = async (url) => {
+      const out = [];
+      let pageToken = "";
+      do {
+        const u = new URL(url);
+        if (pageToken) u.searchParams.set("pageToken", pageToken);
+        const body = await json(u.href);
+        out.push(...(body.items || []));
+        pageToken = body.nextPageToken || "";
+      } while (pageToken);
+      return out;
+    };
+    const eventUrl = new URL(`${at.calendar}/calendars/primary/events`);
+    eventUrl.search = new URLSearchParams({ singleEvents: "true", orderBy: "startTime", timeMin, timeMax, maxResults: "2500" }).toString();
+    const events = await pages(eventUrl.href);
+    const lists = await pages(`${at.tasks}/users/@me/lists?maxResults=100`);
+    const tasks = [];
+    for (const list of lists) {
+      if (String(list.title || "").trim().toLowerCase() === "daj assignments") continue;
+      const url = new URL(`${at.tasks}/lists/${encodeURIComponent(list.id)}/tasks`);
+      url.search = new URLSearchParams({ maxResults: "100", showCompleted: "false", showDeleted: "false", showHidden: "false" }).toString();
+      tasks.push(...(await pages(url.href)).filter((task) => task.status !== "completed" && task.due));
+    }
+    const day = (value) => value ? String(value).slice(0, 10) : "";
+    const eventItems = events.filter((e) => e.status !== "cancelled" && (e.summary || (e.start && (e.start.date || e.start.dateTime))))
+      .map((e) => {
+        const start = e.start?.dateTime || e.start?.date;
+        const finish = e.end?.dateTime || e.end?.date;
+        const local = (v) => v && v.includes("T") ? (() => { const d = new Date(v); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; })() : v;
+        const item = { title: String(e.summary || "Google Calendar event").slice(0, 160), date: local(start), source: "Google Calendar" };
+        if (finish) item.end = local(finish);
+        if (e.location) item.where = String(e.location).slice(0, 200);
+        if (e.description) item.note = String(e.description).replace(/\s+/g, " ").slice(0, 300);
+        if (e.htmlLink && /^https:\/\//i.test(e.htmlLink)) item.link = e.htmlLink.slice(0, 500);
+        return item;
+      }).filter((e) => e.date && day(e.date) >= dayMin && day(e.date) < dayMax);
+    const taskItems = tasks.map((task) => ({ title: String(task.title || "Google Task").slice(0, 160), date: day(task.due), source: "Google Tasks" }))
+      .filter((e) => e.date && e.date >= dayMin && e.date < dayMax);
+    return [...eventItems, ...taskItems].slice(0, 1000);
+  }
+
   async function disconnect() {
     const s = await load();
     if (s.refresh) await fetch(`${at.revoke}?token=${encodeURIComponent(lock.unlock(s.refresh))}`, { method: "POST" }).catch(() => {});
@@ -136,7 +189,7 @@ function createGoogle({ file, lock, client, openBrowser, fetch = globalThis.fetc
     return view();
   }
 
-  return { view, connect, disconnect, api, json, has: async (what) => has(await load(), what), available };
+  return { view, connect, disconnect, api, json, readCalendarAndTasks, has: async (what) => has(await load(), what), available };
 }
 
 module.exports = { createGoogle, SCOPES };
