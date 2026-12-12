@@ -14,7 +14,7 @@ See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it use
 
 You need 64-bit Windows 10 or 11 and about 6 GB of free space. A graphics card makes the AI much faster.
 
-1. Download `DAJ-0.2.6-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
+1. Download `DAJ-0.2.7-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
 2. In the `DAJ` folder, double-click **Get the AI model**. It downloads the AI once, about 3.3 GB. After that, DAJ works offline.
 3. Double-click **DAJ**.
 
@@ -186,7 +186,7 @@ Each class page has a **Due dates** list, so you can see what's coming up. Click
 
 In the same **Add** window, under **Also put them in your planners**, DAJ can send every assignment to:
 
-- **Google Calendar and Google Tasks:** press **Connect Google** and sign in on Google's own page in your browser. DAJ makes a **DAJ due dates** calendar and a **DAJ assignments** task list, and only touches those.
+- **Google Calendar and Google Tasks** (coming in an update, once DAJ's Google sign-in is approved): press **Connect Google** and sign in on Google's own page in your browser. DAJ makes a **DAJ due dates** calendar and a **DAJ assignments** task list, and only touches those.
 - **iCloud Calendar** (shows on your iPhone, iPad and Mac): Apple has no sign-in button for apps, so make an app-specific password: open [your Apple Account](https://account.apple.com/account/manage), choose **Sign-In and Security**, then **App-Specific Passwords**, name it DAJ, and paste it into DAJ with your Apple ID email. DAJ keeps it locked on this computer. You can delete it at Apple any time.
 
 Every assignment gets an alert 1 week before and 1 day before it's due. When Halo moves a date, DAJ moves the event too. DAJ sends new and changed dates every 2 hours while it's open, and right after you add or refresh due dates. Apple's Reminders app can't be reached by other apps, so iPhone alerts come from the calendar instead.

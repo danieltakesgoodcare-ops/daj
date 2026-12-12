@@ -1,6 +1,13 @@
-DAJ now comes for Mac too (preview, Apple silicon). Version 0.2.5 brought a Semester menu with all your past classes, a General inquiries chat that reads every file, a copy of your class folders in Google Drive for Perplexity and NotebookLM, and DAJ now updates itself. Version 0.2.4 brought Auto, which picks the best AI model for each question. Version 0.2.3 brought due dates read from Halo by DAJ itself and a new tour video. Version 0.2.2 brought class chats that read your files, due dates from Halo and Canvas, a chat for the whole semester, and more AI models.
+Version 0.2.7 brings study tools for every class, Perplexity's Sonar in chat, and due dates sent to iCloud Calendar with alerts 1 week and 1 day before. Version 0.2.6 brought DAJ for Mac (preview, Apple silicon). Version 0.2.5 brought a Semester menu with all your past classes, a General inquiries chat that reads every file, a copy of your class folders in Google Drive for Perplexity and NotebookLM, and DAJ now updates itself. Version 0.2.4 brought Auto, which picks the best AI model for each question. Version 0.2.3 brought due dates read from Halo by DAJ itself and a new tour video. Version 0.2.2 brought class chats that read your files, due dates from Halo and Canvas, a chat for the whole semester, and more AI models.
 
 **[▶ Watch the tour](https://danieltakesgoodcare-ops.github.io/daj/)** · **[Join the Discord](https://discord.gg/xYjCWYP59t)**
+
+**New in 0.2.7**
+- **Study tools:** each class page has **Study guide**, **Flashcards**, **Practice quiz** and **Audio overview**, made from that class's files in a new chat. Type a topic or leave it empty to cover the whole class. The audio overview is read out by DAJ's voice and saved in the class's `Study tools` folder.
+- **Perplexity's Sonar (optional, online):** with an OpenRouter key and paid models ticked, pick Perplexity Sonar in chat. It searches the web and reads your class files, and lists the web pages it used under the answer.
+- **Due dates in your planners:** in a class's **Due dates**, **Add**, turn on **iCloud Calendar** with an app-specific password from your Apple Account. Every assignment shows on your iPhone, iPad and Mac with an alert 1 week before and 1 day before, and moves when Halo moves it.
+- **Coming next:** Google Calendar, Google Tasks and a Google Drive copy without the Drive app, through **Connect Google**. The buttons appear in an update once DAJ's Google sign-in is approved.
+- If you have 0.2.5 or 0.2.6 on Windows, this update installs itself.
 
 **New in 0.2.6**
 - **DAJ for Mac (preview):** download `DAJ-0.2.6-mac.zip`, for Macs with M1 or newer. Open `Mac - read me first.txt` inside it: drag DAJ to Applications, double-click **Get the AI model.command**, then right-click DAJ and choose Open the first time. The Mac app was built and opened on GitHub's Macs, but hasn't been tried on a real student's Mac yet, so tell us on Discord how it goes.
