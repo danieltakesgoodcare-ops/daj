@@ -6,6 +6,7 @@
 "use strict";
 const crypto = require("crypto");
 const fsp = require("fs/promises");
+const { parseIcs } = require("./calendar");
 
 const NAME = "DAJ due dates";
 const TASKS = "DAJ assignments";
@@ -147,6 +148,45 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
     await save();
     return c.calendar;
   }
+  async function readIcloudCalendarEvents({ now = new Date() } = {}) {
+    const c = (await load()).icloud;
+    if (!c?.password) throw fail("Connect iCloud Calendar in DAJ first.");
+    const find = (tag) => `<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><${tag}/></d:prop></d:propfind>`;
+    let r = await dav(c, `${ICLOUD}/`, "PROPFIND", find("d:current-user-principal"), { Depth: "0" });
+    let principal = hrefIn(await r.text(), "current-user-principal");
+    if (!principal) throw fail("iCloud didn't say where your calendars are.", 502);
+    const principalUrl = new URL(principal, `${ICLOUD}/`);
+    r = await dav(c, principalUrl.href, "PROPFIND", find("c:calendar-home-set"), { Depth: "0" });
+    const homePath = hrefIn(await r.text(), "calendar-home-set");
+    if (!homePath) throw fail("iCloud didn't say where your calendars are.", 502);
+    const home = new URL(homePath, principalUrl);
+    const props = `<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:resourcetype/><d:displayname/></d:prop></d:propfind>`;
+    r = await dav(c, home.href, "PROPFIND", props, { Depth: "1" });
+    if (!r.ok && r.status !== 207) throw fail(`iCloud couldn't list your calendars (${r.status}).`, 502);
+    const listing = await r.text();
+    const decode = (s) => String(s || "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&");
+    const responses = [...listing.matchAll(/<(?:\w+:)?response\b[^>]*>([\s\S]*?)<\/(?:\w+:)?response>/gi)].map((m) => m[1]);
+    const calendars = responses.map((block) => {
+      const href = /<(?:\w+:)?href\b[^>]*>([^<]+)<\//i.exec(block)?.[1];
+      const displayname = /<(?:\w+:)?displayname\b[^>]*>([\s\S]*?)<\//i.exec(block)?.[1];
+      return href ? { url: new URL(decode(href), home).href, name: decode(displayname || "Apple Calendar"), isCalendar: /<(?:\w+:)?calendar\b/i.test(block) } : null;
+    }).filter((x) => x?.isCalendar && x.url !== home.href);
+    const start = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    const end = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + 42));
+    const stamp = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+    const query = `<?xml version="1.0"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${stamp(start)}" end="${stamp(end)}"/></c:comp-filter><c:comp-filter name="VTODO"><c:time-range start="${stamp(start)}" end="${stamp(end)}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`;
+    const out = [];
+    for (const calendar of calendars) {
+      if (calendar.name.trim().toLowerCase() === NAME.toLowerCase() || /daj-due-dates\/?$/i.test(new URL(calendar.url).pathname)) continue;
+      const result = await dav(c, calendar.url, "REPORT", query, { Depth: "1" });
+      if (result.status === 404 || result.status === 410) continue; // a stale calendar can disappear between discovery and read
+      if (!result.ok && result.status !== 207) throw fail(`iCloud couldn't read ${calendar.name} (${result.status}).`, 502);
+      const xml = await result.text();
+      const data = [...xml.matchAll(/<(?:\w+:)?calendar-data\b[^>]*>([\s\S]*?)<\/(?:\w+:)?calendar-data>/gi)].map((m) => decode(m[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")));
+      for (const text of data) for (const event of parseIcs(text)) out.push({ ...event, source: "Apple Calendar" });
+    }
+    return out.slice(0, 3000);
+  }
   async function icloudSync(list) {
     const s = await load();
     const c = s.icloud;
@@ -233,7 +273,7 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
     return running;
   }
 
-  return { view, run, connectIcloud, disconnect, setGoogle };
+  return { view, run, connectIcloud, readIcloudCalendarEvents, disconnect, setGoogle };
 }
 
 module.exports = { createCalSync, icsEvent, idOf };
