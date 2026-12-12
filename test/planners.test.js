@@ -13,7 +13,7 @@ const { createCalSync, icsEvent, idOf } = require("../calsync");
 const lock = { lock: (t) => `locked:${t}`, unlock: (t) => t.replace(/^locked:/, "") };
 
 function pretend(t) {
-  const seen = { dead: new Set(), failPut: false, calendars: [], events: new Map(), lists: [], tasks: new Map(), folders: [], uploads: [], ical: new Map(), token: [], reports: [] };
+  const seen = { dead: new Set(), failPut: false, calendars: [], events: new Map(), lists: [], tasks: new Map(), folders: [], uploads: [], ical: new Map(), token: [], reads: [], reports: [] };
   const server = http.createServer((req, res) => {
     let body = "";
     req.on("data", (d) => { body += d; });

@@ -21,7 +21,11 @@
       ${g.available ? `<div class="planner-row"><b>Google Calendar and Google Tasks</b>
         ${g.connected && g.on ? `<span class="hint">On${g.email ? `, as ${esc(g.email)}` : ""}${g.last ? ` · last sent ${esc(when(g.last))}` : ""}. Tasks go in a <b>DAJ assignments</b> list.</span><button type="button" class="btn btn-ghost sm" data-plan-off="google">Turn off</button>`
         : `<span class="hint">Sign in with Google once, on Google's own page in your browser. Google is still reviewing DAJ, so its page may say it hasn't verified the app yet. That page lists what DAJ asks for. If you're happy with it, choose <b>Go to DAJ</b> (it may be under <b>Advanced</b>).</span><button type="button" class="btn btn-outline sm" data-google="calendar" ${busy ? "disabled" : ""}>${busy === "calendar" ? "Finish in your browser…" : "Connect Google"}</button>`}
-        ${g.problem ? `<p class="hint warn">${esc(g.problem)}</p>` : ""}</div>` : ""}
+        ${g.problem ? `<p class="hint warn">${esc(g.problem)}</p>` : ""}</div>
+        <div class="planner-row"><b>Show my Google Calendar and Tasks in DAJ</b>
+          ${g.read?.enabled ? `<span class="hint">On${g.email ? `, as ${esc(g.email)}` : ""}. DAJ reads the next six weeks of your primary calendar and open tasks with due dates. It does not change them.${g.read.last ? ` · last read ${esc(when(g.read.last))}` : ""}</span><button type="button" class="btn btn-ghost sm" data-google-read-off>Turn off</button>`
+            : `<span class="hint">Off by default. When turned on, DAJ reads your primary Google Calendar and open dated tasks for the next six weeks. It never changes them. Google will ask for read-only Calendar access and access to your Tasks.</span><button type="button" class="btn btn-outline sm" data-google-read-on ${busy ? "disabled" : ""}>${busy === "calendarRead" ? "Finish in your browser…" : g.read?.granted ? "Show my Google Calendar and Tasks" : "Connect Google Calendar and Tasks"}</button>`}
+          ${g.read?.error ? `<p class="hint warn">${esc(g.read.error)}</p>` : ""}</div>` : ""}
       <div class="planner-row"><b>iCloud Calendar</b> <span class="hint">(iPhone, iPad and Mac)</span>
         ${i.connected ? `<span class="hint">On, as ${esc(i.appleId)}${i.last ? ` · last sent ${esc(when(i.last))}` : ""}. Apple Calendar events and any reminders Apple exposes are also shown in DAJ${i.read?.last ? ` · last read ${esc(when(i.read.last))}` : ""}.</span><button type="button" class="btn btn-ghost sm" data-plan-off="icloud">Turn off</button>
           <label class="hint">Send DAJ due dates to <select id="icloudTargetCalendar" ${busy === "icloud-calendar" ? "disabled" : ""}><option value="">DAJ due dates (separate calendar)</option>${(icloudCalendars || []).map((c) => `<option value="${esc(c.url)}" ${c.url === i.targetCalendar ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label><span class="hint">Picking a calendar moves DAJ's due dates there. DAJ only updates or removes events that carry its own ID; your other events stay untouched.</span>`
@@ -51,7 +55,7 @@
     redraw();
     try {
       await post("/api/google/connect", { what });
-      note = what === "drive" ? "Google Drive is connected. Your class folders start uploading in a moment." : "Google is connected. Your due dates are on their way to Google Calendar and Tasks.";
+      note = what === "drive" ? "Google Drive is connected. Your class folders start uploading in a moment." : what === "calendarRead" ? "Google Calendar and Tasks are connected. DAJ is reading your events and dated tasks." : "Google is connected. Your due dates are on their way to Google Calendar and Tasks.";
     } catch (e) { note = e.message; }
     busy = "";
     redraw();
@@ -61,6 +65,16 @@
   document.addEventListener("click", async (e) => {
     const g = e.target.closest("[data-google]");
     if (g) return connectGoogle(g.dataset.google);
+    if (e.target.closest("[data-google-read-on]")) {
+      const state = await api("/api/planners").catch(() => null);
+      if (!state?.google?.read?.granted) return connectGoogle("calendarRead");
+      try { await post("/api/calendar/google", { enabled: true }); note = "Google Calendar and dated tasks are showing in DAJ."; } catch (err) { note = err.message; }
+      return drawPlanners();
+    }
+    if (e.target.closest("[data-google-read-off]")) {
+      try { await post("/api/calendar/google", { enabled: false }); note = "Google Calendar and Tasks are hidden in DAJ."; } catch (err) { note = err.message; }
+      return drawPlanners();
+    }
     if (e.target.closest("[data-google-off]")) {
       if (!confirm("Turn off Google for DAJ? DAJ stops copying to Google Drive and sending due dates to Google Calendar and Tasks. Everything already there stays there.")) return;
       await post("/api/google/disconnect").catch((err) => { note = err.message; });
