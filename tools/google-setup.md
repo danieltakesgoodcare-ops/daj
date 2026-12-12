@@ -16,10 +16,11 @@ Sign in to https://console.cloud.google.com with the Google account that should 
    - Home page: https://danieltakesgoodcare-ops.github.io/daj/
    - Privacy policy: https://danieltakesgoodcare-ops.github.io/daj/privacy.html
    - Authorized domain: `danieltakesgoodcare-ops.github.io`
-4. **Data access → Add or remove scopes**, add exactly these:
+4. **Data access → Add or remove scopes**, add these scopes:
    - `.../auth/drive.file` (only files DAJ made)
    - `.../auth/calendar.app.created` (only calendars DAJ made)
    - `.../auth/tasks` (task lists)
+   - `.../auth/calendar.events.readonly` (only if DAJ will offer the optional Google Calendar and Tasks read switch)
    - `openid`, `email`
 5. **Audience**: External, then **Publish app** (In production). Leave it in Testing and every sign-in expires after 7 days.
 6. **Clients → Create client → Desktop app**, named DAJ. Copy the client ID and secret into `google-client.json`:
@@ -39,6 +40,7 @@ Prepare for verification**. It asks for:
   - drive.file: "Uploads the class folders DAJ organizes on the user's computer to a DAJ School Folders folder in their Drive, so they can use them in Google's own tools. DAJ only sees files it created."
   - calendar.app.created: "Creates one DAJ due dates calendar and keeps the user's assignment due dates in it, with alerts 1 week and 1 day before. DAJ cannot see the user's other calendars."
   - tasks: "Creates one DAJ assignments task list and adds each assignment as a task with its due date. There is no narrower Tasks scope."
+  - calendar.events.readonly: "When the user turns on the optional Google Calendar and Tasks source, reads events from the user's primary calendar and dated open tasks for the next six weeks so they can see them in DAJ. The scope is read-only; DAJ never changes the user's events or tasks."
 - **A demo video** (unlisted YouTube) showing: DAJ → Connect Google → Google's consent page with the app name and the
   scopes, then the DAJ due dates calendar, the DAJ assignments list and the DAJ School Folders folder appearing.
 - The privacy policy already has the Limited Use sentence Google requires.
