@@ -6,7 +6,7 @@ can make their own client the same way.
 
 ## 1. The Google Cloud project (about 20 minutes)
 
-Sign in to https://console.cloud.google.com with the Google account that should own DAJ's Google app.
+Sign in to https://console.cloud.google.com with the Google account that already owns DAJ's Google app. Use that existing account; DAJ does not need a separate Gmail or Google account. Use the same account as the support and developer contact.
 
 1. Make a project called **DAJ**.
 2. **APIs and services → Library**: turn on **Google Drive API**, **Google Calendar API** and **Google Tasks API**.
@@ -22,9 +22,7 @@ Sign in to https://console.cloud.google.com with the Google account that should 
    - `.../auth/tasks` (task lists)
    - `openid`, `email`
 5. **Audience**: External, then **Publish app** (In production). Leave it in Testing and every sign-in expires after 7 days.
-6. **Clients → Create client → Desktop app**, named DAJ. Copy the client ID and secret into `google-client.json`:
-   `{"id": "....apps.googleusercontent.com", "secret": "GOCSPX-..."}`.
-   Google treats a desktop app's secret as public. It is fine in the repo and the app, and the sign-in still uses PKCE.
+6. **Clients → Create client → Desktop app**, named DAJ. Keep the client JSON private. Store it only in the local, git-ignored `google-client.json` and the GitHub Actions repository secret `GOOGLE_CLIENT_JSON`; never commit, paste, or log its contents.
 
 ## 2. Google's check (verification)
 
@@ -47,9 +45,9 @@ Google usually answers in a few days to a few weeks, sometimes with questions by
 
 ## 3. Ship it
 
-Put the client ID in `google-client.json`, bump the version and push a tag.
+Keep the client JSON only in the local, git-ignored `google-client.json` and in the repository secret `GOOGLE_CLIENT_JSON`. Bump the version and push a tag only with the owner's approval.
 
-To keep the ID and secret out of git, leave `google-client.json` empty in the repo and instead add a repository secret named
-`GOOGLE_CLIENT_JSON` (Settings → Secrets and variables → Actions) holding the whole `{"id": ..., "secret": ...}` text.
+Leave `google-client.json` out of git and add a repository secret named
+`GOOGLE_CLIENT_JSON` (Settings → Secrets and variables → Actions) holding the whole client JSON.
 The release workflow writes it into `google-client.json` before each build. The built app still contains it, as every desktop app's does. The Google buttons appear in Organize files
 (Drive) and in Add due dates (Calendar and Tasks).
