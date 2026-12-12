@@ -320,7 +320,7 @@ async function readOrganizer() {
 const shared = createShared({ dir: path.join(DATA_DIR, "shared") });
 const courses = createCourses({ getConfig: readOrganizer, shared });
 organizer.setLogDir(DATA_DIR); // DAJ_Copy_Log.csv: a record of every copy, kept out of your folders
-// Due dates from Halo (pasted), Canvas (its private calendar link) or .ics files. Kept only in DAJ's data folder.
+// Due dates from Halo, calendar links, .ics files, or optional Google and Apple calendar sources. Kept in DAJ's data folder.
 const calendars = createCalendars({ file: path.join(DATA_DIR, "calendars.json"), getConfig: readOrganizer });
 
 const organizerView = (config) => ({ config, kinds: organizer.KINDS });
@@ -744,9 +744,23 @@ async function handleApi(req, res, url) {
     await planners.disconnect("google");
     return send(res, 200, v);
   }
-  if (p === "/api/planners" && req.method === "GET") return send(res, 200, planners ? await planners.view() : {});
-  if (p === "/api/planners/icloud" && req.method === "POST") { const b = await readBody(req); return send(res, 200, await planners.connectIcloud(b.appleId, b.password)); }
-  if (p === "/api/planners/disconnect" && req.method === "POST") return send(res, 200, await planners.disconnect(String((await readBody(req)).which || "")));
+  if (p === "/api/planners" && req.method === "GET") {
+    const v = planners ? await planners.view() : {};
+    if (v.icloud) v.icloud.read = await calendars.icloudState();
+    return send(res, 200, v);
+  }
+  if (p === "/api/planners/icloud" && req.method === "POST") {
+    const b = await readBody(req);
+    const v = await planners.connectIcloud(b.appleId, b.password);
+    await calendars.connectIcloud().catch(() => {});
+    return send(res, 200, v);
+  }
+  if (p === "/api/planners/disconnect" && req.method === "POST") {
+    const which = String((await readBody(req)).which || "");
+    const v = await planners.disconnect(which);
+    if (which === "icloud") await calendars.disableIcloud();
+    return send(res, 200, v);
+  }
   if (p === "/api/planners/run" && req.method === "POST") { await planners.run(); return send(res, 200, await planners.view()); }
   if (p === "/api/organizer/mirror" && req.method === "GET") return send(res, 200, mirrored);
   if (p === "/api/organizer/mirror" && req.method === "POST") {
@@ -1143,13 +1157,15 @@ async function startServer(options) {
   inbox.start();
   mirrorSoon(60 * 1000);
   setInterval(() => mirrorSoon(0), 30 * 60 * 1000).unref?.();
-  // Due dates: Halo (in the desktop app) and calendar links are read again every few hours while DAJ is open.
+  // Due dates: Halo, links, Google and Apple calendars refresh every few hours while DAJ is open.
   calendars.setHalo(options.halo);
   if (options.googleClient?.id && options.lock && options.openBrowser) {
     google = createGoogle({ file: path.join(DATA_DIR, "google.json"), lock: options.lock, client: options.googleClient, openBrowser: options.openBrowser });
     gdrive = createDrive({ google, file: path.join(DATA_DIR, "google-drive.json") });
   }
   planners = createCalSync({ file: path.join(DATA_DIR, "planners.json"), google, lock: options.lock || null, items: () => calendars.itemsFor("@*") });
+  calendars.setIcloud(planners);
+  setTimeout(async () => { if ((await planners.view()).icloud.connected) await calendars.connectIcloud(); }, 15000).unref();
   setTimeout(() => planners.run().catch(() => {}), 60 * 1000).unref();
   setInterval(() => planners.run().catch(() => {}), 2 * 60 * 60 * 1000).unref();
   setTimeout(() => calendars.refresh().catch(() => {}), 15000).unref();

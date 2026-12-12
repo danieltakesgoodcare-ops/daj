@@ -211,6 +211,7 @@ In the same **Add** window, under **Also put them in your planners**, DAJ can se
 Every assignment gets an alert 1 week before and 1 day before it's due. When Halo moves a date, DAJ moves the event too. DAJ sends new and changed dates every 2 hours while it's open, and right after you add or refresh due dates. If someone deletes the DAJ calendar or task list, DAJ makes it again on the next send.
 
 - **Apple Reminders** (iPhone): Apple doesn't let apps on a computer write into Reminders, so a free Shortcut on the iPhone copies the **DAJ due dates** calendar into a **DAJ** list every morning. [How to add it (5 minutes)](https://danieltakesgoodcare-ops.github.io/daj/reminders.html).
+- **Apple Calendar in DAJ:** when iCloud Calendar is connected, DAJ also reads events from your other iCloud calendars and any VTODO reminders Apple exposes, for the next six weeks. It skips DAJ's own due-dates calendar, refreshes every few hours while DAJ is open, and keeps the last good copy if Apple can't be reached. Upgraded Reminders may not be available over CalDAV; other Reminders can be copied into an iCloud calendar with an iPhone Shortcut.
 
 DAJ's [privacy policy](https://danieltakesgoodcare-ops.github.io/daj/privacy.html) says what each connection sends, and where.
 

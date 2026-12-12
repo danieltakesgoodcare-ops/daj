@@ -1,4 +1,4 @@
-// Due dates: your school calendars in DAJ. Paste the due dates from Halo, add a calendar link (such as Canvas's Calendar Feed), or add an .ics file.
+// Due dates in DAJ: Halo, calendar links or .ics files, plus optional Google and Apple calendar sources.
 // Everything is kept in DAJ's data folder on this computer. DAJ never asks for or keeps your school password.
 "use strict";
 
@@ -45,10 +45,11 @@ function parseIcs(text) {
   const events = [];
   let cur = null;
   for (const line of lines) {
-    if (/^BEGIN:VEVENT\b/i.test(line)) { cur = {}; continue; }
-    if (/^END:VEVENT\b/i.test(line)) {
-      const start = cur && cur.DTSTART && icsDate(cur.DTSTART.value, cur.DTSTART.params);
-      if (start && cur.SUMMARY) {
+    if (/^BEGIN:(VEVENT|VTODO)\b/i.test(line)) { cur = { component: line.split(":")[1].toUpperCase() }; continue; }
+    if (/^END:(VEVENT|VTODO)\b/i.test(line)) {
+      const due = cur && (cur.DTSTART || cur.DUE);
+      const start = due && icsDate(due.value, due.params);
+      if (start && cur.SUMMARY && !(cur.component === "VTODO" && /^COMPLETED$/i.test(cur.STATUS?.value || ""))) {
         const end = cur.DTEND && icsDate(cur.DTEND.value, cur.DTEND.params);
         const e = { title: tidyTitle(unescapeIcs(cur.SUMMARY.value)), date: start.date };
         // An all-day event's end is the next day, so it only counts when it spans several days.
@@ -207,10 +208,11 @@ const hostOf = (url) => { try { return new URL(url).hostname; } catch { return "
 
 // ---------- the list you keep ----------
 
-function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () => new Date(), halo = null }) {
+function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () => new Date(), halo = null, icloud = null }) {
   let cache = null;
   let refreshing = null;
   let haloReader = halo; // { connect, read, disconnect } in the desktop app; null when DAJ runs without it
+  let icloudReader = icloud; // { view, readIcloudCalendarEvents } in the desktop app
   const load = async () => {
     if (cache) return cache;
     try {
@@ -257,15 +259,26 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
     }
     src.tried = now().toISOString();
   }
+  /** Read Apple Calendar events and server-exposed VTODOs; failed reads keep the last good copy. */
+  async function readIcloud(src) {
+    try {
+      src.events = (await icloudReader.readIcloudCalendarEvents({ now: now() })).slice(0, MAX_EVENTS);
+      src.read = now().toISOString();
+      src.error = "";
+    } catch (e) {
+      src.error = String(e.message || e).slice(0, 200);
+    }
+    src.tried = now().toISOString();
+  }
   /** Read links and Halo again when they haven't been read for a while. */
   async function refresh(force = false) {
     if (refreshing) return refreshing;
     refreshing = (async () => {
       const data = await load();
       const stale = (s) => force || !s.read || now() - new Date(s.tried || s.read) > STALE_MS;
-      const due = data.sources.filter((s) => (s.kind === "link" || (s.kind === "halo" && haloReader && !s.signedOut)) && stale(s));
+      const due = data.sources.filter((s) => (s.kind === "link" || (s.kind === "halo" && haloReader && !s.signedOut) || (s.kind === "icloud" && icloudReader)) && stale(s));
       if (!due.length) return;
-      await Promise.all(due.map((s) => (s.kind === "halo" ? readHalo(s) : readFeed(s))));
+      await Promise.all(due.map((s) => (s.kind === "halo" ? readHalo(s) : s.kind === "icloud" ? readIcloud(s) : readFeed(s))));
       await save();
     })().finally(() => { refreshing = null; });
     return refreshing;
@@ -284,6 +297,28 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
     await save();
     if (src.error) throw fail(src.error);
     return src;
+  }
+  /** Add the connected iCloud calendars as a source in DAJ's general calendar. */
+  async function connectIcloud() {
+    if (!icloudReader) throw fail("Apple Calendar reading works in the DAJ app.");
+    if (!(await icloudReader.view()).icloud?.connected) return null;
+    const data = await load();
+    let src = data.sources.find((s) => s.kind === "icloud");
+    if (!src) { src = { id: "icloud", kind: "icloud", name: "Apple Calendar", code: "", added: now().toISOString(), events: [] }; data.sources.unshift(src); }
+    await readIcloud(src);
+    await save();
+    return src;
+  }
+  async function disableIcloud() {
+    const data = await load();
+    data.sources = data.sources.filter((s) => s.kind !== "icloud");
+    await save();
+  }
+  async function icloudState() {
+    const data = await load();
+    const src = data.sources.find((s) => s.kind === "icloud");
+    const p = await icloudReader?.view().catch(() => null);
+    return { available: !!p?.icloud?.connected, connected: !!p?.icloud?.connected, enabled: !!src, last: src?.read || "", error: src?.error || "", count: src?.events?.length || 0 };
   }
 
   /** Add a calendar link, or pasted text or an .ics file. Items with no class in them go to `code`, the class you added them for. */
@@ -358,6 +393,7 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
       recent: items.filter((e) => (e.end || e.date).slice(0, 10) < today && e.date.slice(0, 10) >= lately).slice(-20),
       sources: data.sources.map((s) => ({ id: s.id, kind: s.kind, name: s.name, code: s.code, count: (s.events || []).length, read: s.read || s.added, error: s.error || "", host: s.url ? hostOf(s.url) : "" })),
       halo: { available: !!haloReader, connected: data.sources.some((s) => s.kind === "halo" && !s.signedOut) },
+      icloud: await icloudState(),
     };
   }
 
@@ -396,7 +432,7 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
     return `Today is ${DAY_NAMES[today.getDay()]}, ${MONTH_NAMES[today.getMonth()]} ${today.getDate()}, ${today.getFullYear()}. Due dates and events from my school calendars:\n\n${parts.join("\n\n")}`;
   }
 
-  return { add, remove, refresh, view, itemsFor, forChat, connectHalo, setHalo: (h) => { haloReader = h || null; } };
+  return { add, remove, refresh, view, itemsFor, forChat, connectHalo, connectIcloud, disableIcloud, icloudState, setHalo: (h) => { haloReader = h || null; }, setIcloud: (p) => { icloudReader = p || null; } };
 }
 
 /** Download a calendar link: https only, at most 3 MB, given up after 20 seconds. */
