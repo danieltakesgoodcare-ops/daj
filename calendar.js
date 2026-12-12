@@ -1,4 +1,4 @@
-// Due dates in DAJ: Halo, calendar links or .ics files, plus optional Google and Apple calendar sources.
+// Due dates: your school calendars in DAJ. Paste the due dates from Halo, add a calendar link (such as Canvas's Calendar Feed), or add an .ics file.
 // Everything is kept in DAJ's data folder on this computer. DAJ never asks for or keeps your school password.
 "use strict";
 
@@ -208,10 +208,11 @@ const hostOf = (url) => { try { return new URL(url).hostname; } catch { return "
 
 // ---------- the list you keep ----------
 
-function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () => new Date(), halo = null, icloud = null }) {
+function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () => new Date(), halo = null, google = null, icloud = null }) {
   let cache = null;
   let refreshing = null;
   let haloReader = halo; // { connect, read, disconnect } in the desktop app; null when DAJ runs without it
+  let googleReader = google; // { has, readCalendarAndTasks } in the desktop app
   let icloudReader = icloud; // { view, readIcloudCalendarEvents } in the desktop app
   const load = async () => {
     if (cache) return cache;
@@ -259,6 +260,17 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
     }
     src.tried = now().toISOString();
   }
+  /** Read only the user's own Google events and dated, open tasks. Failed reads keep the last good copy. */
+  async function readGoogle(src) {
+    try {
+      src.events = (await googleReader.readCalendarAndTasks({ now: now() })).slice(0, MAX_EVENTS);
+      src.read = now().toISOString();
+      src.error = "";
+    } catch (e) {
+      src.error = String(e.message || e).slice(0, 200);
+    }
+    src.tried = now().toISOString();
+  }
   /** Read Apple Calendar events and server-exposed VTODOs; failed reads keep the last good copy. */
   async function readIcloud(src) {
     try {
@@ -276,9 +288,9 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
     refreshing = (async () => {
       const data = await load();
       const stale = (s) => force || !s.read || now() - new Date(s.tried || s.read) > STALE_MS;
-      const due = data.sources.filter((s) => (s.kind === "link" || (s.kind === "halo" && haloReader && !s.signedOut) || (s.kind === "icloud" && icloudReader)) && stale(s));
+      const due = data.sources.filter((s) => (s.kind === "link" || (s.kind === "halo" && haloReader && !s.signedOut) || (s.kind === "google" && googleReader) || (s.kind === "icloud" && icloudReader)) && stale(s));
       if (!due.length) return;
-      await Promise.all(due.map((s) => (s.kind === "halo" ? readHalo(s) : s.kind === "icloud" ? readIcloud(s) : readFeed(s))));
+      await Promise.all(due.map((s) => s.kind === "halo" ? readHalo(s) : s.kind === "google" ? readGoogle(s) : s.kind === "icloud" ? readIcloud(s) : readFeed(s)));
       await save();
     })().finally(() => { refreshing = null; });
     return refreshing;
@@ -298,15 +310,39 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
     if (src.error) throw fail(src.error);
     return src;
   }
-  /** Add the connected iCloud calendars as a source in DAJ's general calendar. */
+
+  /** Turn the optional Google read source on after the user grants its incremental scope. */
+  async function connectGoogle() {
+    if (!googleReader) throw fail("Google Calendar and Tasks reading works in the DAJ app.");
+    if (!(await googleReader.has("calendarRead"))) throw fail("Google hasn't granted the Calendar read access DAJ needs.");
+    const data = await load();
+    let src = data.sources.find((s) => s.kind === "google");
+    if (!src) { src = { id: "google", kind: "google", name: "Google Calendar and Tasks", code: "", added: now().toISOString(), events: [] }; data.sources.unshift(src); }
+    await readGoogle(src);
+    await save();
+    if (src.error) throw fail(src.error);
+    return src;
+  }
+  async function disableGoogle() {
+    const data = await load();
+    data.sources = data.sources.filter((s) => s.kind !== "google");
+    await save();
+  }
+  async function googleState() {
+    const data = await load();
+    const src = data.sources.find((s) => s.kind === "google");
+    const g = await googleReader?.view().catch(() => null);
+    return { available: !!g?.available, connected: !!g?.connected, granted: !!g?.calendarRead, enabled: !!src, last: src?.read || "", error: src?.error || "", count: src?.events?.length || 0 };
+  }
   async function connectIcloud() {
-    if (!icloudReader) throw fail("Apple Calendar reading works in the DAJ app.");
-    if (!(await icloudReader.view()).icloud?.connected) return null;
+    if (!icloudReader) throw fail("iCloud Calendar reading works in the DAJ app.");
+    if (!(await icloudReader.view()).icloud?.connected) throw fail("Connect iCloud Calendar in DAJ first.");
     const data = await load();
     let src = data.sources.find((s) => s.kind === "icloud");
     if (!src) { src = { id: "icloud", kind: "icloud", name: "Apple Calendar", code: "", added: now().toISOString(), events: [] }; data.sources.unshift(src); }
     await readIcloud(src);
     await save();
+    if (src.error) throw fail(src.error);
     return src;
   }
   async function disableIcloud() {
@@ -317,8 +353,8 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
   async function icloudState() {
     const data = await load();
     const src = data.sources.find((s) => s.kind === "icloud");
-    const p = await icloudReader?.view().catch(() => null);
-    return { available: !!p?.icloud?.connected, connected: !!p?.icloud?.connected, enabled: !!src, last: src?.read || "", error: src?.error || "", count: src?.events?.length || 0 };
+    const v = await icloudReader?.view().catch(() => null);
+    return { available: !!v?.icloud?.available, connected: !!v?.icloud?.connected, enabled: !!src, last: src?.read || "", error: src?.error || "", count: src?.events?.length || 0 };
   }
 
   /** Add a calendar link, or pasted text or an .ics file. Items with no class in them go to `code`, the class you added them for. */
@@ -393,6 +429,7 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
       recent: items.filter((e) => (e.end || e.date).slice(0, 10) < today && e.date.slice(0, 10) >= lately).slice(-20),
       sources: data.sources.map((s) => ({ id: s.id, kind: s.kind, name: s.name, code: s.code, count: (s.events || []).length, read: s.read || s.added, error: s.error || "", host: s.url ? hostOf(s.url) : "" })),
       halo: { available: !!haloReader, connected: data.sources.some((s) => s.kind === "halo" && !s.signedOut) },
+      google: await googleState(),
       icloud: await icloudState(),
     };
   }
@@ -432,7 +469,7 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
     return `Today is ${DAY_NAMES[today.getDay()]}, ${MONTH_NAMES[today.getMonth()]} ${today.getDate()}, ${today.getFullYear()}. Due dates and events from my school calendars:\n\n${parts.join("\n\n")}`;
   }
 
-  return { add, remove, refresh, view, itemsFor, forChat, connectHalo, connectIcloud, disableIcloud, icloudState, setHalo: (h) => { haloReader = h || null; }, setIcloud: (p) => { icloudReader = p || null; } };
+  return { add, remove, refresh, view, itemsFor, forChat, connectHalo, connectGoogle, disableGoogle, googleState, connectIcloud, disableIcloud, icloudState, setHalo: (h) => { haloReader = h || null; }, setGoogle: (g) => { googleReader = g || null; }, setIcloud: (p) => { icloudReader = p || null; } };
 }
 
 /** Download a calendar link: https only, at most 3 MB, given up after 20 seconds. */

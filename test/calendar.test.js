@@ -82,14 +82,14 @@ test("only https and webcal links count as calendar links", () => {
   assert.equal(feedUrl("Topic 3 Quiz due Dec 13"), "");
 });
 
-function setup(t, fetchText, icloud = null) {
+function setup(t, fetchText, google = null, icloud = null) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-calendar-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, "data", "calendars.json");
-  return { file, cal: createCalendars({ file, getConfig: async () => config, fetchText, now: () => NOW, icloud }) };
+  return { file, cal: createCalendars({ file, getConfig: async () => config, fetchText, now: () => NOW, google, icloud }) };
 }
 
-test("Apple calendar source reuses its connection and keeps the last good events after a 401", async (t) => {
+test("Apple Calendar source reuses its connection and keeps its last good events after a read error", async (t) => {
   let failRead = false;
   const icloud = {
     view: async () => ({ icloud: { connected: true } }),
@@ -98,7 +98,7 @@ test("Apple calendar source reuses its connection and keeps the last good events
       return [{ title: "Apple calendar event", date: "2026-12-12", source: "Apple Calendar" }];
     },
   };
-  const { cal } = setup(t, undefined, icloud);
+  const { cal } = setup(t, undefined, null, icloud);
   await cal.connectIcloud();
   assert.equal((await cal.itemsFor("@*"))[0].title, "Apple calendar event");
   assert.equal((await cal.itemsFor("@*"))[0].sourceKind, "icloud");
@@ -107,6 +107,29 @@ test("Apple calendar source reuses its connection and keeps the last good events
   assert.equal((await cal.itemsFor("@*"))[0].title, "Apple calendar event");
   assert.match((await cal.view("@*")).sources[0].error, /app-specific password/);
   await cal.disableIcloud();
+  assert.deepEqual(await cal.itemsFor("@*"), []);
+});
+
+test("Google calendar source is opt-in and keeps its last good events after a read error", async (t) => {
+  let failRead = false;
+  const google = {
+    view: async () => ({ available: true, connected: true, calendarRead: true }),
+    has: async () => true,
+    readCalendarAndTasks: async () => {
+      if (failRead) throw new Error("Google signed DAJ out. Connect Google again.");
+      return [{ title: "Primary calendar event", date: "2026-12-12", source: "Google Calendar" }];
+    },
+  };
+  const { cal } = setup(t, undefined, google);
+  assert.equal((await cal.googleState()).enabled, false, "the source starts off");
+  await cal.connectGoogle();
+  assert.equal((await cal.itemsFor("@*"))[0].title, "Primary calendar event");
+  assert.equal((await cal.itemsFor("@*"))[0].sourceKind, "google");
+  failRead = true;
+  await cal.refresh(true);
+  assert.equal((await cal.itemsFor("@*"))[0].title, "Primary calendar event");
+  assert.match((await cal.view("@*" )).sources[0].error, /Connect Google again/);
+  await cal.disableGoogle();
   assert.deepEqual(await cal.itemsFor("@*"), []);
 });
 
