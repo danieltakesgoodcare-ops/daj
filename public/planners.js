@@ -17,7 +17,7 @@
       <p class="hint">Each assignment becomes an event in a <b>DAJ due dates</b> calendar, with an alert 1 week before and 1 day before. When Halo moves a date, DAJ moves it too. Your other calendars are never touched.</p>
       ${g.available ? `<div class="planner-row"><b>Google Calendar and Google Tasks</b>
         ${g.connected && g.on ? `<span class="hint">On${g.email ? `, as ${esc(g.email)}` : ""}${g.last ? ` · last sent ${esc(when(g.last))}` : ""}. Tasks go in a <b>DAJ assignments</b> list.</span><button type="button" class="btn btn-ghost sm" data-plan-off="google">Turn off</button>`
-        : `<span class="hint">Sign in with Google once, on Google's own page in your browser. While Google is still checking DAJ, its page says it hasn't verified the app: press <b>Advanced</b>, then <b>Go to DAJ</b>.</span><button type="button" class="btn btn-outline sm" data-google="calendar" ${busy ? "disabled" : ""}>${busy === "calendar" ? "Finish in your browser…" : "Connect Google"}</button>`}
+        : `<span class="hint">Sign in with Google once, on Google's own page in your browser. Google is still reviewing DAJ, so its page may say it hasn't verified the app yet. That page lists what DAJ asks for. If you're happy with it, choose <b>Advanced</b>, then <b>Go to DAJ</b>.</span><button type="button" class="btn btn-outline sm" data-google="calendar" ${busy ? "disabled" : ""}>${busy === "calendar" ? "Finish in your browser…" : "Connect Google"}</button>`}
         ${g.problem ? `<p class="hint warn">${esc(g.problem)}</p>` : ""}</div>` : ""}
       <div class="planner-row"><b>iCloud Calendar</b> <span class="hint">(iPhone, iPad and Mac)</span>
         ${i.connected ? `<span class="hint">On, as ${esc(i.appleId)}${i.last ? ` · last sent ${esc(when(i.last))}` : ""}.</span><button type="button" class="btn btn-ghost sm" data-plan-off="icloud">Turn off</button>`
@@ -37,13 +37,13 @@
     const m = await api("/api/organizer/mirror").catch(() => ({}));
     box.innerHTML = `<div class="planner-row"><b>Google Drive</b>
       ${g.drive ? `<span class="hint">On${g.email ? `, as ${esc(g.email)}` : ""}. DAJ uploads every organized file to <b>DAJ School Folders</b> in your Drive, with the same folders, after each sort and every 30 minutes. It can only see the files it put there.${m.drive ? ` ${m.drive.total} files are there.` : ""}</span><button type="button" class="btn btn-ghost sm" data-google-off>Turn off</button>`
-      : `<span class="hint">No Google Drive app on this computer? Sign in with Google once, and DAJ uploads your class folders to Drive by itself. While Google is still checking DAJ, its page says it hasn't verified the app: press <b>Advanced</b>, then <b>Go to DAJ</b>.</span><button type="button" class="btn btn-outline sm" data-google="drive" ${busy ? "disabled" : ""}>${busy === "drive" ? "Finish in your browser…" : "Connect Google Drive"}</button>`}</div>`;
+      : `<span class="hint">No Google Drive app on this computer? Sign in with Google once, and DAJ uploads your class folders to Drive by itself. Google is still reviewing DAJ, so its page may say it hasn't verified the app yet. That page lists what DAJ asks for. If you're happy with it, choose <b>Advanced</b>, then <b>Go to DAJ</b>.</span><button type="button" class="btn btn-outline sm" data-google="drive" ${busy ? "disabled" : ""}>${busy === "drive" ? "Finish in your browser…" : "Connect Google Drive"}</button>`}</div>`;
   }
   window.drawGdrive = drawGdrive;
 
   async function connectGoogle(what) {
     busy = what;
-    note = "Google's sign-in page opened in your browser. Pick your account and allow DAJ, then come back here. If Google says it hasn't verified DAJ, press Advanced, then Go to DAJ.";
+    note = "Google's sign-in page opened in your browser. Pick your account and allow DAJ, then come back here. Google is still reviewing DAJ, so if its page says it hasn't verified the app, check what DAJ asks for there, and if you're happy with it, choose Advanced, then Go to DAJ.";
     redraw();
     try {
       await post("/api/google/connect", { what });

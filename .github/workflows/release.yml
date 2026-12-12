@@ -46,6 +46,12 @@ jobs:
             & "$env:SystemRoot\System32\tar.exe" -x -f "$w\$name.tar.bz2" -C "$w\voice"
             if ($LASTEXITCODE) { throw "Couldn't unpack $name." }
           }
+      # DAJ's Google sign-in key lives in the repo secret GOOGLE_CLIENT_JSON, not in git. Without it the Google buttons stay hidden.
+      - name: Add Google's sign-in key
+        env:
+          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+        run: |
+          if ($env:GOOGLE_CLIENT_JSON) { $c = $env:GOOGLE_CLIENT_JSON | ConvertFrom-Json; if (-not $c.id) { throw "GOOGLE_CLIENT_JSON has no id." }; Set-Content google-client.json $env:GOOGLE_CLIENT_JSON -NoNewline; "Google sign-in is on." } else { "No GOOGLE_CLIENT_JSON secret, so Google sign-in stays off." }
       - name: Build
         run: |
           $ErrorActionPreference = 'Stop'
@@ -98,6 +104,11 @@ jobs:
           cmake -S "$s" -B "$s/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_METAL_EMBED_LIBRARY=ON -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF > "$RUNNER_TEMP/cmake.log" || { tail -20 "$RUNNER_TEMP/cmake.log" | sed 's/^/::error::/'; exit 1; }
           cmake --build "$s/build" --config Release -j 4 --target whisper-cli > "$RUNNER_TEMP/make.log" 2>&1 || { grep -i error "$RUNNER_TEMP/make.log" | head -10 | sed 's/^/::error::/'; exit 1; }
           cp "$s/build/bin/whisper-cli" "$RUNNER_TEMP/parts/whisper/"
+      - name: Add Google's sign-in key
+        env:
+          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+        run: |
+          if [ -n "$GOOGLE_CLIENT_JSON" ]; then printf '%s' "$GOOGLE_CLIENT_JSON" > google-client.json; node -e 'if (!require("./google-client.json").id) process.exit(1)' || { echo "::error::GOOGLE_CLIENT_JSON has no id."; exit 1; }; echo "Google sign-in is on."; else echo "No GOOGLE_CLIENT_JSON secret, so Google sign-in stays off."; fi
       - name: Build
         run: |
           set -eu

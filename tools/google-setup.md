@@ -47,5 +47,9 @@ Google usually answers in a few days to a few weeks, sometimes with questions by
 
 ## 3. Ship it
 
-Put the client ID in `google-client.json`, bump the version and push a tag. The Google buttons appear in Organize files
+Put the client ID in `google-client.json`, bump the version and push a tag.
+
+To keep the ID and secret out of git, leave `google-client.json` empty in the repo and instead add a repository secret named
+`GOOGLE_CLIENT_JSON` (Settings → Secrets and variables → Actions) holding the whole `{"id": ..., "secret": ...}` text.
+The release workflow writes it into `google-client.json` before each build. The built app still contains it, as every desktop app's does. The Google buttons appear in Organize files
 (Drive) and in Add due dates (Calendar and Tasks).
