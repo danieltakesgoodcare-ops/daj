@@ -755,6 +755,8 @@ async function handleApi(req, res, url) {
     await calendars.connectIcloud().catch(() => {});
     return send(res, 200, v);
   }
+  if (p === "/api/planners/icloud/calendars" && req.method === "GET") return send(res, 200, await planners.listIcloudCalendars());
+  if (p === "/api/planners/icloud-calendar" && req.method === "POST") return send(res, 200, await planners.setIcloudCalendar(String((await readBody(req)).calendar || "")));
   if (p === "/api/planners/disconnect" && req.method === "POST") {
     const which = String((await readBody(req)).which || "");
     const v = await planners.disconnect(which);

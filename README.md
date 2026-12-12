@@ -212,6 +212,7 @@ Every assignment gets an alert 1 week before and 1 day before it's due. When Hal
 
 - **Apple Reminders** (iPhone): Apple doesn't let apps on a computer write into Reminders, so a free Shortcut on the iPhone copies the **DAJ due dates** calendar into a **DAJ** list every morning. [How to add it (5 minutes)](https://danieltakesgoodcare-ops.github.io/daj/reminders.html).
 - **Apple Calendar in DAJ:** when iCloud Calendar is connected, DAJ also reads events from your other iCloud calendars and any VTODO reminders Apple exposes, for the next six weeks. It skips DAJ's own due-dates calendar, refreshes every few hours while DAJ is open, and keeps the last good copy if Apple can't be reached. Upgraded Reminders may not be available over CalDAV; other Reminders can be copied into an iCloud calendar with an iPhone Shortcut.
+- **Choose where iCloud due dates go:** by default they stay in **DAJ due dates**. In the same planner row, pick another iCloud calendar to move them there. DAJ marks its own events and only updates or removes those; Google continues to use DAJ's separate calendar.
 
 DAJ's [privacy policy](https://danieltakesgoodcare-ops.github.io/daj/privacy.html) says what each connection sends, and where.
 

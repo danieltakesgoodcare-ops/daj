@@ -6,6 +6,7 @@
   const when = (iso) => (iso ? new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "");
   let note = "";
   let busy = "";
+  let icloudCalendars = null;
 
   async function drawPlanners() {
     const box = document.getElementById("planners");
@@ -13,14 +14,17 @@
     const v = await api("/api/planners").catch(() => null);
     if (!v?.icloud) { box.innerHTML = ""; return; }
     const g = v.google, i = v.icloud;
+    if (i.connected && icloudCalendars === null) icloudCalendars = await api("/api/planners/icloud/calendars").catch(() => []);
+    if (!i.connected) icloudCalendars = null;
     box.innerHTML = `<h3>Also put them in your planners</h3>
-      <p class="hint">Each assignment becomes an event in a <b>DAJ due dates</b> calendar, with an alert 1 week before and 1 day before. When Halo moves a date, DAJ moves it too. Your other calendars are never touched.</p>
+      <p class="hint">By default, assignments go in a <b>DAJ due dates</b> calendar, with an alert 1 week before and 1 day before. You can choose another iCloud calendar below. DAJ updates or removes only its own events.</p>
       ${g.available ? `<div class="planner-row"><b>Google Calendar and Google Tasks</b>
         ${g.connected && g.on ? `<span class="hint">On${g.email ? `, as ${esc(g.email)}` : ""}${g.last ? ` · last sent ${esc(when(g.last))}` : ""}. Tasks go in a <b>DAJ assignments</b> list.</span><button type="button" class="btn btn-ghost sm" data-plan-off="google">Turn off</button>`
         : `<span class="hint">Sign in with Google once, on Google's own page in your browser. Google is still reviewing DAJ, so its page may say it hasn't verified the app yet. That page lists what DAJ asks for. If you're happy with it, choose <b>Go to DAJ</b> (it may be under <b>Advanced</b>).</span><button type="button" class="btn btn-outline sm" data-google="calendar" ${busy ? "disabled" : ""}>${busy === "calendar" ? "Finish in your browser…" : "Connect Google"}</button>`}
         ${g.problem ? `<p class="hint warn">${esc(g.problem)}</p>` : ""}</div>` : ""}
       <div class="planner-row"><b>iCloud Calendar</b> <span class="hint">(iPhone, iPad and Mac)</span>
-        ${i.connected ? `<span class="hint">On, as ${esc(i.appleId)}${i.last ? ` · last sent ${esc(when(i.last))}` : ""}. Apple Calendar events and any reminders Apple exposes are also shown in DAJ${i.read?.last ? ` · last read ${esc(when(i.read.last))}` : ""}.</span><button type="button" class="btn btn-ghost sm" data-plan-off="icloud">Turn off</button>`
+        ${i.connected ? `<span class="hint">On, as ${esc(i.appleId)}${i.last ? ` · last sent ${esc(when(i.last))}` : ""}. Apple Calendar events and any reminders Apple exposes are also shown in DAJ${i.read?.last ? ` · last read ${esc(when(i.read.last))}` : ""}.</span><button type="button" class="btn btn-ghost sm" data-plan-off="icloud">Turn off</button>
+          <label class="hint">Send DAJ due dates to <select id="icloudTargetCalendar" ${busy === "icloud-calendar" ? "disabled" : ""}><option value="">DAJ due dates (separate calendar)</option>${(icloudCalendars || []).map((c) => `<option value="${esc(c.url)}" ${c.url === i.targetCalendar ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label><span class="hint">Picking a calendar moves DAJ's due dates there. DAJ only updates or removes events that carry its own ID; your other events stay untouched.</span>`
         : `<p class="hint">Apple doesn't have a sign-in button for apps. Instead: open <a href="https://account.apple.com/account/manage" target="_blank" rel="noopener">your Apple Account</a>, choose <b>Sign-In and Security</b>, then <b>App-Specific Passwords</b>, make one called DAJ, and paste it here. DAJ keeps it locked on this computer, and you can delete it at Apple any time.</p>
           <div class="planner-icloud"><input id="icloudId" type="email" placeholder="Apple ID email" aria-label="Apple ID email" autocomplete="off" /><input id="icloudPass" type="password" placeholder="abcd-efgh-ijkl-mnop" aria-label="App-specific password" autocomplete="off" /><button type="button" class="btn btn-outline sm" data-icloud ${busy ? "disabled" : ""}>${busy === "icloud" ? "Checking…" : "Connect iCloud"}</button></div>`}
         ${i.problem ? `<p class="hint warn">${esc(i.problem)}</p>` : ""}${i.read?.error ? `<p class="hint warn">Apple Calendar: ${esc(i.read.error)}</p>` : ""}</div>
@@ -63,12 +67,12 @@
       return redraw();
     }
     const off = e.target.closest("[data-plan-off]");
-    if (off) { await post("/api/planners/disconnect", { which: off.dataset.planOff }).catch((err) => { note = err.message; }); note = "Turned off. Events already sent stay in that calendar."; return drawPlanners(); }
+    if (off) { await post("/api/planners/disconnect", { which: off.dataset.planOff }).catch((err) => { note = err.message; }); if (off.dataset.planOff === "icloud") icloudCalendars = null; note = "Turned off. Events already sent stay in that calendar."; return drawPlanners(); }
     if (e.target.closest("[data-icloud]")) {
       busy = "icloud";
       const id = document.getElementById("icloudId").value, pass = document.getElementById("icloudPass").value;
       drawPlanners();
-      try { await post("/api/planners/icloud", { appleId: id, password: pass }); note = "iCloud is connected. A DAJ due dates calendar will show on your iPhone shortly."; } catch (err) { note = err.message; }
+      try { await post("/api/planners/icloud", { appleId: id, password: pass }); icloudCalendars = null; note = "iCloud is connected. A DAJ due dates calendar will show on your iPhone shortly."; } catch (err) { note = err.message; }
       busy = "";
       return drawPlanners();
     }
@@ -78,6 +82,17 @@
       try { await post("/api/planners/run"); note = "Sent. New and changed due dates are in your planners."; } catch (err) { note = err.message; }
       return drawPlanners();
     }
+  });
+  document.addEventListener("change", async (e) => {
+    if (!e.target.matches("#icloudTargetCalendar")) return;
+    const calendar = e.target.value;
+    busy = "icloud-calendar";
+    note = "Moving DAJ's due dates to the selected calendar…";
+    drawPlanners();
+    try { await post("/api/planners/icloud-calendar", { calendar }); note = "DAJ's due dates are now in the selected calendar."; }
+    catch (err) { note = err.message; }
+    busy = "";
+    await drawPlanners();
   });
   // Show the current state whenever the due dates window opens.
   new MutationObserver(() => { if (document.getElementById("dueDialog")?.open) drawPlanners(); }).observe(document.getElementById("dueDialog"), { attributes: true, attributeFilter: ["open"] });

@@ -8,12 +8,12 @@ const path = require("node:path");
 const http = require("node:http");
 const { createGoogle } = require("../google");
 const { createDrive } = require("../gdrive");
-const { createCalSync, icsEvent } = require("../calsync");
+const { createCalSync, icsEvent, idOf } = require("../calsync");
 
 const lock = { lock: (t) => `locked:${t}`, unlock: (t) => t.replace(/^locked:/, "") };
 
 function pretend(t) {
-  const seen = { dead: new Set(), calendars: [], events: new Map(), lists: [], tasks: new Map(), folders: [], uploads: [], ical: new Map(), token: [], reports: [] };
+  const seen = { dead: new Set(), failPut: false, calendars: [], events: new Map(), lists: [], tasks: new Map(), folders: [], uploads: [], ical: new Map(), token: [], reports: [] };
   const server = http.createServer((req, res) => {
     let body = "";
     req.on("data", (d) => { body += d; });
@@ -52,6 +52,18 @@ function pretend(t) {
           seen.reports.push({ path: u.pathname, body });
           if (u.pathname.endsWith("/gone/")) { res.writeHead(404); return res.end(); }
         }
+        if (req.method === "GET") {
+          const value = seen.ical.get(u.pathname);
+          if (!value) { res.writeHead(404); return res.end(); }
+          res.writeHead(200, { "Content-Type": "text/calendar" });
+          return res.end(value);
+        }
+        if (req.method === "DELETE") {
+          if (!seen.ical.has(u.pathname)) { res.writeHead(404); return res.end(); }
+          seen.ical.delete(u.pathname);
+          res.writeHead(204); return res.end();
+        }
+        if (req.method === "PUT" && seen.failPut) { res.writeHead(500); return res.end(); }
         res.writeHead(req.method === "MKCALENDAR" ? 201 : req.method === "PUT" ? 201 : 207, { "Content-Type": "application/xml" });
         if (req.method === "PROPFIND" && u.pathname === "/ical/") return res.end(`<d:multistatus xmlns:d="DAV:"><d:response><d:propstat><d:prop><d:current-user-principal><d:href>/ical/123/principal/</d:href></d:current-user-principal></d:prop></d:propstat></d:response></d:multistatus>`);
         if (req.method === "PROPFIND" && u.pathname === "/ical/123/calendars/" && req.headers.depth === "1") return res.end(`<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/ical/123/calendars/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype><d:displayname>Calendars</d:displayname></d:prop></d:propstat></d:response><d:response><d:href>/ical/123/calendars/personal/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>Personal</d:displayname></d:prop></d:propstat></d:response><d:response><d:href>/ical/123/calendars/daj-due-dates/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>DAJ due dates</d:displayname></d:prop></d:propstat></d:response><d:response><d:href>/ical/123/calendars/gone/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>Removed calendar</d:displayname></d:prop></d:propstat></d:response></d:multistatus>`);
@@ -187,6 +199,56 @@ test("iCloud reading discovers calendars, skips DAJ's calendar, ignores a missin
   fs.writeFileSync(badFile, JSON.stringify({ icloud: { appleId: "me@icloud.com", password: lock.lock("wrong"), events: {} } }));
   const bad = createCalSync({ file: badFile, lock, items: async () => [], urls: { icloud: `${base}/ical` } });
   await assert.rejects(bad.readIcloudCalendarEvents(), /Apple didn't accept that Apple ID/);
+});
+
+test("iCloud calendar selection moves due dates and only edits or deletes DAJ-owned events", async (t) => {
+  const { base, seen } = await pretend(t);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-icloud-target-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "planners.json");
+  const date = (n) => new Date(Date.now() + n * 86400000).toLocaleDateString("en-CA");
+  let items = [{ title: "Personal calendar test", date: date(10), code: "BIO-181", source: "DAJ" }];
+  const id = idOf(items[0]);
+  const foreignPath = `/ical/123/calendars/personal/daj-${id}.ics`;
+  const foreign = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:someone-else@example.com\r\nSUMMARY:Existing personal event\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+  seen.ical.set(foreignPath, foreign);
+  fs.writeFileSync(file, JSON.stringify({ icloud: { appleId: "me@icloud.com", password: lock.lock("abcd-efgh-ijkl-mnop"), calendar: `${base}/ical/123/calendars/daj-due-dates/`, events: {} } }));
+  const plan = createCalSync({ file, lock, items: async () => items, urls: { icloud: `${base}/ical` } });
+  const calendars = await plan.listIcloudCalendars();
+  assert.ok(calendars.some((calendar) => calendar.name === "Personal"));
+  assert.ok(!calendars.some((calendar) => calendar.name === "DAJ due dates"));
+  const selected = `${base}/ical/123/calendars/personal/`;
+  await plan.setIcloudCalendar(selected);
+  assert.equal((await plan.view()).icloud.targetCalendar, selected);
+  assert.equal(seen.ical.get(foreignPath), foreign, "a calendar event without DAJ's UID is never overwritten");
+  const ownPath = [...seen.ical.keys()].find((p) => p.startsWith(`/ical/123/calendars/personal/daj-${id}-`));
+  assert.ok(ownPath, "the UID collision gets a separate resource");
+  assert.match(seen.ical.get(ownPath), new RegExp(`UID:daj-${id}@daj`));
+
+  items = [{ ...items[0], date: date(12) }];
+  await plan.run();
+  assert.match(seen.ical.get(ownPath), new RegExp(`DTSTART;VALUE=DATE:${date(12).replace(/-/g, "")}`));
+  const remaining = { title: "Another future due date", date: date(20), code: "BIO-181", source: "DAJ" };
+  items = [{ ...items[0], date: date(12) }, remaining];
+  await plan.run();
+  items = [remaining];
+  await plan.run();
+  assert.ok(!seen.ical.has(ownPath), "removing a DAJ due date deletes its own event");
+  assert.equal(seen.ical.get(foreignPath), foreign, "deleting a DAJ due date leaves the unrelated event alone");
+});
+
+test("iCloud calendar selection reports a failed move instead of success", async (t) => {
+  const { base, seen } = await pretend(t);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-icloud-target-failure-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "planners.json");
+  const date = new Date(Date.now() + 10 * 86400000).toLocaleDateString("en-CA");
+  const items = [{ title: "A future assignment", date, code: "BIO-181", source: "DAJ" }];
+  fs.writeFileSync(file, JSON.stringify({ icloud: { appleId: "me@icloud.com", password: lock.lock("abcd-efgh-ijkl-mnop"), calendar: `${base}/ical/123/calendars/daj-due-dates/`, events: {} } }));
+  const plan = createCalSync({ file, lock, items: async () => items, urls: { icloud: `${base}/ical` } });
+  seen.failPut = true;
+  await assert.rejects(plan.setIcloudCalendar(`${base}/ical/123/calendars/personal/`), /iCloud said 500/);
+  assert.match((await plan.view()).icloud.problem, /iCloud said 500/);
 });
 
 test("an all-day due date makes a one-day iCalendar event", () => {
