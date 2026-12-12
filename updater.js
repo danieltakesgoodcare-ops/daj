@@ -117,7 +117,11 @@ function createUpdater({ current, engines, appDir, dataDir, platform, exe, pid =
         `Remove-Item -Recurse -Force ${q(old)} -ErrorAction SilentlyContinue`,
         restart ? `Start-Process ${q(exe)}` : "",
       ].filter(Boolean).join("; ");
-      spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", script], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+      // PowerShell started straight from DAJ never runs (detached) or is closed along with DAJ (attached), so the
+      // helper is handed to Windows' command prompt, which starts it on its own. The script travels base64-encoded,
+      // so nothing in a folder name (& ^ % and so on) can confuse the command prompt.
+      const encoded = Buffer.from(script, "utf16le").toString("base64");
+      spawn(process.env.ComSpec || "cmd.exe", ["/d", "/c", `start "" /b powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand ${encoded}`], { detached: true, stdio: "ignore", windowsHide: true, windowsVerbatimArguments: true }).unref();
     } else {
       const q = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
       const script = [

@@ -59,7 +59,10 @@ test("a newer version is downloaded, checked, unpacked, and put in when DAJ clos
   assert.equal(JSON.parse(fs.readFileSync(path.join(appDir, "package.json"))).version, "0.2.4", "the running copy isn't touched yet");
   assert.equal(updater.install({ restart: true }), true);
   assert.equal(spawned.length, 1);
-  assert.match(spawned[0][1].join(" "), /Rename-Item[\s\S]*app-next[\s\S]*Start-Process 'DAJ.exe'/);
+  const line = spawned[0][1].join(" ");
+  assert.match(line, /start "" \/b powershell\.exe .*-EncodedCommand /);
+  const script = Buffer.from(line.split("-EncodedCommand ")[1], "base64").toString("utf16le");
+  assert.match(script, /Rename-Item[\s\S]*app-next[\s\S]*Start-Process 'DAJ.exe'/);
   assert.equal(updater.install(), false, "it only goes in once");
 });
 

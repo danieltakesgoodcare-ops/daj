@@ -136,3 +136,19 @@ test("OpenAI, Anthropic, Gemini and Perplexity keys work the same way, showing o
   await online.chat("online:openai:gpt-5", [{ role: "user", content: "hi" }]);
   assert.equal(asked.at(-1).body.max_tokens, undefined);
 });
+
+test("a wrong key is called a wrong key even when Gemini or xAI answer 400", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-online-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const server = http.createServer((req, res) => {
+    res.writeHead(400, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(req.url.startsWith("/gemini") ? { error: { code: 400, message: "API key not valid. Please pass a valid API key.", status: "INVALID_ARGUMENT" } } : req.url.startsWith("/xai") ? { code: "Client specified an invalid argument", error: "Incorrect API key provided: te***23." } : { error: { message: "Bad model" } }));
+  });
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const online = createOnline({ file: path.join(dir, "online.json"), lock: { lock: (x) => `L${x}`, unlock: (x) => x.slice(1) }, bases: { gemini: `${base}/gemini`, xai: `${base}/xai`, mistral: `${base}/mistral` } });
+  await assert.rejects(online.connect("gemini", "test-not-a-real-key-123"), /didn't accept your key/);
+  await assert.rejects(online.connect("xai", "test-not-a-real-key-123"), /didn't accept your key/);
+  await assert.rejects(online.connect("mistral", "test-not-a-real-key-123"), /couldn't answer \(error 400\)/);
+});

@@ -52,8 +52,9 @@ function createOnline({ file, lock, bases = {} }) {
   }
   const used = (entry) => (entry.day === today() ? entry.used : 0);
 
-  function explain(p, status) {
-    if (status === 401) return `${p.name} didn't accept your key. Check it in Settings and privacy.`;
+  function explain(p, status, said = "") {
+    // Google Gemini and xAI answer a wrong key with 400 or 403 instead of 401; their message names the key.
+    if (status === 401 || ((status === 400 || status === 403) && /api[ _-]?key|incorrect key|invalid key|unauthenticated/i.test(said))) return `${p.name} didn't accept your key. Check it in Settings and privacy.`;
     if (status === 402) return `${p.name} says this model needs credit on your account.`;
     if (status === 413) return `That's too long for this model on ${p.name}. Attach less, or start a new chat.`;
     if (status === 429) return `${p.name} says you've reached its limit. Wait a minute or try tomorrow, or switch to the AI on your computer.`;
@@ -69,8 +70,8 @@ function createOnline({ file, lock, bases = {} }) {
       throw fail(`DAJ couldn't reach ${p.name}. Check your internet connection.`, 502);
     }
     if (!r.ok) {
-      await r.body?.cancel().catch(() => {});
-      throw Object.assign(fail(explain(p, r.status), 502), { upstream: r.status });
+      const said = await r.text().then((t) => t.slice(0, 2000), () => "");
+      throw Object.assign(fail(explain(p, r.status, said), 502), { upstream: r.status });
     }
     return r;
   }
