@@ -5,7 +5,7 @@ Version 0.2.11 turns on Connect Google, for due dates in Google Calendar and Goo
 **New in 0.2.11**
 - **Connect Google:** in a class's **Due dates**, press **Add**, then **Connect Google** under **Also put them in your planners**. Every assignment goes in a **DAJ due dates** calendar, with alerts 1 week and 1 day before, and a **DAJ assignments** list in Google Tasks. DAJ only touches the calendar and list it made.
 - **Google Drive without the Drive app:** in **Organize files**, step 1, press **Connect Google Drive**, and DAJ uploads your organized class folders to **DAJ School Folders** in your Drive. It can only see the files it put there.
-- You sign in once, on Google's own page in your browser. Google is still reviewing DAJ, so that page may say Google hasn't verified the app yet. It lists what DAJ asks for: only calendars and files DAJ made, plus your Google Tasks lists. If you're happy with that, choose **Advanced**, then **Go to DAJ**. What DAJ sends to Google is on the [privacy page](https://danieltakesgoodcare-ops.github.io/daj/privacy.html).
+- You sign in once, on Google's own page in your browser. Google is still reviewing DAJ, so that page may say Google hasn't verified the app yet. It lists what DAJ asks for: only calendars and files DAJ made, plus your Google Tasks lists. If you're happy with that, choose **Go to DAJ** (it may be under **Advanced**). What DAJ sends to Google is on the [privacy page](https://danieltakesgoodcare-ops.github.io/daj/privacy.html).
 - If you have 0.2.10 on Windows, this update installs itself.
 
 **New in 0.2.10**
