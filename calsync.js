@@ -11,6 +11,7 @@ const NAME = "DAJ due dates";
 const TASKS = "DAJ assignments";
 const WEEK = 7 * 24 * 60, DAY = 24 * 60; // alert times, in minutes before
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
+const gone = (what) => Object.assign(new Error(`${what} is gone`), { gone: what }); // the person deleted DAJ's calendar or list: make it again
 const idOf = (e) => crypto.createHash("sha1").update(`${e.code}|${e.title}`.toLowerCase()).digest("hex"); // the same assignment keeps its id when its date moves
 const versionOf = (e) => crypto.createHash("sha1").update(`${e.code}|${e.title}|${e.date}|${e.end || ""}`).digest("hex").slice(0, 16);
 const titleOf = (e) => `${e.code ? `${e.code}: ` : ""}${e.title}`.slice(0, 250);
@@ -59,6 +60,10 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
   async function googleSync(list) {
     const s = await load();
     const g = (s.google ||= { on: true, events: {}, tasks: {} });
+    // Still there? Someone may have deleted DAJ's calendar or task list since the last send.
+    const missing = (err) => { if (err.upstream === 404 || err.upstream === 410) return true; throw err; };
+    if (g.calendarId && await google.json(`${CAL}/calendars/${encodeURIComponent(g.calendarId)}`).then(() => false, missing)) throw gone("calendar");
+    if (g.listId && await google.json(`${TASK}/users/@me/lists/${encodeURIComponent(g.listId)}`).then(() => false, missing)) throw gone("list");
     if (!g.calendarId) {
       const made = await google.json(`${CAL}/calendars`, { method: "POST", body: JSON.stringify({ summary: NAME, description: "Due dates from Halo and your other school calendars. Made and kept up to date by DAJ." }) });
       g.calendarId = made.id;
@@ -83,12 +88,17 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
       };
       if (g.events[id] !== v) {
         const at = `${CAL}/calendars/${encodeURIComponent(g.calendarId)}/events`;
-        if (g.events[id]) await google.json(`${at}/daj${id}`, { method: "PUT", body: JSON.stringify(body) });
-        else {
-          try { await google.json(at, { method: "POST", body: JSON.stringify(body) }); } catch (err) {
-            if (err.upstream !== 409) throw err;
-            await google.json(`${at}/daj${id}`, { method: "PUT", body: JSON.stringify(body) }); // it's there already
+        try {
+          if (g.events[id]) await google.json(`${at}/daj${id}`, { method: "PUT", body: JSON.stringify(body) });
+          else {
+            try { await google.json(at, { method: "POST", body: JSON.stringify(body) }); } catch (err) {
+              if (err.upstream !== 409) throw err;
+              await google.json(`${at}/daj${id}`, { method: "PUT", body: JSON.stringify(body) }); // it's there already
+            }
           }
+        } catch (err) {
+          if (err.upstream === 404 || err.upstream === 410) throw gone("calendar");
+          throw err;
         }
         g.events[id] = v;
       }
@@ -97,8 +107,9 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
         const task = { title: titleOf(e), notes: body.description, due: `${e.date.slice(0, 10)}T00:00:00.000Z` };
         const at = `${TASK}/lists/${encodeURIComponent(g.listId)}/tasks`;
         const old = g.tasks[id]?.id;
-        const made = old ? await google.json(`${at}/${encodeURIComponent(old)}`, { method: "PATCH", body: JSON.stringify(task) }).catch((err) => { if (err.upstream === 404) return google.json(at, { method: "POST", body: JSON.stringify(task) }); throw err; })
-          : await google.json(at, { method: "POST", body: JSON.stringify(task) });
+        const post = () => google.json(at, { method: "POST", body: JSON.stringify(task) }).catch((err) => { throw err.upstream === 404 || err.upstream === 410 ? gone("list") : err; });
+        const made = old ? await google.json(`${at}/${encodeURIComponent(old)}`, { method: "PATCH", body: JSON.stringify(task) }).catch((err) => { if (err.upstream === 404) return post(); throw err; })
+          : await post();
         g.tasks[id] = { id: made.id, v };
       }
       sent++;
@@ -140,12 +151,18 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
     const s = await load();
     const c = s.icloud;
     c.events ||= {};
+    const fresh = !c.calendar;
     const cal = await icloudCalendar(c);
+    if (!fresh) {
+      const r = await dav(c, cal, "PROPFIND", `<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>`, { Depth: "0" });
+      if (r.status === 404 || r.status === 410) throw gone("icloud");
+    }
     let sent = 0;
     for (const e of list) {
       const id = idOf(e), v = versionOf(e);
       if (c.events[id] === v) continue;
       const r = await dav(c, `${cal}${id}.ics`, "PUT", icsEvent(e, id));
+      if (r.status === 404 || r.status === 409 || r.status === 410) throw gone("icloud");
       if (!r.ok) throw fail(`iCloud said ${r.status} for ${titleOf(e)}.`, 502);
       c.events[id] = v;
       sent++;
@@ -184,6 +201,17 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
     return view();
   }
 
+  /** Run a send; if DAJ's calendar or list was deleted, forget it and send everything again (twice at most, calendar then list). */
+  async function again(send, reset) {
+    for (let tries = 0; ; tries++) {
+      try { return await send(); } catch (err) {
+        if (!err.gone || tries >= 2) throw err.gone ? fail("DAJ's calendar or list keeps disappearing. Try Send now in a minute.", 502) : err;
+        reset(err.gone);
+        await save();
+      }
+    }
+  }
+
   /** Send new and changed due dates everywhere that's connected. Assignments due more than a day ago are left alone. */
   let next = null; // a send asked for while one is running goes again right after it, so new settings are never missed
   async function run() {
@@ -194,10 +222,10 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
       const list = (await items()).filter((e) => (e.end || e.date).slice(0, 10) >= today && e.title);
       const out = {};
       if (s.google?.on && (await google?.has("calendar").catch(() => false))) {
-        try { out.google = await googleSync(list); s.google.problem = ""; s.google.last = new Date().toISOString(); } catch (err) { s.google.problem = err.message; }
+        try { out.google = await again(() => googleSync(list), (what) => { if (what === "calendar") { delete s.google.calendarId; s.google.events = {}; } else { delete s.google.listId; s.google.tasks = {}; } }); s.google.problem = ""; s.google.last = new Date().toISOString(); } catch (err) { s.google.problem = err.message; }
       }
       if (s.icloud?.password) {
-        try { out.icloud = await icloudSync(list); s.icloud.problem = ""; s.icloud.last = new Date().toISOString(); } catch (err) { s.icloud.problem = err.message; }
+        try { out.icloud = await again(() => icloudSync(list), () => { delete s.icloud.calendar; s.icloud.events = {}; }); s.icloud.problem = ""; s.icloud.last = new Date().toISOString(); } catch (err) { s.icloud.problem = err.message; }
       }
       await save();
       return out;

@@ -24,6 +24,8 @@
         : `<p class="hint">Apple doesn't have a sign-in button for apps. Instead: open <a href="https://account.apple.com/account/manage" target="_blank" rel="noopener">your Apple Account</a>, choose <b>Sign-In and Security</b>, then <b>App-Specific Passwords</b>, make one called DAJ, and paste it here. DAJ keeps it locked on this computer, and you can delete it at Apple any time.</p>
           <div class="planner-icloud"><input id="icloudId" type="email" placeholder="Apple ID email" aria-label="Apple ID email" autocomplete="off" /><input id="icloudPass" type="password" placeholder="abcd-efgh-ijkl-mnop" aria-label="App-specific password" autocomplete="off" /><button type="button" class="btn btn-outline sm" data-icloud ${busy ? "disabled" : ""}>${busy === "icloud" ? "Checking…" : "Connect iCloud"}</button></div>`}
         ${i.problem ? `<p class="hint warn">${esc(i.problem)}</p>` : ""}</div>
+      <div class="planner-row"><b>Apple Reminders</b> <span class="hint">(iPhone)</span>
+        <span class="hint">Apple doesn't let apps on a computer write into Reminders, so a free Shortcut on your iPhone copies the <b>DAJ due dates</b> calendar into Reminders every morning. Set it up once: <a href="https://danieltakesgoodcare-ops.github.io/daj/reminders.html" target="_blank" rel="noopener">how to add it (5 minutes)</a>.</span></div>
       ${(g.connected && g.on) || i.connected ? `<button type="button" class="btn btn-ghost sm" data-plan-run ${v.running ? "disabled" : ""}>${v.running ? "Sending…" : "Send now"}</button>` : ""}
       <p class="hint" role="status">${esc(note)}</p>`;
   }

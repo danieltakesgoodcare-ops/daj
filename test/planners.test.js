@@ -13,7 +13,7 @@ const { createCalSync, icsEvent } = require("../calsync");
 const lock = { lock: (t) => `locked:${t}`, unlock: (t) => t.replace(/^locked:/, "") };
 
 function pretend(t) {
-  const seen = { calendars: [], events: new Map(), lists: [], tasks: new Map(), folders: [], uploads: [], ical: new Map(), token: [] };
+  const seen = { dead: new Set(), calendars: [], events: new Map(), lists: [], tasks: new Map(), folders: [], uploads: [], ical: new Map(), token: [] };
   const server = http.createServer((req, res) => {
     let body = "";
     req.on("data", (d) => { body += d; });
@@ -32,15 +32,22 @@ function pretend(t) {
       if (u.pathname === "/upload/files" && req.method === "POST") { const b = JSON.parse(body); return json(200, {}, { Location: `http://127.0.0.1:${server.address().port}/put/${encodeURIComponent(b.name)}?parent=${b.parents[0]}` }); }
       if (u.pathname.startsWith("/put/")) { seen.uploads.push({ name: decodeURIComponent(u.pathname.slice(5)), parent: u.searchParams.get("parent"), body }); return json(200, { id: `U${seen.uploads.length}` }); }
       // Google Calendar and Tasks
-      if (u.pathname === "/cal/calendars") { seen.calendars.push(JSON.parse(body)); return json(200, { id: "cal1" }); }
-      let m = /^\/cal\/calendars\/cal1\/events(?:\/(\w+))?$/.exec(u.pathname);
-      if (m) { const b = JSON.parse(body); const id = m[1] || b.id; if (req.method === "POST" && seen.events.has(id)) return json(409, { error: { message: "exists" } }); seen.events.set(id, b); return json(200, b); }
-      if (u.pathname === "/tasks/users/@me/lists") { seen.lists.push(JSON.parse(body)); return json(200, { id: "list1" }); }
-      m = /^\/tasks\/lists\/list1\/tasks(?:\/(\w+))?$/.exec(u.pathname);
+      if (u.pathname === "/cal/calendars") { seen.calendars.push(JSON.parse(body)); return json(200, { id: `cal${seen.calendars.length}` }); }
+      let m = /^\/cal\/calendars\/(\w+)(\/events(?:\/(\w+))?)?$/.exec(u.pathname);
+      if (m && (seen.dead.has(m[1]) || +m[1].slice(3) > seen.calendars.length)) return json(404, { error: { message: "Not Found" } });
+      if (m && !m[2]) return json(200, { id: m[1] });
+      if (m) { const b = JSON.parse(body); const id = m[3] || b.id; if (req.method === "POST" && seen.events.has(id)) return json(409, { error: { message: "exists" } }); seen.events.set(id, b); return json(200, b); }
+      if (u.pathname === "/tasks/users/@me/lists") { seen.lists.push(JSON.parse(body)); return json(200, { id: `list${seen.lists.length}` }); }
+      m = /^\/tasks\/(?:users\/@me\/)?lists\/(\w+)(\/tasks(?:\/(\w+))?)?$/.exec(u.pathname);
+      if (m && seen.dead.has(m[1])) return json(404, { error: { message: "Not Found" } });
+      if (m && !m[2]) return json(200, { id: m[1] });
+      if (m) m[1] = m[3];
       if (m) { const id = m[1] || `T${seen.tasks.size + 1}`; seen.tasks.set(id, JSON.parse(body)); return json(200, { id }); }
       // iCloud (CalDAV)
       if (u.pathname.startsWith("/ical")) {
         if (req.headers.authorization !== `Basic ${Buffer.from("me@icloud.com:abcd-efgh-ijkl-mnop").toString("base64")}`) { res.writeHead(401); return res.end(); }
+        if (req.method === "MKCALENDAR") seen.dead.delete("ical");
+        else if (seen.dead.has("ical") && u.pathname.includes("/daj-due-dates/")) { res.writeHead(404); return res.end(); }
         res.writeHead(req.method === "MKCALENDAR" ? 201 : req.method === "PUT" ? 201 : 207, { "Content-Type": "application/xml" });
         if (req.method === "PROPFIND" && u.pathname === "/ical/") return res.end(`<d:multistatus xmlns:d="DAV:"><d:response><d:propstat><d:prop><d:current-user-principal><d:href>/ical/123/principal/</d:href></d:current-user-principal></d:prop></d:propstat></d:response></d:multistatus>`);
         if (req.method === "PROPFIND") return res.end(`<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav"><d:response><d:propstat><d:prop><cal:calendar-home-set><d:href>/ical/123/calendars/</d:href></cal:calendar-home-set></d:prop></d:propstat></d:response></d:multistatus>`);
@@ -129,6 +136,15 @@ test("due dates go to Google Calendar, Google Tasks and iCloud with 1-week and 1
   assert.equal(seen.tasks.size, 2);
   assert.equal(seen.ical.size, 2);
   assert.match([...seen.events.values()].find((e) => e.summary.includes("Truss")).start.dateTime, new RegExp(soon(12)));
+  // Someone deletes the DAJ calendar, the task list and the iCloud calendar: the next send makes them again, with everything in them.
+  seen.dead.add("cal1"); seen.dead.add("list1"); seen.dead.add("ical");
+  seen.events.clear(); seen.tasks.clear(); seen.ical.clear();
+  await plan.run();
+  assert.equal(seen.calendars.length, 2);
+  assert.equal(seen.lists.length, 2);
+  assert.equal(seen.events.size, 2);
+  assert.equal(seen.tasks.size, 2);
+  assert.equal(seen.ical.size, 2);
   const v = await plan.view();
   assert.equal(v.google.problem, "");
   assert.equal(v.icloud.problem, "");

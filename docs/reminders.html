@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAJ: due dates in Apple Reminders</title>
+<meta name="description" content="Put the due dates DAJ sends to your calendar into Apple Reminders on your iPhone, with a free Shortcut that runs by itself every morning.">
+<style>
+  body { margin: 0; background: #0e1114; color: #f4f1ea; font: 17px/1.6 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { margin: 0 0 6px; font-size: 32px; }
+  h2 { margin-top: 38px; border-top: 1px solid #2a3036; padding-top: 22px; }
+  p, li { color: #c9ced4; }
+  a { color: #5fb3aa; }
+  code { background: #1b2025; padding: 2px 6px; border-radius: 5px; font-size: 15px; }
+  pre { background: #1b2025; padding: 12px 14px; border-radius: 8px; overflow-x: auto; }
+  .note { background: #16201f; border-left: 4px solid #5fb3aa; padding: 10px 16px; border-radius: 6px; }
+  nav a { display: inline-block; margin: 4px 12px 4px 0; }
+  ol li { margin-bottom: 8px; }
+  video { width: 100%; border-radius: 10px; background: #000; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Due dates in Apple Reminders</h1>
+  <p>DAJ already puts every assignment in a <b>DAJ due dates</b> calendar, with alerts 1 week and 1 day before. If you'd rather tick them off in the Reminders app on your iPhone, this free Shortcut copies them over every morning. It takes about 5 minutes to set up, once.</p>
+  <p class="note">Why a Shortcut? Since iOS 13, Apple doesn't let apps on other computers write into Reminders. A Shortcut runs on your iPhone itself, so it can.</p>
+
+  <h2 id="before">Before you start</h2>
+  <ol>
+    <li>In DAJ, open any class, press <b>Add</b> next to <b>Due dates</b>, and under <b>Also put them in your planners</b> connect <b>iCloud Calendar</b>. (Using Google instead? Add your Google account on the iPhone in <b>Settings → Apps → Calendar → Calendar Accounts</b>, so its <b>DAJ due dates</b> calendar shows there.)</li>
+    <li>On the iPhone, open <b>Calendar → Calendars</b> and check that <b>DAJ due dates</b> is there.</li>
+    <li>In <b>Reminders</b>, tap <b>Add List</b> and make a list called <b>DAJ</b>.</li>
+  </ol>
+
+  <h2 id="build">Build the Shortcut</h2>
+  <ol>
+    <li>Open <b>Shortcuts</b>, tap <b>+</b>, and name it <b>DAJ to Reminders</b>.</li>
+    <li>Add the action <b>Find Calendar Events</b>. It starts with the filter <i>Start Date is in the next 7 days</i>: change 7 to <b>120</b>. Tap <b>Add Filter</b> and set it to <b>Calendar is DAJ due dates</b>.</li>
+    <li>Add <b>Repeat with Each</b>. It fills in <i>Calendar Events</i> by itself.</li>
+    <li>Inside the repeat, add <b>Find Reminders</b>. Tap <b>Add Filter</b>, choose <b>Title</b> and <b>is</b>, then tap the value, choose <b>Select Variable</b>, tap <b>Repeat Item</b>, tap it again and pick <b>Title</b>.</li>
+    <li>Still inside the repeat, add <b>If</b>. Set it to <b>Reminders</b> <b>does not have any value</b>. (This stops it adding the same assignment twice, even after you tick it off.)</li>
+    <li>Inside the If, add <b>Add New Reminder</b>:
+      <ul>
+        <li>Reminder: <b>Repeat Item</b>, then tap it and pick <b>Title</b>.</li>
+        <li>List: <b>DAJ</b>.</li>
+        <li>Tap the arrow to show more, turn on <b>Alert</b> (or <b>Due Date</b>, depending on your iOS version), choose <b>At Time</b>, and set the time to <b>Repeat Item → Start Date</b>.</li>
+      </ul>
+    </li>
+    <li>Tap the play button once. Allow access to Calendar and Reminders when asked. Your assignments appear in the DAJ list.</li>
+  </ol>
+
+  <h2 id="daily">Make it run by itself every morning</h2>
+  <ol>
+    <li>In Shortcuts, open the <b>Automation</b> tab and tap <b>+</b> (or <b>New Automation</b>).</li>
+    <li>Choose <b>Time of Day</b>, pick a time like 7:00 AM, <b>Daily</b>, and choose <b>Run Immediately</b>.</li>
+    <li>Tap <b>Next</b> and pick <b>DAJ to Reminders</b>.</li>
+  </ol>
+  <p>New assignments now show up in Reminders each morning. If a due date moves, DAJ moves the calendar event right away, but the reminder keeps its first date: delete that reminder and the Shortcut adds it again with the new date next morning.</p>
+
+  <h2 id="tasks">Google Tasks instead</h2>
+  <p>If you connect Google in DAJ, every assignment also goes into a <b>DAJ assignments</b> list in Google Tasks, which shows in the Google Tasks app, Gmail and Google Calendar. No Shortcut needed.</p>
+
+  <p style="margin-top:40px"><a href="index.html">← Back to DAJ</a> · <a href="privacy.html">Privacy</a> · <a href="https://discord.gg/xYjCWYP59t">Discord</a></p>
+</main>
+</body>
+</html>
