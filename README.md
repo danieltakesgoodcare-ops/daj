@@ -25,7 +25,7 @@ All of it runs on your computer for free. Online AI models are optional.
 
 You need 64-bit Windows 10 or 11 and about 6 GB of free space. A graphics card makes the AI much faster.
 
-1. Download `DAJ-0.2.10-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
+1. Download `DAJ-0.2.11-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
 2. In the `DAJ` folder, double-click **Get the AI model**. It downloads the AI once, about 3.3 GB. After that, DAJ works offline.
 3. Double-click **DAJ**.
 
@@ -142,7 +142,7 @@ DAJ can organize any folder that syncs to this computer. It doesn't sign in to y
 
 For [Squid](https://squidnotes.com), choose the folder where it exports PDFs. DAJ skips Squid's own `.squidnote` backups, because only Squid can open them. Handwritten notes have no text to search, so name the note or its folder after the class, or use **Ask AI**.
 
-**Keep a copy in Google Drive (for Perplexity and NotebookLM):** if Google's sign-in is set up in your copy of DAJ, press **Connect Google Drive** in **Organize files**, step 1. You sign in on Google's own page in your browser, once, and DAJ uploads your organized files to a `DAJ School Folders` folder in your Drive by itself, with the same folders. DAJ can only see the files it put there. Or, if you have Google Drive for desktop, fill in **Also keep a copy in** with a folder inside Google Drive, such as `My Drive\DAJ School Folders`. DAJ copies every organized file there too, with the same semester and class folders, after each sort and every 30 minutes. Recordings and videos are left out, because their transcripts are copied. DAJ never deletes or overwrites anything there.
+**Keep a copy in Google Drive (for Perplexity and NotebookLM):** press **Connect Google Drive** in **Organize files**, step 1. You sign in on Google's own page in your browser, once, and DAJ uploads your organized files to a `DAJ School Folders` folder in your Drive by itself, with the same folders. DAJ can only see the files it put there. Or, if you have Google Drive for desktop, fill in **Also keep a copy in** with a folder inside Google Drive, such as `My Drive\DAJ School Folders`. DAJ copies every organized file there too, with the same semester and class folders, after each sort and every 30 minutes. Recordings and videos are left out, because their transcripts are copied. DAJ never deletes or overwrites anything there.
 
 Then link each class once:
 - **Perplexity:** connect Google Drive under Settings, Connectors, then in each class's project add that class's Drive folder. Perplexity keeps Drive files it syncs up to date.
@@ -205,7 +205,7 @@ Each class page has a **Due dates** list, so you can see what's coming up. Click
 
 In the same **Add** window, under **Also put them in your planners**, DAJ can send every assignment to:
 
-- **Google Calendar and Google Tasks** (coming in an update, once DAJ's Google sign-in is approved): press **Connect Google** and sign in on Google's own page in your browser. DAJ makes a **DAJ due dates** calendar and a **DAJ assignments** task list, and only touches those.
+- **Google Calendar and Google Tasks:** press **Connect Google** and sign in on Google's own page in your browser. Google is still reviewing DAJ, so that page may say Google hasn't verified the app yet. It lists what DAJ asks for: only calendars and files DAJ made, plus your Google Tasks lists. If you're happy with that, choose **Go to DAJ** (it may be under **Advanced**). DAJ makes a **DAJ due dates** calendar and a **DAJ assignments** task list, and only touches those.
 - **iCloud Calendar** (shows on your iPhone, iPad and Mac): Apple has no sign-in button for apps, so make an app-specific password: open [your Apple Account](https://account.apple.com/account/manage), choose **Sign-In and Security**, then **App-Specific Passwords**, name it DAJ, and paste it into DAJ with your Apple ID email. DAJ keeps it locked on this computer. You can delete it at Apple any time.
 
 Every assignment gets an alert 1 week before and 1 day before it's due. When Halo moves a date, DAJ moves the event too. DAJ sends new and changed dates every 2 hours while it's open, and right after you add or refresh due dates. If someone deletes the DAJ calendar or task list, DAJ makes it again on the next send.
