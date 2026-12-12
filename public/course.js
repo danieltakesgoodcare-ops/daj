@@ -50,6 +50,18 @@
     $("courseExamples").innerHTML = v.examples.length ? groups(v.examples, "reference")
       : `<p class="hint">${!v.hasReference ? "To see examples, choose a reference folder in Organize files, step 1." : v.examplesFolder ? "That folder is empty or was moved." : `Nothing in your reference folder has ${esc(v.code)} in its name. Pick its folder above.`}</p>`;
   }
+  // Packs other DAJ users shared (shared.js): read-only, with who made them.
+  function renderShared() {
+    const box = $("courseShared");
+    if (!box) return;
+    const packs = view.info.shared || [];
+    box.innerHTML = packs.length ? packs.map((p) => `<div class="shared-pack"><b>${esc(p.title)}</b> <span class="hint">from ${esc(p.from || "a DAJ user")}, ${esc(p.made)}</span>
+        ${p.note ? `<p class="hint">${esc(p.note)}</p>` : ""}
+        <ul class="file-list">${p.files.map((f) => `<li><button data-open="${esc(f.path)}" data-place="shared"><span>📘 ${esc(f.name)}</span></button></li>`).join("")}</ul>
+        <button class="btn btn-ghost sm" data-pack-remove="${esc(p.id)}">Remove</button></div>`).join("")
+      : `<p class="hint">Study packs other DAJ users made: their study guides, flashcards, quizzes and notes, not their class files. This class's chats read them too. To share yours, press Share.</p>`;
+  }
+  window.reloadCourse = () => state.course && load(state.course);
   function renderPanel() {
     $("filesPanel").classList.toggle("in-course", !!state.course);
     panel.classList.toggle("hidden", !state.course);
@@ -65,6 +77,12 @@
         <div class="study-buttons"><button class="btn btn-outline sm" data-study="guide">📘 Study guide</button><button class="btn btn-outline sm" data-study="cards">🃏 Flashcards</button><button class="btn btn-outline sm" data-study="quiz">❓ Practice quiz</button><button class="btn btn-outline sm" data-study="audio">🎧 Audio overview</button></div>
         <p class="hint">Made from ${esc(courseLabel(v.code))}'s files, in a new chat. Leave the topic empty to cover everything. The audio overview is read by DAJ's voice and saved in the class folder.</p>
       </div>
+      ${isProject ? "" : `<details class="other-ai"><summary>Use these files in other AI tools</summary>
+        <p class="hint">Want ${esc(courseLabel(v.code))}'s files in NotebookLM, Perplexity, ChatGPT, Claude, Codex or Gemini too? Add this class's folder there yourself. It's optional; DAJ's own chats already read these files.</p>
+        <div class="study-buttons"><button class="btn btn-outline sm" data-class-folder>📂 Show the class folder</button><a class="btn btn-ghost sm" href="https://danieltakesgoodcare-ops.github.io/daj/diy.html" target="_blank" rel="noopener">How to add it to each AI tool</a></div>
+        <p class="hint" id="classFolderNote"></p></details>`}
+      ${isProject || v.code.startsWith("@") ? "" : `<div class="course-head"><h3>Shared with you <span class="hint">${(v.shared || []).length}</span></h3><span><button class="btn btn-ghost sm" data-share-make>Share</button><button class="btn btn-ghost sm" data-share-open>Open a pack</button></span></div>
+      <div id="courseShared"></div>`}
       <input id="courseFilter" type="search" placeholder="Filter by name" aria-label="Filter files by name" value="${esc(view.filter)}" />
       <h3>My files <span class="hint">${v.mineTotal}</span></h3><div id="courseMine"></div>
       <h3>Examples <span class="hint">${v.examplesTotal}</span></h3>
@@ -72,6 +90,7 @@
       <div id="courseExamples"></div>
       ${v.truncated || v.mineTotal > v.mine.length || v.examplesTotal > v.examples.length ? `<p class="hint">There are too many files to list them all. You can still ask for one by name in chat.</p>` : ""}`;
     renderLists();
+    renderShared();
     renderDue();
   }
 
@@ -236,7 +255,17 @@
     if (e.target.closest("[data-refresh]")) return load(state.course);
     const tool = e.target.closest("[data-study]");
     if (tool) return window.startStudy(tool.dataset.study, $("studyTopic")?.value);
+    if (e.target.closest("[data-class-folder]")) {
+      api("/api/course/folder", { method: "POST", body: JSON.stringify({ code: state.course, show: true }) }).then((r) => {
+        $("classFolderNote").textContent = !r.exists ? "This class has no folder yet. Sort some files for it first." : `It's here: ${r.folder}${r.driveCopy ? `. Its Google Drive copy is ${r.driveCopy}` : ""}`;
+      }).catch((err) => { $("classFolderNote").textContent = err.message; });
+      return;
+    }
     if (e.target.closest("[data-due-add]")) return openDue();
+    if (e.target.closest("[data-share-make]")) return window.openShare?.(view.info);
+    if (e.target.closest("[data-share-open]")) return window.openPack?.(state.course);
+    const gone = e.target.closest("[data-pack-remove]");
+    if (gone) { if (confirm("Remove this shared pack from DAJ?")) api("/api/shared/remove", { method: "POST", body: JSON.stringify({ id: gone.dataset.packRemove }) }).then(() => load(state.course)); return; }
     if (e.target.closest("[data-due-more]")) { view.dueAll = true; return renderDue(); }
     const f = e.target.closest("[data-open]");
     if (f) previewFile(f.dataset.open, f.dataset.picture !== undefined, f.dataset.place);

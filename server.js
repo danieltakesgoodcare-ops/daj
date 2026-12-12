@@ -24,6 +24,7 @@ const { createCalendars } = require("./calendar");
 const { createGoogle } = require("./google");
 const { createDrive } = require("./gdrive");
 const { createCalSync } = require("./calsync");
+const { createShared } = require("./shared");
 
 let PORT = Number(process.env.DAJ_PORT || 4747);
 let engine = null; // DAJ's built-in AI, when running as the desktop app
@@ -129,7 +130,7 @@ const TEXT_EXTENSIONS = reader.TEXT_EXT;
 const MAX_FILE_CHARS = 60000;
 const MAX_LIST = 500;
 // Documents DAJ may open in their usual app. Nothing here can run as a program, and files with macros are left out.
-const OPENABLE = new Set([".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".csv", ".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".bmp"]);
+const OPENABLE = new Set([".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".csv", ".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".bmp", ".m", ".mlx", ".slx", ".fig", ".ms14", ".ms13", ".ms12", ".sldprt", ".sldasm", ".slddrw", ".step", ".stp", ".stl", ".dwg", ".dxf", ".lvproj", ".mcdx", ".kicad_pro", ".kicad_sch", ".kicad_pcb", ".asc", ".ino"]); // engineering files open in their own programs; scripts that run by themselves (.py, .vi) don't
 
 const DEFAULT_SETTINGS = {
   serverUrl: "",
@@ -316,7 +317,8 @@ async function readOrganizer() {
   }
 }
 
-const courses = createCourses({ getConfig: readOrganizer });
+const shared = createShared({ dir: path.join(DATA_DIR, "shared") });
+const courses = createCourses({ getConfig: readOrganizer, shared });
 organizer.setLogDir(DATA_DIR); // DAJ_Copy_Log.csv: a record of every copy, kept out of your folders
 // Due dates from Halo (pasted), Canvas (its private calendar link) or .ics files. Kept only in DAJ's data folder.
 const calendars = createCalendars({ file: path.join(DATA_DIR, "calendars.json"), getConfig: readOrganizer });
@@ -515,7 +517,7 @@ async function handleReviews(req, res, p) {
 async function workspaceFile(rel, place = "") {
   const config = place ? await readOrganizer() : null;
   const extra = /^reference-(\d{1,2})$/.exec(place);
-  const workspaceFolder = place === "organized" ? config.destination : place === "reference" ? config.reference : extra ? (config.references || [])[extra[1] - 1] : (await readSettings()).workspaceFolder;
+  const workspaceFolder = place === "shared" ? shared.dir : place === "organized" ? config.destination : place === "reference" ? config.reference : extra ? (config.references || [])[extra[1] - 1] : (await readSettings()).workspaceFolder;
   const file = workspaceFolder && insideWorkspace(workspaceFolder, rel || "");
   const real = file && (await fsp.realpath(file).catch(() => ""));
   if (!real || !organizer.within(real, await fsp.realpath(workspaceFolder)) || !(await fsp.stat(real)).isFile()) throw Object.assign(new Error("That file isn't in your chosen folder."), { status: 400 });
@@ -681,6 +683,25 @@ async function handleApi(req, res, url) {
     const { bytes, type } = await openPicture(await workspaceFile(url.searchParams.get("path"), url.searchParams.get("place") || ""));
     res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin" });
     return res.end(bytes);
+  }
+  // Shared packs (shared.js): make one from your own chats and notes, or open one someone sent you.
+  if (p === "/api/shared" && req.method === "GET") return send(res, 200, await shared.list());
+  if (p === "/api/shared/make" && req.method === "POST") return send(res, 200, shared.make(await readBody(req)));
+  if (p === "/api/shared/open" && req.method === "POST") { const b = await readBody(req); return send(res, 200, await shared.open(b.pack, b.code)); }
+  if (p === "/api/shared/remove" && req.method === "POST") return send(res, 200, await shared.remove((await readBody(req)).id));
+  // A class's own folder, to add to NotebookLM, ChatGPT, Claude and the like (see docs/diy.html).
+  if (p === "/api/course/folder" && req.method === "POST") {
+    const body = await readBody(req);
+    const code = String(body.code || "");
+    const config = await readOrganizer();
+    if (!config.destination) return send(res, 400, { error: "Choose where organized files go first, in Organize files." });
+    const root = await organizer.destinationRoot(config);
+    const known = config.classes.some((c) => c.code === code);
+    const dir = path.join(root, ...(known ? organizer.folderFor(config, code) : []));
+    const exists = await fsp.stat(dir).then((s) => s.isDirectory(), () => false);
+    const copy = config.mirror ? path.join(path.resolve(config.mirror), path.relative(root, dir)) : "";
+    if (exists && reveal && body.show) reveal(dir);
+    return send(res, 200, { folder: dir, exists, driveCopy: copy });
   }
   if (p === "/api/file/show" && req.method === "POST" && reveal) {
     const body = await readBody(req);

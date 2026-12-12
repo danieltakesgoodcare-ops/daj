@@ -23,7 +23,7 @@ const NOT_COPIED = new Set([".m4a", ".mp3", ".wav", ".aac", ".wma", ".mp4", ".mo
 const MAX_CONTEXT = 16000; // characters of your files that go with one question
 const MAX_LISTED = 250;
 
-function createCourses({ getConfig }) {
+function createCourses({ getConfig, shared = null }) {
   const realDir = async (p) => (p && path.isAbsolute(p) && (await fsp.stat(p).then((s) => s.isDirectory(), () => false)) ? fsp.realpath(p) : "");
   /** A class, a project, or a whole semester. Returns { code, name, classes, semester, folder }. */
   const groupOf = (config, code) => {
@@ -76,7 +76,9 @@ function createCourses({ getConfig }) {
     // Examples already copied into your class folders are shown once, as your files.
     const copied = new Set(own.files.map((f) => `${path.basename(f.full).toLowerCase()}|${f.size}`));
     const examples = (!group || group.general ? all.files : [...new Set(group.classes.flatMap((c) => examplesFor(c, all.files)))]).filter((f) => !copied.has(`${path.basename(f.full).toLowerCase()}|${f.size}`));
-    return { destination, roots, own, all, examples, hasReference: roots.length > 0 };
+    // Packs other DAJ users shared, kept with this class (shared.js). Read-only text.
+    const packs = shared ? await shared.filesFor(!group || group.general ? null : group.classes.map((c) => c.code)).catch(() => []) : [];
+    return { destination, roots, own, all, examples, packs, hasReference: roots.length > 0 };
   }
   const rootOf = (found, place) => (place === "organized" ? found.destination : found.roots.find((r) => r.place === place)?.root);
   /** Places for search.find: your files, then the examples from each reference folder. */
@@ -89,6 +91,7 @@ function createCourses({ getConfig }) {
       const files = found.examples.filter((f) => f.place === r.place);
       if (files.length) places.push({ label: r.place, root: r.root, files });
     }
+    if (mine && !onlyExamples && found.packs?.length) places.push({ label: "shared", root: shared.dir, files: found.packs });
     return places;
   };
 
@@ -105,6 +108,7 @@ function createCourses({ getConfig }) {
       folders: group.cls ? [...folders].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).slice(0, 500) : [],
       mine: show(found.own.files, (dirs) => dirs.slice(depth, group.whole ? depth + 2 : depth + 1).join(" / ") || "Other"),
       examples: show(found.examples, (dirs, f) => [f.label, ...dirs].filter(Boolean).join(" / ") || "Examples"),
+      shared: [...new Map(found.packs.map((f) => [f.pack.id, { id: f.pack.id, title: f.pack.title, from: f.pack.from, made: f.pack.made, note: f.pack.note, files: found.packs.filter((x) => x.pack.id === f.pack.id).map((x) => ({ path: x.path, name: x.path.split("/").pop().replace(/\.md$/, "") })) }])).values()],
       mineTotal: found.own.files.length, examplesTotal: found.examples.length, truncated: found.own.truncated || found.all.truncated,
     };
   }
@@ -140,7 +144,7 @@ function createCourses({ getConfig }) {
     const group = groupOf(config, code);
     const found = await gather(config, group);
     const places = placesOf(found);
-    const names = places.flatMap((p) => p.files.map((f) => ({ path: f.path, place: p.label, where: p.label === "organized" ? "My files" : "Examples" })));
+    const names = places.flatMap((p) => p.files.map((f) => ({ path: f.path, place: p.label, where: p.label === "organized" ? "My files" : p.label === "shared" ? "Shared with you" : "Examples" })));
     if (!names.length) return { files: [], classes: [], list: [], total: 0, searched: 0, skipped: 0 };
     const { results, searched, skipped } = await search.find(String(query).slice(0, 2000), places, { onProgress, shouldStop, overview });
     const files = [];

@@ -3,9 +3,18 @@
 "use strict";
 const fsp = require("fs/promises");
 
+// Every service here speaks the same "chat completions" language, so one key is all DAJ needs for each.
+// only: which of the service's models are for chat. fixed: services that don't list their models.
 const PROVIDERS = {
   groq: { name: "Groq", base: "https://api.groq.com/openai/v1", check: "/models", limit: 200 },
   openrouter: { name: "OpenRouter", base: "https://openrouter.ai/api/v1", check: "/key", limit: 40 },
+  openai: { name: "OpenAI (ChatGPT)", base: "https://api.openai.com/v1", check: "/models", limit: 100, only: /^(gpt-[45]|o\d|chatgpt-)/, skip: /realtime|transcribe|search|instruct|codex|-pro\b|audio|image|tts/ },
+  anthropic: { name: "Anthropic (Claude)", base: "https://api.anthropic.com/v1", check: "/models", limit: 100, only: /^claude-/, maxTokens: 8000 },
+  gemini: { name: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", check: "/models", limit: 100, only: /^gemini-/, skip: /embedding|image|tts|live|native-audio|computer-use/ },
+  perplexity: { name: "Perplexity", base: "https://api.perplexity.ai", limit: 50, fixed: ["sonar", "sonar-pro", "sonar-reasoning-pro", "sonar-deep-research"] },
+  mistral: { name: "Mistral", base: "https://api.mistral.ai/v1", check: "/models", limit: 100, skip: /embed|moderation|ocr|voxtral|codestral-embed/ },
+  deepseek: { name: "DeepSeek", base: "https://api.deepseek.com", check: "/models", limit: 100 },
+  xai: { name: "xAI (Grok)", base: "https://api.x.ai/v1", check: "/models", limit: 100, only: /^grok-/, skip: /image|vision-beta/ },
 };
 const MAX_LIMIT = 1000;
 const PREFIX = "online:";
@@ -54,7 +63,7 @@ function createOnline({ file, lock, bases = {} }) {
   async function ask(p, key, route, options = {}) {
     let r;
     try {
-      r = await fetch(p.base + route, { redirect: "error", signal: AbortSignal.timeout(15000), ...options, headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" } });
+      r = await fetch(p.base + route, { redirect: "error", signal: AbortSignal.timeout(15000), ...options, headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(p.name.startsWith("Anthropic") ? { "x-api-key": key, "anthropic-version": "2023-06-01" } : {}) } });
     } catch (err) {
       if (options.signal?.aborted) throw err;
       throw fail(`DAJ couldn't reach ${p.name}. Check your internet connection.`, 502);
@@ -70,8 +79,10 @@ function createOnline({ file, lock, bases = {} }) {
     const p = provider(id);
     const recent = lists.get(id);
     if (recent && recent.paid === !!entry.paid && Date.now() - recent.at < 10 * 60000) return recent.models;
+    if (p.fixed) return p.fixed;
     const { data = [] } = await (await ask(p, lock.unlock(entry.key), "/models")).json();
-    const found = data.filter((m) => typeof m.id === "string" && !NOT_CHAT.test(m.id) && m.active !== false && (m.architecture?.output_modalities || ["text"]).includes("text"));
+    const found = data.map((m) => (typeof m.id === "string" ? { ...m, id: m.id.replace(/^models\//, "") } : m))
+      .filter((m) => typeof m.id === "string" && !NOT_CHAT.test(m.id) && m.active !== false && (m.architecture?.output_modalities || ["text"]).includes("text") && (!p.only || p.only.test(m.id)) && !(p.skip && p.skip.test(m.id)));
     // OpenRouter also sells models. Those stay hidden unless the user asks for them.
     const list = (id !== "openrouter" ? found : found.filter((m) => m.id.endsWith(":free") || (entry.paid && BIG_NAMES.test(m.id)))).map((m) => m.id).sort();
     lists.set(id, { at: Date.now(), paid: !!entry.paid, models: list });
@@ -99,7 +110,8 @@ function createOnline({ file, lock, bases = {} }) {
     if (!lock) throw fail("Online models need the DAJ app on a computer that can protect your key.");
     key = String(key || "").trim();
     if (!/^[\x21-\x7e]{16,400}$/.test(key)) throw fail("That doesn't look like a key. Copy it again and paste the whole thing.");
-    await ask(p, key, p.check);
+    if (p.check) await ask(p, key, p.check);
+    else await ask(p, key, "/chat/completions", { method: "POST", body: JSON.stringify({ model: p.fixed[0], messages: [{ role: "user", content: "Hi" }], max_tokens: 1 }) }); // a tiny test message
     lists.delete(id);
     await change(id, (all) => { all[id] = { limit: p.limit, used: 0, day: "", paid: false, ...all[id], key: lock.lock(key) }; });
     return view();
@@ -139,6 +151,7 @@ function createOnline({ file, lock, bases = {} }) {
     });
     const body = { model: name, messages, stream: true };
     if (id === "openrouter" && !name.endsWith(":free")) body.max_tokens = 8000; // keeps one answer from costing a lot
+    if (p.maxTokens) body.max_tokens = p.maxTokens; // Anthropic needs a limit on each answer
     return ask(p, lock.unlock(entry.key), "/chat/completions", { method: "POST", body: JSON.stringify(body), signal });
   }
 

@@ -14,7 +14,7 @@ See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it use
 
 You need 64-bit Windows 10 or 11 and about 6 GB of free space. A graphics card makes the AI much faster.
 
-1. Download `DAJ-0.2.7-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
+1. Download `DAJ-0.2.8-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
 2. In the `DAJ` folder, double-click **Get the AI model**. It downloads the AI once, about 3.3 GB. After that, DAJ works offline.
 3. Double-click **DAJ**.
 
@@ -100,6 +100,8 @@ Click **Organize files**.
 
 Copies go into folders like **Spring Semester - 2027 / STG-242 / Class Photos**.
 
+**Engineering files:** files from MATLAB and Simulink, Multisim, SolidWorks and other CAD programs, LabVIEW, AutoCAD, LTspice, KiCad, Arduino, Mathcad, ANSYS and code go in each class's **Engineering Files** folder, with their names unchanged, because MATLAB functions, SolidWorks assemblies and LabVIEW projects find their files by name. DAJ reads the ones with text inside (MATLAB code and live scripts, Simulink block names, Mathcad Prime, LabVIEW projects, KiCad, netlists, code) so class chats can use them. The rest (SolidWorks parts, Multisim circuits, LabVIEW VIs, drawings) are sorted and listed by name, and **Open in app** opens them in their own program.
+
 **How files are matched:** a class code or nickname in the filename or folder, a class code near the start of a text, PDF, or Word file, the class name, or a photo taken during class time. Only files with the code or nickname in their filename or folder are ticked for you. **Ask AI** sends the names and first lines of unmatched files, and small copies of photos and scanned PDFs (first page), to the AI on your computer. It suggests a class and type, and flags photos that don't look like class material. Its guesses are never ticked for you, so check them.
 
 **Safety:** originals are never moved, renamed, changed, or deleted. Existing files are never overwritten. Each copy is compared with its original and listed in `DAJ_Copy_Log.csv` in DAJ's `data` folder, not in your folders. Exact duplicates are flagged and left unticked.
@@ -158,6 +160,12 @@ Click a file to see it beside the chat, or press **Open in app** to open it in W
 **Study tools:** each class page has **📘 Study guide**, **🃏 Flashcards**, **❓ Practice quiz** and **🎧 Audio overview**. They're made from that class's files in a new chat, with whatever model you picked. Type a topic, such as "trusses", or leave it empty and DAJ reads a little of every file in the class. The audio overview is a spoken summary: DAJ's voice reads it (on your computer, about 3 minutes) and saves it as a sound file in the class's `Study tools` folder, with a player in the chat.
 
 **Perplexity's Sonar (optional, online):** with an OpenRouter key and **Also show paid models** ticked in Settings, pick a **Perplexity Sonar** model in chat. It searches the web as well as reading the parts of your class files that fit, and lists the web pages it used under its answer. Each question costs about a cent of your OpenRouter credit.
+
+**Use your class folders in other AI tools (optional, do it yourself):** on a class page, open **Use these files in other AI tools** and press **📂 Show the class folder**. [This guide](https://danieltakesgoodcare-ops.github.io/daj/diy.html) shows how to add that folder, or its Google Drive copy, to NotebookLM, Perplexity, ChatGPT Projects, Claude Projects, Claude Code, Codex, Gemini and Copilot.
+
+### Share study packs, not class files
+
+Want to help a classmate? Share what you made instead of your class files: on a class page, press **Share** next to **Shared with you**. Tick the chats you want (study guides, flashcards, quizzes, your questions and DAJ's answers, without attached files) and any notes you wrote yourself, confirm it's all your own work, and DAJ saves one `.dajpack` file. Send it on Discord or by email. Your classmate presses **Open a pack** on their class page, and it shows under **Shared with you**, read-only and with your name on it. Their class chats read it too. A pack is plain text: no slides, PDFs, answer keys or other people's work go in it.
 
 ## Due dates from Halo and Canvas
 
@@ -253,6 +261,13 @@ DAJ uses the AI on your computer unless you change it. If you want a bigger mode
 |---|---|---|
 | [Groq](https://console.groq.com/keys) | Open models, such as OpenAI's gpt-oss, on a free plan with [daily limits](https://console.groq.com/docs/rate-limits) | [Groq says](https://console.groq.com/docs/your-data) it doesn't keep messages by default, except to fix problems or look into misuse |
 | [OpenRouter](https://openrouter.ai/settings/keys) | Some free models, with a small [daily allowance](https://openrouter.ai/docs/api/reference/limits). With paid credit, also GPT, Claude, and Gemini. | Free models may keep or learn from what you send. Check your OpenRouter privacy settings. |
+| [OpenAI](https://platform.openai.com/api-keys) | GPT models, the ones behind ChatGPT | Pay as you go; a ChatGPT Plus subscription doesn't include it |
+| [Anthropic](https://console.anthropic.com/settings/keys) | Claude models | Pay as you go; a Claude Pro subscription doesn't include it |
+| [Google Gemini](https://aistudio.google.com/apikey) | Gemini models, with a free plan | On the free plan Google may use what you send to improve its products |
+| [Perplexity](https://www.perplexity.ai/account/api/keys) | Sonar models, which search the web and list their sources | Pay as you go, separate from Perplexity Pro. Connecting sends one tiny test message. |
+| [Mistral](https://console.mistral.ai/api-keys) | Mistral's models, with a free plan | |
+| [DeepSeek](https://platform.deepseek.com/api_keys) | DeepSeek's models, good at math and step-by-step reasoning | Pay as you go; its servers are in China |
+| [xAI](https://console.x.ai) | Grok models | Pay as you go |
 
 - **What you send leaves your computer.** The whole chat goes to the service you picked, with its attached files. DAJ asks first when something hasn't been online yet. Don't send anything private.
 - Online models are only for chat. Sorting, photos, draft reviews, the council, and chat names always use the AI on your computer. DAJ also goes back to it every time you open the app.

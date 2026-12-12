@@ -16,6 +16,7 @@ const KINDS = {
   slides: "Slides",
   assignment: "Assignments",
   info: "Course Info",
+  software: "Engineering Files",
   other: "Other",
 };
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -39,11 +40,23 @@ const DEFAULT_CONFIG = {
     slides: "{course}[L{lecture}][T{topic}]-{original}",
     assignment: "{course}[T{topic}]-{original}",
     info: "{course}-{original}",
+    software: "{name}", // kept exactly: MATLAB functions, SolidWorks assemblies and LabVIEW projects find their files by name
     other: "{course}-{original}",
   },
 };
-const TOKENS = ["course", "lecture", "topic", "yyyy", "mm", "dd", "original"];
+const TOKENS = ["course", "lecture", "topic", "yyyy", "mm", "dd", "original", "name"];
 
+// Files from engineering programs. They go in a class's "Engineering Files" folder with their names unchanged.
+const ENGINEERING_EXT = new Set([
+  ".m", ".mlx", ".mat", ".fig", ".slx", ".mdl", ".sldd", ".mlapp", ".mltbx", ".prj", // MATLAB and Simulink
+  ".ms14", ".ms13", ".ms12", ".ms11", ".ms10", ".msm", ".ewprj", ".mp14", ".ulp", ".multisim", // Multisim and Ultiboard
+  ".sldprt", ".sldasm", ".slddrw", ".slddrt", ".sldlfp", ".sldftp", ".step", ".stp", ".iges", ".igs", ".stl", ".x_t", ".x_b", ".3mf", ".f3d", ".f3z", ".ipt", ".iam", ".idw", ".catpart", ".catproduct", // SolidWorks and other CAD
+  ".vi", ".vit", ".ctl", ".lvproj", ".lvlib", ".lvclass", ".llb", ".vim", ".tdms", // LabVIEW
+  ".dwg", ".dxf", ".dwt", // AutoCAD
+  ".asc", ".asy", ".raw", ".cir", ".net", ".sp", ".lib", ".kicad_pro", ".kicad_sch", ".kicad_pcb", ".sch", ".brd", ".fzz", // circuits and boards
+  ".ino", ".py", ".ipynb", ".c", ".h", ".cpp", ".hpp", ".java", ".v", ".sv", ".vhd", ".xdc", ".qsf", ".qpf", ".s", ".asm", // code
+  ".mcdx", ".xmcd", ".mw", ".nb", ".ees", ".ansys", ".wbpj", ".mph", ".inp", ".cdb", ".rvt", ".rfa", ".skp", // Mathcad, Maple, Mathematica, EES, ANSYS, COMSOL, Revit, SketchUp
+]);
 const IMAGE_EXT = new Set([".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".gif", ".bmp", ".tif", ".tiff"]);
 const SNIPPET_EXT = new Set([".txt", ".md", ".markdown", ".csv", ".tex", ".rtf", ".html", ".htm", ".m", ".py", ".c", ".cpp", ".h", ".ino", ".java", ".js"]);
 const SKIP_EXT = new Set([".exe", ".msi", ".dll", ".sys", ".lnk", ".url", ".ini", ".tmp", ".crdownload", ".part", ".partial", ".download", ".iso", ".dmg", ".pkg", ".app", ".squidnote", ".manifest",
@@ -265,12 +278,13 @@ function checkTemplate(template) {
 
 /** Fill a naming rule. A [bracketed part] disappears when any piece inside it is blank. */
 function buildName(template, item, originalName) {
+  if (template.trim() === "{name}") return originalName; // unchanged, ending and all
   const ext = path.extname(originalName);
   const [yyyy = "", mm = "", dd = ""] = (item.date || "").split("-");
   let original = path.basename(originalName, ext);
   const codeRe = item.course && courseRegex(item.course, "gi");
   if (codeRe) original = original.replace(codeRe, " ").replace(/^[\s_\-.]+|[\s_\-.]+$/g, "").replace(/\s{2,}/g, " ");
-  const values = { course: item.course, lecture: item.lecture || "", topic: item.topic || "", yyyy, mm, dd, original };
+  const values = { course: item.course, lecture: item.lecture || "", topic: item.topic || "", yyyy, mm, dd, original, name: path.basename(originalName, ext) };
   const fill = (s) => s.replace(/\{(\w+)\}/g, (_, t) => values[t] ?? "");
   const stem = fill(template.replace(/\[([^\]]*)\]/g, (_, part) =>
     [...part.matchAll(/\{(\w+)\}/g)].every((m) => values[m[1]]) ? part : ""));
@@ -306,6 +320,7 @@ const words = (s) => ` ${s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
 function guessKind(name) {
   const w = words(path.basename(name, path.extname(name)));
   const ext = path.extname(name).toLowerCase();
+  if (ENGINEERING_EXT.has(ext)) return "software";
   if (/ (syllabus|schedule) /.test(w)) return "info";
   if (/ (assignment|homework|hw|essay|worksheet|quiz|lab report|project|paper|draft|problem set|pset) ?\d* /.test(w)) return "assignment";
   if (IMAGE_EXT.has(ext)) return "photo";
@@ -1073,7 +1088,7 @@ function readLook(config, { path: rel = "", timeCourse = "", date = "" }, text) 
 }
 
 module.exports = {
-  KINDS, DAYS, DEFAULT_CONFIG, LOG_NAME, setLogDir, mirror, mirrorList, NOT_MIRRORED, normalizeConfig, resolveRoots, buildName, exampleNames, courseRegex, guessKind, guessNumbers, dateFromName,
+  KINDS, ENGINEERING_EXT, DAYS, DEFAULT_CONFIG, LOG_NAME, setLogDir, mirror, mirrorList, NOT_MIRRORED, normalizeConfig, resolveRoots, buildName, exampleNames, courseRegex, guessKind, guessNumbers, dateFromName,
   exifDate, estimateLecture, scan, makePlan, applyPlan, parseSchedule, parseTerms, classesFromDocument, suggestRequest, readSuggestion, inboxFile, lookRequest, readLook,
   matchCourse, validDate, heicDate, walkSources, idOf, readOnly, weekFolder, folderFor, addFile, fileInto, destinationRoot, classNow, copyOne, safeMkdir, hashFile, walk, within, realish, toIsoDate, words,
 };

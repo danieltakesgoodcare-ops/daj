@@ -159,7 +159,27 @@ function readMlx(bytes) {
   return { text: wordText(xml), more: false };
 }
 
-const READERS = { ".docx": readDocx, ".pptx": readPptx, ".xlsx": readXlsx, ".mlx": readMlx };
+// Simulink models, MATLAB apps and Mathcad Prime worksheets are zips of XML too. DAJ keeps the names and text in them.
+const xmlWords = (xml) => decode(xml.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, " $1 ").replace(/<[^>]+>/g, " ")).replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
+function readSlx(bytes) {
+  const parts = zipParts(bytes, /^simulink\/(blockdiagram|systems\/system_[^/]+)\.xml$/, "Simulink model");
+  const lines = [];
+  for (const p of parts) {
+    for (const b of p.xml.matchAll(/<Block\b[^>]*\bBlockType="([^"]*)"[^>]*\bName="([^"]*)"/g)) lines.push(`Block: ${decode(b[2])} (${decode(b[1])})`);
+    for (const t of p.xml.matchAll(/<P Name="(?:Text|Description|Gain|Numerator|Denominator|Value|Expression)"[^>]*>([^<]*)<\/P>/g)) lines.push(decode(t[1]));
+  }
+  return { text: lines.join("\n"), more: false };
+}
+function readMlapp(bytes) {
+  const parts = zipParts(bytes, /^matlab\/document\.xml$/, "MATLAB app");
+  return { text: xmlWords(parts[0].xml), more: false };
+}
+function readMcdx(bytes) {
+  const parts = zipParts(bytes, /^mathcad\/(worksheet|regions\/[^/]+)\.xml$/, "Mathcad worksheet");
+  return { text: parts.map((p) => xmlWords(p.xml)).join("\n"), more: false };
+}
+
+const READERS = { ".docx": readDocx, ".pptx": readPptx, ".xlsx": readXlsx, ".mlx": readMlx, ".slx": readSlx, ".mlapp": readMlapp, ".mcdx": readMcdx };
 
 parentPort.on("message", async ({ id, bytes, ext, maxPages, maxChars }) => {
   try {

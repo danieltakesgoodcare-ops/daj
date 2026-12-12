@@ -362,3 +362,12 @@ body.dropping::after { content: "Drop files here"; position: fixed; inset: 12px;
 .hint.warn { color: #f2b84b; }
 .planner-icloud input { max-width: none; }
 .planners a { color: #5fb3aa; }
+.other-ai { margin: 10px 0; }
+.other-ai summary { cursor: pointer; font-weight: 600; }
+.shared-pack { padding: 6px 0; border-top: 1px solid var(--border, #30343a); }
+.share-list { display: grid; gap: 4px; max-height: 180px; overflow: auto; }
+.share-promise { display: block; margin-top: 12px; }
+#shareForm label:not(.share-promise) { display: grid; gap: 3px; margin: 6px 0; }
+#shareForm input[type="text"] { max-width: none; }
+#shareForm .share-list label { display: flex; gap: 8px; align-items: center; margin: 0; }
+#shareForm .share-list input { width: auto; }

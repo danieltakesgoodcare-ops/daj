@@ -1,11 +1,11 @@
 {
   "name": "daj",
   "productName": "DAJ",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "description": "DAJ - local-first research and project assistant (chat with local models, review exactly what is sent).",
   "license": "MIT",
   "main": "main.js",
-  "scripts": { "start": "node server.js", "test": "node --test test/organizer.test.js test/reader.test.js test/photo.test.js test/lectures.test.js test/inbox.test.js test/library.test.js test/courses.test.js test/voice.test.js test/online.test.js test/calendar.test.js test/halo.test.js test/auto-model.test.js test/updater.test.js test/mirror.test.js test/planners.test.js", "test:app": "node test/run-tests.js" },
+  "scripts": { "start": "node server.js", "test": "node --test test/organizer.test.js test/reader.test.js test/photo.test.js test/lectures.test.js test/inbox.test.js test/library.test.js test/courses.test.js test/voice.test.js test/online.test.js test/calendar.test.js test/halo.test.js test/auto-model.test.js test/updater.test.js test/mirror.test.js test/planners.test.js test/shared.test.js", "test:app": "node test/run-tests.js" },
   "engines": { "node": ">=22.13" },
   "dajEngines": "electron-45.7.0 llama-b13132 whisper-b5907 sherpa-2.0.4"
 }

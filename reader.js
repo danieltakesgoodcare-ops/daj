@@ -1,11 +1,11 @@
-// Reads text out of PDF, Word, PowerPoint, Excel, and MATLAB live script files on this computer. Files are only ever read.
+// Reads text out of PDF, Word, PowerPoint, Excel, MATLAB live scripts and apps, Simulink models and Mathcad Prime files on this computer. Files are only ever read.
 // The work happens in one worker thread with time and memory limits, so a bad file can't freeze DAJ.
 "use strict";
 const path = require("path");
 const fsp = require("fs/promises");
 const { Worker } = require("worker_threads");
 
-const DOC_EXT = new Set([".pdf", ".docx", ".pptx", ".xlsx", ".mlx"]);
+const DOC_EXT = new Set([".pdf", ".docx", ".pptx", ".xlsx", ".mlx", ".slx", ".mlapp", ".mcdx"]);
 const MAX_BYTES = 50 * 1024 * 1024;
 const TIMEOUT_MS = 20000;
 const bad = (message) => Object.assign(new Error(message), { status: 415 });
@@ -68,6 +68,8 @@ const TEXT_EXT = new Set([
   ".ini", ".cfg", ".toml", ".html", ".htm", ".css", ".js", ".ts", ".tsx", ".jsx", ".py",
   ".m", ".c", ".h", ".cpp", ".hpp", ".ino", ".java", ".cs", ".rs", ".go", ".sh", ".bat",
   ".ps1", ".sql", ".tex", ".bib", ".rtf", ".r", ".jl", ".ipynb", ".asc", ".cir", ".sp", ".v", ".vhd",
+  // engineering files that are text inside: LabVIEW projects, KiCad, LTspice netlists, FPGA settings, ANSYS input, AutoCAD DXF
+  ".lvproj", ".lvlib", ".lvclass", ".kicad_pro", ".kicad_sch", ".kicad_pcb", ".net", ".sv", ".xdc", ".qsf", ".qpf", ".ucf", ".s", ".asm", ".inp", ".dxf", ".mw", ".nb", ".mdl",
 ]);
 
 module.exports = { TEXT_EXT, DOC_EXT, MAX_BYTES, extractText, extractFile };

@@ -272,3 +272,11 @@ test("a folder made a reference folder stops being a folder to organize", async 
   assert.deepEqual([after.sources, after.references], [[], [extra]]);
   await o.resolveRoots(after);
 });
+
+test("engineering files go to Engineering Files with their names unchanged", () => {
+  const o = require("../organizer");
+  for (const f of ["truss_solver.m", "Lab3 bracket.SLDPRT", "amp.ms14", "Main.vi", "plate.dwg", "motor.slx", "blink.ino"]) assert.equal(o.guessKind(f), "software", f);
+  assert.equal(o.buildName("{name}", { course: "STG-242" }, "STG242 truss_solver.m"), "STG242 truss_solver.m");
+  assert.equal(o.normalizeConfig({}).templates.software, "{name}");
+  assert.equal(o.KINDS.software, "Engineering Files");
+});

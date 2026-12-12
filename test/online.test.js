@@ -101,3 +101,38 @@ test("without a safe place for keys, online models can't be turned on", async (t
   await assert.rejects(online.connect("groq", KEY), /need the DAJ app/);
   assert.equal(s.asked.length, 0);
 });
+
+test("OpenAI, Anthropic, Gemini and Perplexity keys work the same way, showing only chat models", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-online-"));
+  const asked = [];
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (d) => { body += d; }).on("end", () => {
+      asked.push({ url: req.url, key: req.headers.authorization, xkey: req.headers["x-api-key"], body: body && JSON.parse(body) });
+      res.writeHead(req.headers.authorization === `Bearer ${KEY}` ? 200 : 401, { "Content-Type": "application/json" });
+      const lists = {
+        "/openai/models": ["gpt-5", "gpt-4o-realtime-preview", "dall-e-3", "o4-mini", "text-embedding-3-small", "whisper-1"],
+        "/anthropic/models": ["claude-sonnet-4-5", "claude-haiku-4-5"],
+        "/gemini/models": ["models/gemini-2.5-flash", "models/gemini-embedding-001", "models/imagen-4.0"],
+      };
+      if (lists[req.url]) return res.end(JSON.stringify({ data: lists[req.url].map((id) => ({ id })) }));
+      res.end("data: {}\n\n");
+    });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => { server.closeAllConnections(); server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const online = createOnline({ file: path.join(dir, "online.json"), lock, bases: Object.fromEntries(["openai", "anthropic", "gemini", "perplexity"].map((id) => [id, `${base}/${id}`])) });
+  for (const id of ["openai", "anthropic", "gemini", "perplexity"]) await online.connect(id, KEY);
+  const v = await online.view();
+  assert.deepEqual(of(v, "openai").models, ["online:openai:gpt-5", "online:openai:o4-mini"]);
+  assert.deepEqual(of(v, "anthropic").models, ["online:anthropic:claude-haiku-4-5", "online:anthropic:claude-sonnet-4-5"]);
+  assert.deepEqual(of(v, "gemini").models, ["online:gemini:gemini-2.5-flash"]);
+  assert.ok(of(v, "perplexity").models.includes("online:perplexity:sonar"));
+  assert.equal(asked.find((a) => a.url === "/perplexity/chat/completions").body.max_tokens, 1, "Perplexity's key is checked with one tiny message");
+  assert.equal(asked.find((a) => a.url === "/anthropic/models").xkey, KEY);
+  await online.chat("online:anthropic:claude-sonnet-4-5", [{ role: "user", content: "hi" }]);
+  assert.equal(asked.at(-1).body.max_tokens, 8000);
+  await online.chat("online:openai:gpt-5", [{ role: "user", content: "hi" }]);
+  assert.equal(asked.at(-1).body.max_tokens, undefined);
+});

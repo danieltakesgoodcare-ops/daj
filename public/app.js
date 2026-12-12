@@ -10,7 +10,7 @@ const TEXT_EXTENSIONS = [
 const DOC_EXTENSIONS = [".pdf", ".docx", ".pptx", ".xlsx", ".mlx"];
 const PICTURES = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"]; // the browser can draw these
 const CONVERTED = [".heic", ".heif", ".tif", ".tiff"]; // DAJ's server turns these into JPEGs first
-const OPENABLE = [".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".csv", ".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".bmp"]; // same list as server.js
+const OPENABLE = [".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".csv", ".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".bmp", ".m", ".mlx", ".slx", ".fig", ".ms14", ".ms13", ".ms12", ".sldprt", ".sldasm", ".slddrw", ".step", ".stp", ".stl", ".dwg", ".dxf", ".lvproj", ".mcdx", ".kicad_pro", ".kicad_sch", ".kicad_pcb", ".asc", ".ino"]; // same list as server.js
 const MAX_FILE_CHARS = 60000;
 
 const SYSTEM_PROMPT = [
@@ -161,6 +161,7 @@ const onlineProvider = (model) => state.onlineInfo.providers.find((p) => p.id ==
 function modelName(model) {
   if (!isOnline(model)) return model;
   const [, id, ...name] = model.split(":");
+  if (id === "perplexity") return `Perplexity ${name.join(":").replace(/-/g, " ").replace(/^sonar/, "Sonar")} (searches the web, online)`;
   if (/^perplexity\/sonar/.test(name.join(":"))) return `Perplexity ${name.join(":").slice(11).replace(/-/g, " ").replace(/^sonar/, "Sonar")} (searches the web, ${onlineProvider(model)?.name || id})`;
   return `${name.join(":")} (${onlineProvider(model)?.name || id}, online)`;
 }
@@ -849,7 +850,8 @@ async function previewFile(rel, isPicture, place = "") {
   const token = state.previewToken = {};
   state.previewPath = rel;
   state.previewPlace = place;
-  $("openPreview").classList.toggle("hidden", !window.dajApp || !OPENABLE.includes(extOf(rel)));
+  $("openPreview").classList.toggle("hidden", !window.dajApp || place === "shared" || !OPENABLE.includes(extOf(rel)));
+  $("showPreview").classList.toggle("hidden", !window.dajApp || place === "shared"); // shared packs stay inside DAJ
   $("previewName").textContent = rel.split("/").pop();
   $("previewText").textContent = "Opening…";
   $("previewText").classList.remove("hidden");

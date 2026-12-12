@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAJ: use your class folders in other AI tools</title>
+<meta name="description" content="An optional do-it-yourself upgrade: add the class folders DAJ organizes to NotebookLM, Perplexity, ChatGPT, Claude, Claude Code, Codex, Gemini and Copilot.">
+<style>
+  body { margin: 0; background: #0e1114; color: #f4f1ea; font: 17px/1.6 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { margin: 0 0 6px; font-size: 32px; }
+  h2 { margin-top: 38px; border-top: 1px solid #2a3036; padding-top: 22px; }
+  p, li { color: #c9ced4; }
+  a { color: #5fb3aa; }
+  code { background: #1b2025; padding: 2px 6px; border-radius: 5px; font-size: 15px; }
+  pre { background: #1b2025; padding: 12px 14px; border-radius: 8px; overflow-x: auto; }
+  .note { background: #16201f; border-left: 4px solid #5fb3aa; padding: 10px 16px; border-radius: 6px; }
+  nav a { display: inline-block; margin: 4px 12px 4px 0; }
+  video { width: 100%; border-radius: 10px; background: #000; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Use your class folders in other AI tools</h1>
+  <p>An optional do-it-yourself upgrade. DAJ's own chats already read your class files. If you also like NotebookLM, Perplexity, ChatGPT, Claude, Codex or Gemini, you can point them at the same folders, so every tool works from the same notes.</p>
+  <video controls preload="metadata" poster="diy.jpg" src="diy.mp4"></video>
+  <nav>
+    <a href="#folder">1. Find the folder</a><a href="#notebooklm">NotebookLM</a><a href="#perplexity">Perplexity</a><a href="#chatgpt">ChatGPT</a>
+    <a href="#claude">Claude</a><a href="#claude-code">Claude Code</a><a href="#codex">Codex</a><a href="#gemini">Gemini</a><a href="#copilot">Copilot</a><a href="#share">Sharing</a><a href="#keys">Inside DAJ</a>
+  </nav>
+  <p class="note">Menus on these sites change often. If a button has moved, look for words like <b>Add sources</b>, <b>Add files</b>, <b>Project knowledge</b> or <b>Google Drive</b>. Check your school's rules on AI before you upload class material, and don't upload answer keys or other people's work.</p>
+
+  <h2 id="folder">1. Find your class folder</h2>
+  <p>In DAJ, click a class, open <b>Use these files in other AI tools</b>, and press <b>📂 Show the class folder</b>. It opens the folder where DAJ keeps that class's files, sorted into Notes, Slides, Assignments and so on.</p>
+  <p><b>For the web tools</b> (NotebookLM, Perplexity, ChatGPT, Claude, Gemini) it helps to have the files in Google Drive too. In DAJ, open <b>Organize files</b>, step 1, and either press <b>Connect Google Drive</b> (when it's there) or, with Google Drive for desktop, fill in <b>Also keep a copy in</b> with a folder such as <code>My Drive\DAJ School Folders</code>. DAJ keeps that copy up to date after every sort.</p>
+  <p><b>For the tools on your computer</b> (Claude Code, Codex) use the class folder itself.</p>
+
+  <h2 id="notebooklm">NotebookLM</h2>
+  <ol>
+    <li>Go to <a href="https://notebooklm.google.com">notebooklm.google.com</a> and press <b>Create new</b> (one notebook per class works well).</li>
+    <li>In <b>Add sources</b>, choose <b>Google Drive</b>, open <code>DAJ School Folders</code>, then your semester and class, and tick the files you want. NotebookLM adds files, not whole folders, so select several at once.</li>
+    <li>Google Docs and Slides can be refreshed later with <b>Click to sync with Google Drive</b> on the source. PDFs and other files are copies, so add new ones as the semester goes on.</li>
+    <li>Use its Audio Overview, study guide and flashcards. To share with a friend, share the notebook, not your files.</li>
+  </ol>
+
+  <h2 id="perplexity">Perplexity</h2>
+  <ol>
+    <li>Go to <a href="https://www.perplexity.ai">perplexity.ai</a>, open <b>Spaces</b> and create one for the class.</li>
+    <li>Add files to the Space: upload them from the class folder, or, if your plan offers it, connect Google Drive under <b>Settings → Connectors</b> and pick them from <code>DAJ School Folders</code>.</li>
+    <li>Write a short instruction for the Space, such as "I'm in Statics. Answer from my notes first, then the web."</li>
+    <li>Prefer to stay in DAJ? Add a Perplexity or OpenRouter key in DAJ's Settings and pick <b>Perplexity Sonar</b> in chat. It reads your class files and searches the web.</li>
+  </ol>
+
+  <h2 id="chatgpt">ChatGPT (Projects)</h2>
+  <ol>
+    <li>In <a href="https://chatgpt.com">ChatGPT</a>, press <b>New project</b> in the sidebar and name it after the class.</li>
+    <li>Open the project's <b>Files</b> (or <b>Add files</b>) and upload from the class folder, or choose <b>Google Drive</b> there if you've connected it, and pick the files in <code>DAJ School Folders</code>.</li>
+    <li>Add <b>Instructions</b>, such as "Use my uploaded notes and slides first. Show every step."</li>
+    <li>Chats started inside the project can use those files.</li>
+  </ol>
+
+  <h2 id="claude">Claude (Projects on claude.ai)</h2>
+  <ol>
+    <li>In <a href="https://claude.ai">claude.ai</a>, open <b>Projects</b> and press <b>Create project</b>.</li>
+    <li>In <b>Project knowledge</b>, press <b>+</b>: upload files from the class folder, or choose <b>Google Drive</b> (connect it once when asked) and add the files or Docs from <code>DAJ School Folders</code>.</li>
+    <li>Add project instructions, such as "You're my tutor for Statics. Use my notes."</li>
+  </ol>
+
+  <h2 id="claude-code">Claude Code</h2>
+  <p>Claude Code works right on the folder, so it sees every file without uploading them one by one, including new ones DAJ sorts in.</p>
+  <ol>
+    <li>In the <b>Claude</b> desktop app, open the <b>Code</b> tab and choose the class folder (from <b>Show the class folder</b>) as the folder to work in.</li>
+    <li>Or, in a terminal, go into the folder and start it:
+      <pre>cd "C:\Users\you\Documents\My organized files\Spring Semester - 2027\STG-242"
+claude</pre></li>
+    <li>Ask it to make a <code>CLAUDE.md</code> file describing the class (name, what's being studied, how you like answers). It reads that file every time.</li>
+    <li>Then ask things like "make a study guide from my Notes folder for exam 2" and it saves files right into the folder.</li>
+  </ol>
+
+  <h2 id="codex">Codex (OpenAI)</h2>
+  <ol>
+    <li>In the <b>Codex</b> app, add the class folder as a project. Or, in a terminal:
+      <pre>cd "C:\Users\you\Documents\My organized files\Spring Semester - 2027\STG-242"
+codex</pre></li>
+    <li>Ask it to make an <code>AGENTS.md</code> file describing the class. Codex reads that file every time, like <code>CLAUDE.md</code> for Claude Code.</li>
+    <li>Codex is built for code, so it's best for classes with programming, MATLAB, Python or spreadsheets.</li>
+  </ol>
+
+  <h2 id="gemini">Gemini</h2>
+  <ol>
+    <li>In <a href="https://gemini.google.com">Gemini</a>, open <b>Gems</b> and make a new Gem for the class.</li>
+    <li>Under <b>Knowledge</b>, add files from Google Drive (<code>DAJ School Folders</code>) or upload them.</li>
+    <li>In any Gemini chat you can also type <b>@Google Drive</b> and ask about a file by name.</li>
+  </ol>
+
+  <h2 id="copilot">Microsoft Copilot</h2>
+  <p>If your school gives you Microsoft 365, Copilot can read files in your school OneDrive. Upload the class folder there, then in Copilot use <b>Notebooks</b> or attach the files from OneDrive. Keep it private: share your notebook or summary, not the source files.</p>
+
+  <h2 id="share">Sharing with classmates</h2>
+  <p>Share what you made, not the class files. Sharing slides, answer keys or a friend's notes hands out work that isn't yours. Instead, in DAJ press <b>Share</b> on a class page to save a study pack: the study guides, flashcards and quizzes DAJ made for you, and notes you wrote yourself. Classmates open it in DAJ with <b>Open a pack</b>. A NotebookLM notebook or Perplexity space you built can be shared the same way: share the notebook, not the files in it.</p>
+
+  <h2 id="keys">Or bring those models into DAJ</h2>
+  <p>You don't have to leave DAJ to use these companies' models. In <b>Settings and privacy → Online models</b>, add a key from OpenAI (ChatGPT's models), Anthropic (Claude), Google Gemini, Perplexity, Mistral, DeepSeek, xAI (Grok), Groq or OpenRouter. Their models then show in the list at the top of the chat and read your class files like DAJ's own AI. Keys are pay as you go on each company's site (Gemini, Groq, Mistral and OpenRouter have free plans) and are separate from a ChatGPT Plus or Claude Pro subscription.</p>
+
+  <p style="margin-top:40px"><a href="index.html">← Back to the DAJ videos</a> · <a href="https://github.com/danieltakesgoodcare-ops/daj">Code and instructions</a> · <a href="https://discord.gg/xYjCWYP59t">Discord</a></p>
+</main>
+</body>
+</html>

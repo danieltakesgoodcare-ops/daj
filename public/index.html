@@ -159,6 +159,23 @@
   </dialog>
 
   <!-- Dialog: add due dates from Halo, Canvas or a calendar file -->
+  <!-- Dialog: share a study pack (share.js) -->
+  <dialog id="shareDialog" aria-labelledby="shareTitle">
+    <form id="shareForm">
+      <h2 id="shareTitle">Share a study pack</h2>
+      <p class="hint">Share what you made, not your class files. A pack holds the text of the chats you pick (your questions and DAJ's answers, without attached files) and any notes you wrote yourself. Other DAJ users open it with <b>Open a pack</b> and see it, read-only, under <b>Shared with you</b>, with your name on it.</p>
+      <label>Pack name <input id="shareName" type="text" maxlength="120" /></label>
+      <label>Your name (optional) <input id="shareFrom" type="text" maxlength="60" placeholder="Shown to people who open it" /></label>
+      <label>A note (optional) <input id="shareNote" type="text" maxlength="600" placeholder="Such as: made for exam 2" /></label>
+      <h3>Chats</h3><div id="shareChats" class="share-list"></div>
+      <h3>Notes I wrote myself</h3><div id="shareNotes" class="share-list"></div>
+      <label class="share-promise"><input id="sharePromise" type="checkbox" /> Everything I'm sharing is my own work or made by DAJ for me. No slides, answer keys, tests, or other people's notes or work.</label>
+      <p id="shareStatus" class="hint" role="status"></p>
+      <div class="dialog-row"><button type="button" id="shareCancel" class="btn btn-outline">Close</button><button id="shareMake" class="btn btn-primary">Save the pack</button></div>
+    </form>
+  </dialog>
+  <input id="packFile" type="file" accept=".dajpack" hidden />
+
   <dialog id="dueDialog" aria-labelledby="dueTitle">
     <form id="dueForm">
       <h2 id="dueTitle">Add due dates</h2>
@@ -264,6 +281,7 @@
   <script src="/models.js"></script>
   <script src="/update.js"></script>
   <script src="/planners.js"></script>
+  <script src="/share.js"></script>
   <script src="/course.js"></script>
   <script src="/organizer.js"></script>
   <script src="/lectures.js"></script>
