@@ -22,7 +22,13 @@ Sign in to https://console.cloud.google.com with the Google account that already
    - `.../auth/tasks` (task lists)
    - `openid`, `email`
 5. **Audience**: External, then **Publish app** (In production). Leave it in Testing and every sign-in expires after 7 days.
-6. **Clients → Create client → Desktop app**, named DAJ. Keep the client JSON private. Store it only in the local, git-ignored `google-client.json` and the GitHub Actions repository secret `GOOGLE_CLIENT_JSON`; never commit, paste, or log its contents.
+6. **Clients → Create client → Desktop app**, named DAJ. Put the client ID and secret in your local
+   `google-client.json`, which must never be committed or shared. Its JSON shape is
+   `{"id":"YOUR_CLIENT_ID.apps.googleusercontent.com","secret":"YOUR_CLIENT_SECRET"}`.
+   The repository tracks an empty placeholder with these two fields; it is not git-ignored. Before
+   filling the local copy, mark it skip-worktree with `git update-index --skip-worktree google-client.json`
+   so ordinary status and commits leave your local credentials alone. Never stage the populated file.
+   Protect refresh tokens and all other credentials as secrets.
 
 ## 2. Google's check (verification)
 
@@ -45,9 +51,7 @@ Google usually answers in a few days to a few weeks, sometimes with questions by
 
 ## 3. Ship it
 
-Keep the client JSON only in the local, git-ignored `google-client.json` and in the repository secret `GOOGLE_CLIENT_JSON`. Bump the version and push a tag only with the owner's approval.
-
-Leave `google-client.json` out of git and add a repository secret named
+Add a repository secret named
 `GOOGLE_CLIENT_JSON` (Settings → Secrets and variables → Actions) holding the whole client JSON.
 The release workflow writes it into `google-client.json` before each build. The built app still contains it, as every desktop app's does. The Google buttons appear in Organize files
 (Drive) and in Add due dates (Calendar and Tasks).
