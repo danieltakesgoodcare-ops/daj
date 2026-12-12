@@ -32,6 +32,23 @@ function pretend(t) {
       if (u.pathname === "/upload/files" && req.method === "POST") { const b = JSON.parse(body); return json(200, {}, { Location: `http://127.0.0.1:${server.address().port}/put/${encodeURIComponent(b.name)}?parent=${b.parents[0]}` }); }
       if (u.pathname.startsWith("/put/")) { seen.uploads.push({ name: decodeURIComponent(u.pathname.slice(5)), parent: u.searchParams.get("parent"), body }); return json(200, { id: `U${seen.uploads.length}` }); }
       // Google Calendar and Tasks
+      if (req.method === "GET" && u.pathname === "/cal/calendars/primary/events") {
+        seen.reads.push({ kind: "events", query: Object.fromEntries(u.searchParams) });
+        return json(200, { items: [
+          { summary: "Primary calendar event", start: { date: "2026-12-15" }, end: { date: "2026-12-16" }, status: "confirmed" },
+          { summary: "Cancelled event", start: { date: "2026-12-16" }, status: "cancelled" },
+          { summary: "Outside window", start: { date: "2027-02-01" } },
+        ] });
+      }
+      if (req.method === "GET" && u.pathname === "/tasks/users/@me/lists") return json(200, { items: [{ id: "personal", title: "Personal" }, { id: "daj", title: "DAJ assignments" }] });
+      if (req.method === "GET" && u.pathname === "/tasks/lists/personal/tasks") {
+        seen.reads.push({ kind: "tasks", list: "personal", query: Object.fromEntries(u.searchParams) });
+        return json(200, { items: [{ id: "open", title: "Dated open task", due: "2026-12-20T00:00:00.000Z", status: "needsAction" }, { id: "no-date", title: "No due date", status: "needsAction" }, { id: "done", title: "Completed", due: "2026-12-21T00:00:00.000Z", status: "completed" }] });
+      }
+      if (req.method === "GET" && u.pathname === "/tasks/lists/daj/tasks") {
+        seen.reads.push({ kind: "tasks", list: "daj" });
+        return json(200, { items: [{ id: "echo", title: "Echo: DAJ assignment", due: "2026-12-20T00:00:00.000Z", status: "needsAction" }] });
+      }
       if (u.pathname === "/cal/calendars") { seen.calendars.push(JSON.parse(body)); return json(200, { id: `cal${seen.calendars.length}` }); }
       let m = /^\/cal\/calendars\/(\w+)(\/events(?:\/(\w+))?)?$/.exec(u.pathname);
       if (m && (seen.dead.has(m[1]) || +m[1].slice(3) > seen.calendars.length)) return json(404, { error: { message: "Not Found" } });
@@ -122,6 +139,26 @@ test("Google sign-in: the browser page comes back to DAJ, and the key is saved l
   assert.deepEqual(await drive.sync(files), { copied: 0, already: 2, failed: [] }, "nothing goes up twice");
 });
 
+test("optional Google calendar reader uses read-only access, skips DAJ task echoes, and asks to reconnect on 401", async (t) => {
+  const { base, seen } = await pretend(t);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-google-read-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "google.json");
+  fs.writeFileSync(file, JSON.stringify({ refresh: "locked:R1", scopes: ["https://www.googleapis.com/auth/calendar.events.readonly", "https://www.googleapis.com/auth/tasks"], email: "s@example.com" }));
+  const google = createGoogle({ file, lock, client: { id: "client1" }, openBrowser: () => {}, urls: { token: `${base}/token`, calendar: `${base}/cal`, tasks: `${base}/tasks` } });
+  const items = await google.readCalendarAndTasks({ now: new Date("2026-12-12T12:00:00") });
+  assert.deepEqual(items.map((e) => [e.title, e.source]), [["Primary calendar event", "Google Calendar"], ["Dated open task", "Google Tasks"]]);
+  assert.equal((await google.view()).calendarRead, true);
+  const query = seen.reads.find((r) => r.kind === "events").query;
+  assert.equal(query.singleEvents, "true");
+  assert.equal(query.orderBy, "startTime");
+  assert.equal(query.timeMin, "2026-12-12T07:00:00.000Z");
+  assert.equal(query.timeMax, "2027-01-23T07:00:00.000Z");
+  assert.ok(!seen.reads.some((r) => r.list === "daj"), "DAJ's own task list is not read back into the calendar");
+  const bad = createGoogle({ file, lock, client: { id: "client1" }, openBrowser: () => {}, fetch: async () => ({ ok: false, status: 400, json: async () => ({ error: "invalid_grant" }) }), urls: { token: `${base}/token` } });
+  await assert.rejects(bad.readCalendarAndTasks(), /Google signed DAJ out.*Connect Google again/);
+});
+
 test("due dates go to Google Calendar, Google Tasks and iCloud with 1-week and 1-day alerts, and moved dates are updated", async (t) => {
   const { base, seen } = await pretend(t);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-plan-"));
@@ -133,6 +170,8 @@ test("due dates go to Google Calendar, Google Tasks and iCloud with 1-week and 1
     { title: "Lab 2: Truss analysis", date: `${soon(10)}T23:59`, code: "STG-242", source: "Halo" },
     { title: "Quiz 2", date: soon(4), code: "BIO-181", source: "Halo" },
     { title: "Old homework", date: soon(-5), code: "STG-242", source: "Halo" },
+    { title: "Private Google event", date: soon(8), code: "BIO-181", source: "Google Calendar", sourceKind: "google" },
+    { title: "Private Apple reminder", date: soon(9), code: "BIO-181", source: "Apple Calendar", sourceKind: "icloud" },
   ];
   const plan = createCalSync({ file: path.join(dir, "planners.json"), google, lock, items: async () => items, urls: { calendar: `${base}/cal`, tasks: `${base}/tasks`, icloud: `${base}/ical` } });
   await assert.rejects(plan.connectIcloud("me@icloud.com", "MyRealPassword1"), /app-specific password/);

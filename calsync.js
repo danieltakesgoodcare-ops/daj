@@ -258,9 +258,11 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
     const s = await load();
     const c = s.icloud;
     c.events ||= {};
+    // Keep one target mode for the entire run. A settings change queues a new run.
+    const selectedCalendar = c.targetCalendar || "";
     let target, defaultCalendar = c.calendar || "";
-    if (c.targetCalendar) {
-      target = c.targetCalendar;
+    if (selectedCalendar) {
+      target = selectedCalendar;
       const r = await dav(c, target, "PROPFIND", `<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>`, { Depth: "0" });
       if (r.status === 404 || r.status === 410) throw fail("The selected iCloud calendar is no longer available. Choose another calendar.");
       if (!r.ok && r.status !== 207) throw fail(`iCloud couldn't check the selected calendar (${r.status}).`, 502);
@@ -280,10 +282,10 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
       active.add(id);
       const raw = c.events[id];
       const previous = typeof raw === "string" ? { v: raw, calendar: defaultCalendar, href: `${defaultCalendar}${id}.ics`, uid: `${id}@daj` } : raw;
-      const uid = c.targetCalendar ? `daj-${id}@daj` : `${id}@daj`;
-      const href = c.targetCalendar ? (previous?.calendar === target ? previous.href : `${target}daj-${id}.ics`) : `${target}${id}.ics`;
+      const uid = selectedCalendar ? `daj-${id}@daj` : `${id}@daj`;
+      const href = selectedCalendar ? (previous?.calendar === target ? previous.href : `${target}daj-${id}.ics`) : `${target}${id}.ics`;
       if (previous?.v === v && previous.calendar === target && previous.href === href && previous.uid === uid) continue;
-      if (c.targetCalendar) {
+      if (selectedCalendar) {
         const actualHref = await putCustomIcloudEvent(c, target, id, e, uid, previous?.calendar === target ? previous : null);
         // Write the replacement before removing the old copy, so a failed move
         // never leaves the assignment without a calendar event.
