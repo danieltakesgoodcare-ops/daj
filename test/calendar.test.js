@@ -82,12 +82,34 @@ test("only https and webcal links count as calendar links", () => {
   assert.equal(feedUrl("Topic 3 Quiz due Dec 13"), "");
 });
 
-function setup(t, fetchText) {
+function setup(t, fetchText, google = null) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-calendar-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, "data", "calendars.json");
-  return { file, cal: createCalendars({ file, getConfig: async () => config, fetchText, now: () => NOW }) };
+  return { file, cal: createCalendars({ file, getConfig: async () => config, fetchText, now: () => NOW, google }) };
 }
+
+test("Google calendar source is opt-in and keeps its last good events after a read error", async (t) => {
+  let failRead = false;
+  const google = {
+    view: async () => ({ available: true, connected: true, calendarRead: true }),
+    has: async () => true,
+    readCalendarAndTasks: async () => {
+      if (failRead) throw new Error("Google signed DAJ out. Connect Google again.");
+      return [{ title: "Primary calendar event", date: "2026-12-12", source: "Google Calendar" }];
+    },
+  };
+  const { cal } = setup(t, undefined, google);
+  assert.equal((await cal.googleState()).enabled, false, "the source starts off");
+  await cal.connectGoogle();
+  assert.equal((await cal.itemsFor("@*"))[0].title, "Primary calendar event");
+  failRead = true;
+  await cal.refresh(true);
+  assert.equal((await cal.itemsFor("@*"))[0].title, "Primary calendar event");
+  assert.match((await cal.view("@*" )).sources[0].error, /Connect Google again/);
+  await cal.disableGoogle();
+  assert.deepEqual(await cal.itemsFor("@*"), []);
+});
 
 test("pasted dates for a class page, a link, and the All classes chat", async (t) => {
   const asked = [];
