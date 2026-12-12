@@ -10,6 +10,17 @@ This is version 0.2, an early version. It has been tested mostly with made-up fi
 
 See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it uses](#credits).
 
+## How it all fits together
+
+1. **Files in:** DAJ watches your Downloads and notes folders and sorts each new file into a folder for its class, named the same way every time.
+2. **Ask your own notes:** every class has a chat that reads that class's files. **🗂 All classes** reads a whole semester, and **🌐 General inquiries** reads everything.
+3. **Study tools:** each class makes study guides, flashcards, practice quizzes and audio overviews from its own files.
+4. **Due dates:** DAJ reads them from Halo or Canvas and sends them to iCloud Calendar, with Apple Reminders on your iPhone through a Shortcut, and alerts 1 week and 1 day before.
+5. **Share the tools, not the files:** send classmates a study pack, or share your NotebookLM notebooks and Perplexity projects, instead of slides and other people's work.
+6. **Examples from older students:** put an upperclassman's notes in a folder, sort it by year and class, and add it in **Organize files** as a reference folder. Then add a project, such as "EE upper division examples", and pick that folder for its examples. Its chat reads every file in it, DAJ never changes them, and the files stay private.
+
+All of it runs on your computer for free. Online AI models are optional.
+
 ## Get DAJ (Windows)
 
 You need 64-bit Windows 10 or 11 and about 6 GB of free space. A graphics card makes the AI much faster.
