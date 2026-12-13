@@ -88,3 +88,53 @@ test("new AI programs, or a release without update.json, need the full download"
   assert.equal(v.status, "full");
   assert.equal(v.page, "https://example.test/release");
 });
+
+test("Linux gets its own .tar.gz update, kept in DAJ's data folder, and the first one has nothing to move aside", async (t) => {
+  const tgz = Buffer.from("pretend tar.gz");
+  const fetch = async (url) => {
+    const json = (v) => ({ ok: true, status: 200, json: async () => v });
+    if (url.endsWith("/releases/latest")) return json({ tag_name: "v0.3.0", assets: [
+      { name: "update.json", browser_download_url: "https://example.test/update.json" },
+      { name: "DAJ-0.3.0-linux-app.tar.gz", browser_download_url: "https://example.test/linux.tar.gz" },
+    ] });
+    if (url.endsWith("/update.json")) return json({ version: "0.3.0", engines: ENGINES, windows: { name: "DAJ-0.3.0-app.zip", sha256: sum(zipBytes) }, linux: { name: "DAJ-0.3.0-linux-app.tar.gz", sha256: sum(tgz) } });
+    if (url.endsWith("/linux.tar.gz")) return { ok: true, status: 200, body: (async function* () { yield tgz; })() };
+    return { ok: false, status: 404 };
+  };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-update-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const appDir = path.join(dir, "data", "app"); // doesn't exist yet
+  const spawned = [];
+  const updater = createUpdater({
+    current: "0.2.4", engines: ENGINES, appDir, dataDir: path.join(dir, "data"), platform: "linux", exe: "/home/me/DAJ's.AppImage", pid: 7, fetch,
+    spawn: (...args) => { spawned.push(args); return { unref() {} }; },
+    unzip: async (file, to) => { assert.deepEqual(fs.readFileSync(file), tgz); assert.match(file, /linux-app\.tar\.gz$/); fs.writeFileSync(path.join(to, "package.json"), JSON.stringify({ version: "0.3.0" })); },
+  });
+  assert.equal((await updater.check()).status, "ready");
+  assert.equal(updater.install({ restart: true }), true);
+  const [shell, [, script]] = spawned[0];
+  assert.equal(shell, "/bin/sh");
+  assert.match(script, /kill -0 7/);
+  assert.match(script, /if \[ -e '[^']*app' \]; then mv /, "the move aside only happens when there's an earlier copy");
+  assert.match(script, /nohup '\/home\/me\/DAJ'\\''s\.AppImage' /, "it restarts the AppImage, quoted");
+});
+
+test("Linux runs the updated copy only when it's newer and made for the same engines", (t) => {
+  const { pickCode } = require("../updater");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-pick-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const make = (name, pkg, main = true) => {
+    const d = path.join(dir, name);
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, "package.json"), JSON.stringify(pkg));
+    if (main) fs.writeFileSync(path.join(d, "main.js"), "");
+    return d;
+  };
+  const builtIn = make("built-in", { version: "0.2.11", dajEngines: ENGINES });
+  assert.equal(pickCode(builtIn, path.join(dir, "missing")), builtIn, "no update yet");
+  assert.equal(pickCode(builtIn, make("newer", { version: "0.2.12", dajEngines: ENGINES })), path.join(dir, "newer"));
+  assert.equal(pickCode(builtIn, make("older", { version: "0.2.10", dajEngines: ENGINES })), builtIn, "a newer full download wins");
+  assert.equal(pickCode(builtIn, make("same", { version: "0.2.11", dajEngines: ENGINES })), builtIn);
+  assert.equal(pickCode(builtIn, make("engines", { version: "0.3.0", dajEngines: "electron-2 llama-1" })), builtIn, "made for other AI programs");
+  assert.equal(pickCode(builtIn, make("half", { version: "0.3.0", dajEngines: ENGINES }, false)), builtIn, "a half-unpacked copy is ignored");
+});

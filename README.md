@@ -47,6 +47,22 @@ For Macs with Apple silicon (M1 or newer), with about 6 GB of free space. The Ma
 
 On a Mac, your chats, settings and models are in your home folder under `Library/Application Support/DAJ`. The Mac version doesn't update itself yet: when there's a new version, a banner links to the download.
 
+## Get DAJ (Linux and Chromebook, preview)
+
+For 64-bit computers with an Intel or AMD processor, with at least 8 GB of memory and about 6 GB of free space. Chromebooks with an ARM processor (MediaTek or Qualcomm) can't run it yet. The Linux version is new, so please tell us on Discord how it goes.
+
+**On a Chromebook,** follow [the Chromebook guide](docs/chromebook.md). It's a few clicks and one typed word.
+
+**On Debian or Ubuntu,** download `DAJ-<version>-linux.deb` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest) and open it to install it (or run `sudo apt install ./DAJ-<version>-linux.deb`). Then type `daj-get-model` in a terminal to download the AI once, about 3.3 GB, and open DAJ from your apps.
+
+**On other Linux,** download `DAJ-<version>-linux.AppImage`, right-click it, open **Properties**, and allow it to run as a program. Run `./DAJ-<version>-linux.AppImage get-model` in a terminal once to download the AI, then double-click the AppImage. If it won't open, install your system's `fuse` package, or use the .deb.
+
+- Your chats, settings and models are in your home folder under `.config/DAJ`.
+- DAJ updates its own code by itself, as on Windows. The updates are kept in `.config/DAJ/app`, because the installed copy can't be changed. When a release changes the AI programs, a banner links to the new download instead.
+- Features that save a password or key (Google sign-in, online models, iCloud Calendar) need a key store such as GNOME Keyring. Without one, as on a Chromebook, they stay off and everything else works.
+- iPhone photos (HEIC) can't be opened on Linux yet. Set the iPhone camera to **Most Compatible**, or send them as JPEG.
+- **To remove DAJ,** uninstall it from your apps (or delete the AppImage). To remove your data too, delete `.config/DAJ`.
+
 ## Update DAJ
 
 From version 0.2.5, DAJ updates itself. Every few hours it asks GitHub whether there's a newer DAJ. If there is, it downloads only DAJ's own code (a few megabytes), checks it against the checksum posted with the release, and puts it in when you close DAJ. A banner offers **Restart now** if you want it sooner. Your chats, settings, models and files are never touched. Checking sends nothing about you. To turn it off, open **Settings and privacy** and untick **Keep DAJ up to date by itself**; **Check now** checks right away.
