@@ -26,7 +26,9 @@ function compare(a, b) {
 
 /**
  * current: this version. engines: this build's engines tag (package.json "dajEngines"). appDir: the folder DAJ's code runs from.
- * dataDir: DAJ's data folder. platform: "windows" or "mac". exe and pid: to restart DAJ after the swap.
+ * dataDir: DAJ's data folder. platform: "windows", "mac" or "linux". exe and pid: to restart DAJ after the swap.
+ * On Linux the installed DAJ (AppImage or .deb) can't be changed, so appDir is a folder in DAJ's data folder instead.
+ * It doesn't exist until the first update, and pickCode below decides at startup whether to run it.
  */
 function createUpdater({ current, engines, appDir, dataDir, platform, exe, pid = process.pid, fetch = globalThis.fetch, spawn = realSpawn, unzip, log = () => {}, onChange = () => {} }) {
   const dir = path.join(dataDir, "updates");
@@ -45,8 +47,8 @@ function createUpdater({ current, engines, appDir, dataDir, platform, exe, pid =
     fs.createReadStream(file).on("data", (d) => h.update(d)).on("end", () => resolve(h.digest("hex"))).on("error", reject);
   });
   const defaultUnzip = (zip, to) => new Promise((resolve, reject) => {
-    // Windows 10 and later, and every Mac, come with tar, which unpacks zip files.
-    const tar = process.platform === "win32" ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "/usr/bin/tar";
+    // Windows 10 and later, and every Mac, come with tar, which unpacks zip files. Linux has tar too; its update is a .tar.gz.
+    const tar = process.platform === "win32" ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : process.platform === "darwin" ? "/usr/bin/tar" : "tar";
     execFile(tar, ["-x", "-f", zip, "-C", to], (err) => (err ? reject(new Error("Couldn't unpack the update.")) : resolve()));
   });
 
@@ -67,7 +69,7 @@ function createUpdater({ current, engines, appDir, dataDir, platform, exe, pid =
       const manifest = await getJson(info.browser_download_url);
       const pkg = manifest[platform];
       // A different engines tag means the AI programs changed too: that needs the full download.
-      if (!pkg || manifest.engines !== engines || !/^[\w.-]+\.zip$/.test(pkg.name || "") || !/^[0-9a-f]{64}$/.test(pkg.sha256 || "")) { set({ latest, status: "full", full: true, error: "" }); return view(); }
+      if (!pkg || manifest.engines !== engines || !/^[\w.-]+\.(zip|tar\.gz)$/.test(pkg.name || "") || !/^[0-9a-f]{64}$/.test(pkg.sha256 || "")) { set({ latest, status: "full", full: true, error: "" }); return view(); }
       const zipAsset = asset(pkg.name);
       if (!zipAsset) throw new Error("The update's file is missing from the release.");
       set({ latest, status: "downloading", full: false, error: "" });
@@ -105,7 +107,7 @@ function createUpdater({ current, engines, appDir, dataDir, platform, exe, pid =
   function install({ restart = false } = {}) {
     if (!state.ready || !fs.existsSync(next)) return false;
     const old = `${appDir}-old`;
-    if (process.platform === "win32") {
+    if (platform === "windows") {
       const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
       const script = [
         `$p = ${Number(pid)}`,
@@ -122,6 +124,17 @@ function createUpdater({ current, engines, appDir, dataDir, platform, exe, pid =
       // so nothing in a folder name (& ^ % and so on) can confuse the command prompt.
       const encoded = Buffer.from(script, "utf16le").toString("base64");
       spawn(process.env.ComSpec || "cmd.exe", ["/d", "/c", `start "" /b powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand ${encoded}`], { detached: true, stdio: "ignore", windowsHide: true, windowsVerbatimArguments: true }).unref();
+    } else if (platform === "linux") {
+      const q = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
+      // The first update has no earlier copy to move aside. If the new copy can't go in, the old one comes back.
+      const script = [
+        `while kill -0 ${Number(pid)} 2>/dev/null; do sleep 0.3; done`,
+        `rm -rf ${q(old)}`,
+        `if [ -e ${q(appDir)} ]; then mv ${q(appDir)} ${q(old)} || exit 1; fi`,
+        `if mv ${q(next)} ${q(appDir)}; then rm -rf ${q(old)}; elif [ -e ${q(old)} ]; then mv ${q(old)} ${q(appDir)}; fi`,
+        restart ? `nohup ${q(exe)} >/dev/null 2>&1 &` : "",
+      ].filter(Boolean).join("; ");
+      spawn("/bin/sh", ["-c", script], { detached: true, stdio: "ignore" }).unref();
     } else {
       const q = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
       const script = [
@@ -153,4 +166,17 @@ function createUpdater({ current, engines, appDir, dataDir, platform, exe, pid =
   };
 }
 
-module.exports = { createUpdater, compare };
+/**
+ * Linux only: which copy of DAJ's code to run. builtIn is the code inside the AppImage or .deb; updated is the copy
+ * the updater keeps in DAJ's data folder. The updated copy runs only when it's newer and made for the same engines,
+ * so installing a newer full download always wins over an older update.
+ */
+function pickCode(builtIn, updated) {
+  const read = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")); } catch { return null; } };
+  const mine = read(builtIn);
+  const theirs = read(updated);
+  if (!mine || !theirs || !fs.existsSync(path.join(updated, "main.js"))) return builtIn;
+  return theirs.dajEngines === mine.dajEngines && compare(theirs.version, mine.version) > 0 ? updated : builtIn;
+}
+
+module.exports = { createUpdater, compare, pickCode };

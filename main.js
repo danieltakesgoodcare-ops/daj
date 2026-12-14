@@ -4,11 +4,20 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, powerSaveBlocker, safeStorage
 const fs = require("fs");
 const path = require("path");
 
+// On Linux the installed DAJ (AppImage or .deb) can't be changed, so updates to DAJ's own code are kept in its data
+// folder and run from there when they're newer. See pickCode in updater.js. (return here ends this copy of main.js.)
+const LINUX_CODE = process.platform === "linux" && app.isPackaged && !process.env.DAJ_HOME ? path.join(app.getPath("userData"), "app") : "";
+if (LINUX_CODE && !global.dajLinuxCode) {
+  global.dajLinuxCode = require("./updater").pickCode(__dirname, LINUX_CODE);
+  if (global.dajLinuxCode !== __dirname) { require(path.join(global.dajLinuxCode, "main.js")); return; }
+}
+
 // On Windows everything DAJ saves stays in its own folder, so deleting that folder removes all of it.
 const HOME = process.env.DAJ_HOME || (process.platform === "win32" && app.isPackaged ? path.dirname(process.execPath) : app.getPath("userData"));
 const DATA = path.join(HOME, "data");
-// DAJ's AI, speech and voice programs: inside the app on a Mac (DAJ.app/Contents/Resources), beside DAJ.exe on Windows.
-const ENGINES = !process.env.DAJ_HOME && process.platform === "darwin" && app.isPackaged ? process.resourcesPath : HOME;
+// DAJ's AI, speech and voice programs: inside the app on a Mac (DAJ.app/Contents/Resources) and on Linux (resources),
+// beside DAJ.exe on Windows.
+const ENGINES = !process.env.DAJ_HOME && process.platform !== "win32" && app.isPackaged ? process.resourcesPath : HOME;
 fs.mkdirSync(DATA, { recursive: true });
 app.setPath("userData", path.join(DATA, "window"));
 app.setAppUserModelId("DAJ");
@@ -28,7 +37,7 @@ function setRecording(on) {
 
 function openWindow() {
   win = new BrowserWindow({
-    width: 1320, height: 860, minWidth: 480, minHeight: 500, title: "DAJ", icon: path.join(__dirname, "icon.ico"),
+    width: 1320, height: 860, minWidth: 480, minHeight: 500, title: "DAJ", icon: path.join(__dirname, process.platform === "linux" ? "icon.png" : "icon.ico"),
     backgroundColor: "#17191c",
     webPreferences: { preload: path.join(__dirname, "preload.js"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false },
   });
@@ -70,9 +79,11 @@ async function start() {
   engine.ensure().catch(() => {}); // any problem is shown on DAJ's page
   // Updates: only for the installed app, where DAJ's code is in its own folder that can be swapped.
   const pkg = require("./package.json");
-  updater = app.isPackaged && (process.platform === "win32" || process.platform === "darwin") && !process.env.DAJ_HOME ? require("./updater").createUpdater({
-    current: pkg.version, engines: pkg.dajEngines || "", appDir: app.getAppPath(), dataDir: DATA, platform: process.platform === "win32" ? "windows" : "mac",
-    exe: process.platform === "darwin" ? path.resolve(process.execPath, "..", "..", "..") : process.execPath,
+  const platform = { win32: "windows", darwin: "mac", linux: "linux" }[process.platform];
+  updater = app.isPackaged && platform && !process.env.DAJ_HOME ? require("./updater").createUpdater({
+    current: pkg.version, engines: pkg.dajEngines || "", appDir: LINUX_CODE || app.getAppPath(), dataDir: DATA, platform,
+    // An AppImage restarts from the AppImage file itself, which Linux names in APPIMAGE.
+    exe: process.platform === "darwin" ? path.resolve(process.execPath, "..", "..", "..") : process.platform === "linux" && process.env.APPIMAGE || process.execPath,
     log: (line) => fs.appendFile(path.join(DATA, "ai-log.txt"), `${new Date().toISOString()} ${line}\n`, () => {}),
   }) : null;
   const port = await daj.startServer({
@@ -88,7 +99,8 @@ async function start() {
     // Google sign-in opens Google's own page in the normal browser (google.js). DAJ's Google app ID is in google-client.json.
     googleClient: (() => { try { return require("./google-client.json"); } catch { return null; } })(),
     openBrowser: (url) => shell.openExternal(url),
-    lock: safeStorage.isEncryptionAvailable() ? { lock: (text) => safeStorage.encryptString(text).toString("base64"), unlock: (text) => safeStorage.decryptString(Buffer.from(text, "base64")) } : null,
+    // On Linux without a keyring (common on Chromebooks), Electron's "basic_text" store isn't real protection, so keys stay off.
+    lock: safeStorage.isEncryptionAvailable() && !(process.platform === "linux" && safeStorage.getSelectedStorageBackend?.() === "basic_text") ? { lock: (text) => safeStorage.encryptString(text).toString("base64"), unlock: (text) => safeStorage.decryptString(Buffer.from(text, "base64")) } : null,
   });
   origin = `http://127.0.0.1:${port}`;
   ipcMain.handle("pick-folder", async (event, current) => {

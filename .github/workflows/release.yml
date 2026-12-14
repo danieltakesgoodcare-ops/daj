@@ -1,12 +1,13 @@
-# Builds DAJ for Windows and Mac and posts them on the Releases page whenever a version tag such as v0.1.0 is pushed,
+# Builds DAJ for Windows, Mac and Linux and posts them on the Releases page whenever a version tag such as v0.1.0 is pushed,
 # or when a pre-release with a new tag is published on GitHub's Releases page (the build then makes it the latest release).
 # Pushing to the mac-build branch only builds and checks the Mac version.
 # Pushing to the windows-build branch only builds the Windows version and keeps it as a test download (Actions → the run → Artifacts).
+# Pushing to the linux-build branch does the same for the Linux AppImage and .deb (which Chromebooks use too).
 name: Release
 on:
   push:
     tags: ['v*']
-    branches: [mac-build, windows-build]
+    branches: [mac-build, windows-build, linux-build]
 permissions:
   contents: write
 jobs:
@@ -95,7 +96,7 @@ jobs:
           }
   mac:
     needs: windows
-    if: ${{ !cancelled() && github.ref != 'refs/heads/windows-build' && (needs.windows.result == 'success' || needs.windows.result == 'skipped') }}
+    if: ${{ !cancelled() && github.ref != 'refs/heads/windows-build' && github.ref != 'refs/heads/linux-build' && (needs.windows.result == 'success' || needs.windows.result == 'skipped') }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -161,3 +162,98 @@ jobs:
         with:
           name: DAJ-mac
           path: ${{ runner.temp }}/out/DAJ-${{ env.VERSION }}-mac.zip
+  linux:
+    needs: windows
+    if: ${{ !cancelled() && (startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/linux-build') && (needs.windows.result == 'success' || needs.windows.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    # Built on Debian 12, the same Linux a Chromebook's Linux environment uses, so what's built here runs there.
+    container: debian:12
+    steps:
+      - name: Get the tools
+        run: |
+          set -eu
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ca-certificates curl git unzip bzip2 xz-utils file patchelf cmake build-essential dpkg-dev gh jq procps \
+            xvfb xauth libgtk-3-0 libnss3 libxss1 libxtst6 libatspi2.0-0 libgbm1 libasound2 libdrm2 libsecret-1-0 libgomp1 libssl3 xdg-utils > /dev/null
+      - uses: actions/checkout@v7
+      - name: Get the engines
+        run: |
+          set -eu
+          echo "VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' package.json | head -1)" >> "$GITHUB_ENV"
+          w="$RUNNER_TEMP/parts"; mkdir -p "$w" && cd "$w"
+          get() { curl --fail --silent --show-error --location --retry 5 --output "$1" "$2" || { echo "::error::Couldn't download $1"; exit 1; }
+                  echo "$3  $1" | sha256sum -c - || { echo "::error::$1 isn't the expected file"; exit 1; }; }
+          get electron.zip https://github.com/electron/electron/releases/download/v45.7.0/electron-v45.7.0-linux-x64.zip 12d485d751fd7b301898d7186704f8826e639d9d246be12edc7f3bb0090e768d
+          get llama.tar.gz https://github.com/ggml-org/llama.cpp/releases/download/b13132/llama-b13132-bin-ubuntu-x64.tar.gz 881768c96a88784bfd9e90e68855612ab3929a03c2e58c80b5492fa396588529
+          get sherpa.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-linux-x64-shared.tar.bz2 941e4d2617bd6cc7a57c0b5db13d1066cecaf1972c500e885bbfd754d441f4d0
+          get kokoro.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2 60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4
+          get appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+          get runtime-x86_64 https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+          chmod +x appimagetool
+          mkdir whisper voice llama
+          (cd whisper && get ggml-small.en-q5_1.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.en-q5_1.bin bfdff4894dcb76bbf647d56263ea2a96645423f1669176f4844a1bf8e478ad30)
+          (cd whisper && get ggml-silero-v6.2.0.bin https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v6.2.0.bin 2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987)
+          unzip -q electron.zip -d electron
+          tar -xzf llama.tar.gz -C llama
+          tar -xjf sherpa.tar.bz2 -C voice; tar -xjf kokoro.tar.bz2 -C voice
+      - name: Build the speech engine
+        run: |
+          set -eu
+          # whisper.cpp has no ready-made Linux program, so it's built from the same version DAJ uses on Windows (b5907).
+          # GGML_NATIVE=OFF so it runs on any 64-bit Intel or AMD processor, including older Chromebooks, not just this one.
+          s="$RUNNER_TEMP/whisper-src"; git init -q "$s"
+          git -C "$s" fetch -q --depth 1 https://github.com/ggml-org/whisper.cpp 5eaee0cc9024eb9e9a99469199920c8b7f5cb9ec
+          git -C "$s" checkout -q FETCH_HEAD
+          cmake -S "$s" -B "$s/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF > "$RUNNER_TEMP/cmake.log" || { tail -20 "$RUNNER_TEMP/cmake.log" | sed 's/^/::error::/'; exit 1; }
+          cmake --build "$s/build" --config Release -j 4 --target whisper-cli > "$RUNNER_TEMP/make.log" 2>&1 || { grep -i error "$RUNNER_TEMP/make.log" | head -10 | sed 's/^/::error::/'; exit 1; }
+          cp "$s/build/bin/whisper-cli" "$RUNNER_TEMP/parts/whisper/"
+      - name: Add Google's sign-in key
+        env:
+          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+        run: |
+          if [ -n "$GOOGLE_CLIENT_JSON" ]; then printf '%s' "$GOOGLE_CLIENT_JSON" > google-client.json; grep -q '"id"' google-client.json || { echo "::error::GOOGLE_CLIENT_JSON has no id."; exit 1; }; echo "Google sign-in is on."; else echo "No GOOGLE_CLIENT_JSON secret, so Google sign-in stays off."; fi
+      - name: Build
+        run: |
+          set -eu
+          w="$RUNNER_TEMP/parts"; out="$RUNNER_TEMP/out"
+          llama=$(dirname "$(find "$w/llama" -name llama-server -type f | head -1)")
+          sh tools/build-linux.sh "$w/electron" "$llama" "$w/whisper" "$w/voice" "$w/appimagetool" "$w/runtime-x86_64" "$out" > "$RUNNER_TEMP/build.log" 2>&1 || { tail -15 "$RUNNER_TEMP/build.log" | sed 's/^/::error::/'; exit 1; }
+          R="$out/DAJ/resources"
+          "$R/ai/llama-server" --version > "$RUNNER_TEMP/check.log" 2>&1 || { tail -5 "$RUNNER_TEMP/check.log" | sed 's/^/::error::llama-server: /'; exit 1; }
+          "$R/speech/whisper-cli" --help > "$RUNNER_TEMP/check.log" 2>&1 || { tail -5 "$RUNNER_TEMP/check.log" | sed 's/^/::error::whisper-cli: /'; exit 1; }
+          "$R/voice/sherpa-onnx-offline-tts" --kokoro-model="$R/voice/model.onnx" --kokoro-voices="$R/voice/voices.bin" --kokoro-tokens="$R/voice/tokens.txt" --kokoro-lexicon="$R/voice/lexicon-gb-en.txt" --output-filename="$RUNNER_TEMP/hi.wav" "Hello." > "$RUNNER_TEMP/check.log" 2>&1 || true
+          [ -s "$RUNNER_TEMP/hi.wav" ] || { tail -5 "$RUNNER_TEMP/check.log" | sed 's/^/::warning::voice: /'; }
+          # Install the .deb the way a Chromebook does, then open DAJ on a pretend screen and make sure its page comes up.
+          # (This build machine runs as root, which Chromium only allows without its sandbox.)
+          apt-get install -y -qq "$out/DAJ-$VERSION-linux.deb" > /dev/null
+          xvfb-run -a daj --no-sandbox --remote-debugging-port=9333 > "$RUNNER_TEMP/run.log" 2>&1 &
+          ok=""
+          for i in $(seq 1 60); do sleep 1; if curl -s http://127.0.0.1:9333/json/list | grep -q '"url": "http://127.0.0.1'; then ok=1; break; fi; done
+          pkill -f /opt/DAJ/daj || true
+          [ -n "$ok" ] || { tail -10 "$RUNNER_TEMP/run.log" | sed 's/^/::error::DAJ did not open: /'; exit 1; }
+          echo "::notice::DAJ opened on Debian 12 and its page came up."
+          # The small in-place update: only DAJ's own code. See updater.js.
+          tar -czf "$out/DAJ-$VERSION-linux-app.tar.gz" -C "$R/app" .
+      - name: Post it
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          out="$RUNNER_TEMP/out"
+          # Add Linux to the update.json the Windows build posted, so installed Linux copies update themselves.
+          gh release download "$GITHUB_REF_NAME" --pattern update.json --dir "$out/manifest"
+          sum=$(sha256sum "$out/DAJ-$VERSION-linux-app.tar.gz" | cut -d' ' -f1)
+          jq --arg name "DAJ-$VERSION-linux-app.tar.gz" --arg sum "$sum" '.linux = { name: $name, sha256: $sum }' "$out/manifest/update.json" > "$out/update.json"
+          [ "$(jq -r .version "$out/update.json")" = "$VERSION" ] || { echo "::error::update.json is for a different version."; exit 1; }
+          gh release upload "$GITHUB_REF_NAME" "$out/DAJ-$VERSION-linux.AppImage" "$out/DAJ-$VERSION-linux.deb" "$out/DAJ-$VERSION-linux-app.tar.gz" --clobber
+          gh release upload "$GITHUB_REF_NAME" "$out/update.json" --clobber
+      - name: Keep the test build
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: DAJ-linux
+          path: |
+            ${{ runner.temp }}/out/DAJ-${{ env.VERSION }}-linux.AppImage
+            ${{ runner.temp }}/out/DAJ-${{ env.VERSION }}-linux.deb
