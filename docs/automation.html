@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAJ: automate your study files</title>
+<style>
+  body { margin: 0; background: #0e1114; color: #f4f1ea; font: 17px/1.6 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { margin: 0 0 6px; font-size: 32px; }
+  h2 { margin-top: 38px; border-top: 1px solid #2a3036; padding-top: 22px; }
+  p, li { color: #c9ced4; }
+  a { color: #5fb3aa; }
+  code { background: #1b2025; padding: 2px 6px; border-radius: 5px; font-size: 15px; }
+  pre { background: #1b2025; padding: 12px 14px; border-radius: 8px; overflow-x: auto; }
+  .note { background: #16201f; border-left: 4px solid #5fb3aa; padding: 10px 16px; border-radius: 6px; }
+  nav a { display: inline-block; margin: 4px 12px 4px 0; }
+  video { width: 100%; border-radius: 10px; background: #000; }
+</style>
+</head>
+<body>
+<main>
+<h1>Automate your study files</h1>
+<p>This is how the person who made DAJ keeps class files sorted and the AI tools up to date, with almost nothing to do by hand. Do the parts you want, in this order. It's written for Windows.</p>
+<p class="note">Check your school's rules on AI first. Don't upload answer keys, textbooks or other people's work without permission, and keep a backup before you automate anything.</p>
+
+<h2>The whole thing on one line</h2>
+<p>New file → DAJ sorts it into its class folder → a small script makes one PDF per class in Google Drive → the NotebookLM notebook reads that PDF.</p>
+
+<h2>1. Let DAJ sort your files</h2>
+<ol>
+<li>Make one folder for the semester, with a folder for each class inside it.</li>
+<li>In DAJ, open <b>Organize files</b>. Pick the folders new files land in, such as Downloads and your notes app's folder, and pick the semester folder as the place to sort into.</li>
+<li>Sort a few files by hand first and check where DAJ plans to put them. Turn on automatic sorting once you trust it.</li>
+</ol>
+
+<h2>2. Make one PDF per class</h2>
+<ol>
+<li>Install <a href="https://www.google.com/drive/download/">Google Drive for desktop</a> and <a href="https://www.python.org/downloads/">Python</a>.</li>
+<li>Download <a href="automation/class-feed.py" download>class-feed.py</a> and save it in a folder you'll keep, such as <code>Documents\Scripts</code>.</li>
+<li>Open it in Notepad. Change <code>SCHOOL</code> to your semester folder and <code>FEED</code> to a folder inside your Google Drive.</li>
+<li>Open PowerShell and run these two lines:
+<pre>python -m pip install pypdf
+python "$HOME\Documents\Scripts\class-feed.py"</pre></li>
+<li>You should see each class with its number of PDFs, and one PDF per class in the Drive folder.</li>
+</ol>
+<p>The script only reads your class folders. It handles PDFs only, so save Word files and slides as PDF if you want them included. It includes every PDF it finds, so move out anything you shouldn't upload.</p>
+
+<h2>3. Connect it to NotebookLM</h2>
+<ol>
+<li>Make a notebook for the class. Under <b>Add sources</b>, choose <b>Google Drive</b> and pick that class's PDF. Don't upload it from your computer: an upload is a one-time copy.</li>
+<li>Test it. Put a PDF with an unusual word in the class folder, run the script, wait a few minutes, and ask the notebook about that word. In our test on December 15, 2026, the notebook had the new text about a minute after the script ran.</li>
+</ol>
+<p>If a notebook gets too big, check NotebookLM's current limits on file size and number of sources, and split the class into two folders.</p>
+
+<h2>4. Have Windows run it for you</h2>
+<ol>
+<li>Open the Start menu, type <b>Task Scheduler</b>, and choose <b>Create Basic Task</b>.</li>
+<li>Name it "Class feed" and choose <b>Daily</b>.</li>
+<li>Choose <b>Start a program</b>. For the program, enter <code>pythonw.exe</code> with its full path. To find the path, run <code>(Get-Command pythonw).Source</code> in PowerShell.</li>
+<li>For the arguments, enter the script's full path in quotes, such as <code>"C:\Users\you\Documents\Scripts\class-feed.py"</code>.</li>
+<li>Open the finished task's properties. Under <b>Triggers</b>, you can repeat it every 30 minutes. Under <b>Settings</b>, tick <b>Run task as soon as possible after a scheduled start is missed</b>.</li>
+<li>Right-click the task and choose <b>Run</b>. <b>Last Run Result</b> should say 0x0.</li>
+</ol>
+
+<h2>5. Perplexity, once a week</h2>
+<p>Files in a Perplexity project are one-time copies, so new ones have to be uploaded. Set a weekly reminder, then upload only what's new. Don't use a bot to click through the site: Perplexity's terms restrict that.</p>
+
+<h2>6. Other jobs worth automating</h2>
+<p>These use the same Task Scheduler steps with a script of your own. An AI coding tool can help you write one.</p>
+<ul>
+<li><b>Handwritten notes:</b> once a week, copy your notes app's PDFs into the class folders, and keep its backup files in a separate folder that no AI tool reads.</li>
+<li><b>Email summary:</b> a script reads one mail label and a model on your own computer writes a short summary. Give it read-only use, and keep the password in Windows Credential Manager, never in the script.</li>
+<li><b>End of semester:</b> copy the semester folder to long-term storage, check that every copy matches, and only then remove the originals.</li>
+</ul>
+
+<h2>Rules that keep it safe</h2>
+<ul>
+<li>Copy first and check the copy. Delete last, and by hand.</li>
+<li>Try each script on a test folder with made-up files.</li>
+<li>Have every job write a small log, so you can see when one stops working.</li>
+<li>Run each job yourself once before you trust the schedule.</li>
+</ul>
+<p><a href="./diy.html">Use your class folders in other AI tools</a> · <a href="./">Back to the DAJ videos</a> · <a href="https://discord.gg/xYjCWYP59t">Discord</a></p>
+</main>
+</body>
+</html>
