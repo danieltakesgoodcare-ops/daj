@@ -99,7 +99,7 @@ function autoSort() {
       const sure = scan.files.filter((f) => f.course && !f.duplicateOf && (f.confidence === "sure" || f.byTime));
       await inbox.seen(scan.files.filter((f) => f.alreadyOrganized).map((f) => f.path)); // copies of files already sorted
       if (sure.length) {
-        const plan = await organizer.makePlan(config, sure.map((f) => ({ path: f.path, course: f.course, kind: f.kind, date: f.date, lecture: f.lecture || "", topic: f.topic || "" })));
+        const plan = await organizer.makePlan(config, sure.map((f) => ({ path: f.path, course: f.course, kind: f.kind, date: f.date, dateSource: f.dateSource, lecture: f.lecture || "", topic: f.topic || "" })));
         const copied = [];
         const to = new Map(plan.entries.map((e) => [e.from, e.to]));
         await organizer.applyPlan(plan.id, (r) => { if (r.ok) copied.push(r.from); }, () => false);

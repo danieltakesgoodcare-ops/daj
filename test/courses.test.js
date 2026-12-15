@@ -161,7 +161,7 @@ test("a class folder you made in the destination is read and used, next to DAJ's
   assert.deepEqual(await groups("STG-242"), { "Spring/STG-242/Notes/old.txt": "Notes", "STG-242/My week/mine.txt": "My week", "STG-242/loose.txt": "Other" });
   assert.deepEqual(await groups("@Spring"), { "Spring/MAT-999/Notes/stray.txt": "MAT-999 / Notes", "Spring/STG-242/Notes/old.txt": "STG-242 / Notes", "STG-242/My week/mine.txt": "STG-242 / My week", "STG-242/loose.txt": "STG-242" });
   const plan = await o.makePlan(s.config, [{ path: "STG-242 hw.txt", course: "STG-242", kind: "assignment", date: "2026-10-02" }]);
-  assert.match(plan.entries[0].to, /^STG-242.Assignments./);
+  assert.equal(plan.entries[0].to, path.join("STG-242", "STG-242-hw.txt"), "no new Assignments folder next to the ones you made");
   // Classes without a folder of yours, and projects, keep DAJ's layout.
   fs.mkdirSync(at("out/Shed"));
   assert.deepEqual([o.folderFor(s.config, "MAT-154"), o.folderFor(s.config, "Shed")], [["Fall", "MAT-154"], ["Projects", "Shed"]]);

@@ -255,25 +255,142 @@ function normalizeConfig(body, current = DEFAULT_CONFIG) {
 /** Folders for a class (inside its semester) or a project, and the folder for each type of file. */
 const isProject = (config, code) => !!config.classes.find((c) => c.code === code)?.project;
 const semesterFolder = (config, code) => (isProject(config, code) ? ["Projects", code] : [cleanName(config.classes.find((c) => c.code === code)?.semester || config.semester), code].filter(Boolean));
-/** A folder named for the class that you made yourself, right inside the destination. A link doesn't count, because DAJ won't save through one. */
-const madeFolder = (config, code) => {
-  if (isProject(config, code) || !path.isAbsolute(config.destination || "")) return null;
-  return fs.lstatSync(path.join(config.destination, code), { throwIfNoEntry: false })?.isDirectory() ? [code] : null;
+/** Real folders right inside a folder. A link doesn't count, because DAJ won't save through one. */
+const isRealFolder = (p) => !!fs.lstatSync(p, { throwIfNoEntry: false })?.isDirectory();
+const foldersIn = (dir) => {
+  try { return fs.readdirSync(dir).filter((n) => !n.startsWith(".") && isRealFolder(path.join(dir, n))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); } catch { return []; }
 };
+const plain = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
+/**
+ * A folder you made for the class, in the destination or in its semester folder. It can have the class code in any spelling
+ * ("STG 242"), a nickname or the class name ("DOE"), or the code and one of those. The code wins over a nickname.
+ */
+function madeFolder(config, code) {
+  if (isProject(config, code) || !path.isAbsolute(config.destination || "")) return null;
+  if (isRealFolder(path.join(config.destination, code))) return [code];
+  const cls = config.classes.find((c) => c.code === code);
+  if (!cls) return null;
+  const names = [...(cls.aka || "").split(", "), cls.name].map(plain).filter((n) => n.length > 2);
+  const taken = new Set(config.classes.filter((c) => c !== cls).map((c) => plain(c.code)));
+  const codeRe = courseRegex(code, "gi");
+  const rank = (folder) => {
+    if (taken.has(plain(folder))) return -1;
+    const rest = codeRe ? plain(folder.replace(codeRe, " ")) : plain(folder);
+    if (rest !== plain(folder) && (!rest || names.includes(rest))) return 0;
+    const i = names.indexOf(plain(folder));
+    return i < 0 ? -1 : i + 1;
+  };
+  for (const base of [[], semesterFolder(config, code).slice(0, -1)]) {
+    const found = foldersIn(path.join(config.destination, ...base)).map((name) => ({ name, rank: rank(name) })).filter((f) => f.rank >= 0).sort((a, b) => a.rank - b.rank)[0];
+    if (found) return [...base, found.name];
+  }
+  // A lab without its own folder goes in the "Labs" folder of the class it belongs to.
+  const lecture = /\dL$/i.test(code) && config.classes.find((c) => c.code === code.slice(0, -1));
+  const home = lecture && madeFolder(config, lecture.code);
+  const labs = home && foldersIn(path.join(config.destination, ...home)).find((n) => /^labs?$/i.test(n));
+  return labs ? [...home, labs] : null;
+}
 /** Where a class's files are saved: the folder you made for it, or DAJ's own, inside the semester. */
 const folderFor = (config, code) => madeFolder(config, code) || semesterFolder(config, code);
 /** Everywhere a class's files can be: the folder you made comes first, then DAJ's own. */
 const foldersFor = (config, code) => [madeFolder(config, code), semesterFolder(config, code)].filter((f, i, all) => f && all.findIndex((x) => x && x.join("/") === f.join("/")) === i);
 const kindFolder = (config, code, kind) => (kind === "photo" && isProject(config, code) ? "Photos" : KINDS[kind]);
 /** "Week 3" for a file from the third week of this semester's classes, or "" when the dates aren't known or don't fit. */
-function weekFolder(config, code, iso) {
+function weekFolder(config, code, iso) { return config.layout === "types" ? "" : weekOf(config, code, iso); }
+function weekOf(config, code, iso) {
   const cls = config.classes.find((c) => c.code === code);
-  if (config.layout === "types" || !cls || cls.project || cls.semester || !config.semesterStart || !validDate(iso)) return "";
+  if (!cls || cls.project || cls.semester || !config.semesterStart || !validDate(iso)) return "";
   const start = new Date(`${config.semesterStart}T12:00:00`);
   start.setDate(start.getDate() - start.getDay()); // weeks start on Sunday
   const week = Math.floor((new Date(`${iso}T12:00:00`) - start) / (7 * 86400000)) + 1;
   const last = config.semesterEnd ? Math.floor((new Date(`${config.semesterEnd}T12:00:00`) - start) / (7 * 86400000)) + 2 : 20; // a week after, for finals
   return week >= 1 && week <= last ? `Week ${week}` : "";
+}
+
+// ---------- the folders already inside a class folder ----------
+
+const DAJ_FOLDERS = /^(Examples|Study tools|Lectures)$/i; // DAJ's own, so nothing is sorted into them
+const WEEK_FOLDER = /^(?:week|wk)[ _.-]*0*(\d{1,2})$/i;
+/** "CLCNotebook_Exam3" is "clc notebook exam 3", without words that say little and with homework under one name. */
+const PLAIN_WORDS = new Set(["the", "and", "of", "a", "for", "my", "to", "in", "stuff", "random", "class", "course", "file", "folder"]);
+const wordList = (s) => s.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").replace(/([a-z])(\d)/gi, "$1 $2").replace(/(\d)([a-z])/gi, "$1 $2")
+  .toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && !PLAIN_WORDS.has(w))
+  .map((w) => (/^\d+$/.test(w) ? String(Number(w)) : w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w))
+  .map((w) => (/^(hw|assignment)$/.test(w) ? "homework" : w)).filter((w) => !PLAIN_WORDS.has(w));
+const KIND_WORDS = { photo: ["photo", "picture", "image"], notes: ["note"], slides: ["slide", "powerpoint"], assignment: ["homework"], info: ["syllabu", "syllabus", "info"], software: ["engineering", "code", "matlab"], other: [] };
+/** One file's name without its class code, its ending or a copy mark, so "ESG-374-DOE HW1 (1).pdf" and "DOE HW1.docx" are the same. */
+function fileKey(name, code) {
+  const stem = path.basename(name, path.extname(name)).replace(/(\s*\(\d+\)| - copy)+$/i, "");
+  const re = courseRegex(code, "gi");
+  return plain(re ? stem.replace(re, " ") : stem);
+}
+
+/** What's in a class folder now: its folders, two levels down, and which folder each file name is in. */
+async function readShelf(dir, code) {
+  const folders = [];
+  const files = new Map();
+  let count = 0;
+  const visit = async (full, rel, depth) => {
+    let names;
+    try { names = await fsp.readdir(full, { withFileTypes: true }); } catch { return; }
+    names.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    for (const e of names) {
+      if (++count > 20000) return;
+      if (e.name.startsWith(".") || e.name.startsWith("~$") || e.isSymbolicLink()) continue;
+      if (e.isDirectory()) {
+        if (DAJ_FOLDERS.test(e.name)) continue;
+        const next = rel ? `${rel}/${e.name}` : e.name;
+        if (depth < 2) folders.push(next);
+        if (depth < 4) await visit(path.join(full, e.name), depth < 2 ? next : rel, depth + 1);
+      } else if (e.isFile()) {
+        const key = fileKey(e.name, code);
+        if (key.length >= 3) files.set(key, [...(files.get(key) || []), rel]);
+      }
+    }
+  };
+  await visit(dir, "", 0);
+  return { folders, files };
+}
+
+/** The best folder for a file among the ones already in its class folder: { folder, why }, or null when none fits. */
+function fitFolder(config, shelf, item, original) {
+  const same = shelf.files.get(fileKey(original, item.course));
+  const weeks = shelf.folders.filter((f) => WEEK_FOLDER.test(f));
+  const week = (n, why) => ({ folder: weeks.find((f) => Number(f.match(WEEK_FOLDER)[1]) === n) || `Week ${n}`, why });
+  if (same) return { folder: same.find((f) => WEEK_FOLDER.test(f)) ?? same.find(Boolean) ?? "", why: "A file with this name is there" };
+  const written = original.match(/(?:^|[^a-z0-9])(?:week|wk)[\s_.-]*0*(\d{1,2})(?!\d)/i);
+  if (written && weeks.length && Number(written[1]) >= 1 && Number(written[1]) <= 20) return week(Number(written[1]), "The week is in the filename");
+  const best = (have) => shelf.folders.filter((f) => !WEEK_FOLDER.test(f)).map((folder) => {
+    const want = [...new Set(wordList(folder.split("/").pop()))];
+    const hits = want.filter((w) => have.has(w));
+    const fits = hits.some((w) => !/^\d+$/.test(w)) && want.every((w) => !/^\d+$/.test(w) || have.has(w)); // "Exam 1" needs the 1
+    return { folder, share: fits ? hits.length / want.length : 0, hits: hits.length };
+  }).filter((f) => f.share >= 0.5).sort((a, b) => b.share - a.share || b.hits - a.hits)[0]?.folder;
+  const codeRe = courseRegex(item.course, "gi");
+  const stem = path.basename(original, path.extname(original));
+  const named = best(new Set(wordList(codeRe ? stem.replace(codeRe, " ") : stem)));
+  if (named) return { folder: named, why: "Its name fits this folder" };
+  // The day a file was last saved says little about its week, so only a date from the photo, the filename or you counts.
+  const taken = weeks.length && item.dateSource && item.dateSource !== "modified" && weekOf(config, item.course, item.date).match(/\d+/);
+  if (taken) return week(Number(taken[0]), "From its date");
+  const kind = best(new Set(KIND_WORDS[item.kind]));
+  return kind ? { folder: kind, why: "This folder is for its type" } : null;
+}
+
+/** Where a file goes inside its class folder. Folders you set up yourself are used as they are, and no new set is made. */
+async function placeFile(config, destination, item, original, shelves = new Map()) {
+  const home = folderFor(config, item.course);
+  const dir = path.join(destination, ...home);
+  if (!shelves.has(item.course)) shelves.set(item.course, await readShelf(dir, item.course));
+  const shelf = shelves.get(item.course);
+  const usual = weekFolder(config, item.course, item.date) || kindFolder(config, item.course, item.kind);
+  const own = new Set([...Object.values(KINDS), "Photos"]);
+  const yours = shelf.folders.some((f) => !f.includes("/") && !own.has(f) && !(config.layout !== "types" && WEEK_FOLDER.test(f)));
+  if (!yours) return { dir, shelf, folder: usual, why: "" };
+  const fit = fitFolder(config, shelf, item, original);
+  if (fit) return { dir, shelf, ...fit };
+  if (config.layout !== "types" && usual.match(WEEK_FOLDER)) return { dir, shelf, folder: usual, why: "From its date" };
+  return shelf.folders.includes(usual) ? { dir, shelf, folder: usual, why: "This folder is for its type" } : { dir, shelf, folder: "", why: "No folder clearly fits" };
 }
 
 // ---------- naming ----------
@@ -650,6 +767,8 @@ async function makePlan(config, items) {
   const taken = new Set();
   const sources = new Set();
   const entries = [];
+  const shelves = new Map();
+  const folders = {}; // the folders you can pick for each class in this list
   for (const item of items) {
     if (!config.classes.some((c) => c.code === item.course)) throw bad(`Choose a class or project for ${item.path}.`);
     if (!Object.hasOwn(KINDS, item.kind)) throw bad(`Choose a type for ${item.path}.`);
@@ -660,20 +779,27 @@ async function makePlan(config, items) {
     const { full, st } = await inboxFile(roots, item.path);
     if (sources.has(full)) throw bad(`${item.path} is in the list twice.`);
     sources.add(full);
-    const dir = path.join(roots.destination, ...folderFor(config, item.course), weekFolder(config, item.course, item.date) || kindFolder(config, item.course, item.kind));
+    const place = await placeFile(config, roots.destination, item, path.basename(full), shelves);
+    const choices = folders[item.course] ||= ["", ...place.shelf.folders];
+    if (!choices.includes(place.folder)) choices.push(place.folder);
+    if (item.folder !== undefined && item.folder !== place.folder) {
+      if (!["", ...place.shelf.folders].includes(item.folder)) throw bad(`Choose a folder that's already in the class folder for ${item.path}.`);
+      Object.assign(place, { folder: item.folder, why: "You picked this" });
+    }
+    const dir = path.join(place.dir, ...place.folder.split("/"));
     const wanted = buildName(config.templates[item.kind], item, path.basename(full));
     const ext = path.extname(wanted);
     const stem = wanted.slice(0, wanted.length - ext.length);
     let target = path.join(dir, wanted);
     for (let n = 2; taken.has(target.toLowerCase()) || fs.existsSync(target); n++) target = path.join(dir, `${stem}-${n}${ext}`);
     taken.add(target.toLowerCase());
-    entries.push({ source: full, from: item.path, shown: shownAs(roots, full), target, to: path.relative(roots.destination, target), size: st.size, mtimeMs: st.mtimeMs, sha256: await hashFile(full) });
+    entries.push({ source: full, from: item.path, course: item.course, folder: place.folder, why: place.why, shown: shownAs(roots, full), target, to: path.relative(roots.destination, target), size: st.size, mtimeMs: st.mtimeMs, sha256: await hashFile(full) });
   }
   const now = Date.now();
   for (const [id, p] of plans) if (p.expiresAt < now) plans.delete(id);
   const id = crypto.randomUUID();
   plans.set(id, { destination: roots.destination, entries, expiresAt: now + PLAN_LIFETIME_MS });
-  return { id, destination: roots.destination, bytes: entries.reduce((n, e) => n + e.size, 0), entries: entries.map(({ from, shown, to, size }) => ({ from, shown, to, size })) };
+  return { id, destination: roots.destination, bytes: entries.reduce((n, e) => n + e.size, 0), folders, entries: entries.map(({ from, shown, to, size, course, folder, why }) => ({ from, shown, to, size, course, folder, why })) };
 }
 
 /** Create folders one level at a time, refusing to pass through links. */
@@ -984,7 +1110,8 @@ async function fileInto(config, code, name, stream, today = toIsoDate(new Date()
   if (SKIP_EXT.has(ext)) throw bad(`DAJ doesn't organize ${ext} files.`);
   const destination = await destinationRoot(config);
   const kind = guessKind(clean);
-  const dir = path.join(destination, ...folderFor(config, code), weekFolder(config, code, today) || kindFolder(config, code, kind));
+  const place = await placeFile(config, destination, { course: code, kind, date: today }, clean);
+  const dir = path.join(place.dir, ...place.folder.split("/"));
   await safeMkdir(destination, dir);
   const part = path.join(dir, `.daj-${crypto.randomUUID()}.part`);
   const hash = crypto.createHash("sha256");

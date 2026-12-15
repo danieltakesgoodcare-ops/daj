@@ -288,9 +288,9 @@
   function planHtml() {
     const p = org.plan;
     return `<h2>Copy ${plural(p.entries.length, "file")} (${fmtSize(p.bytes)})?</h2>
-      <p class="lead">Copies go to <b>${esc(p.destination)}</b>. Your originals stay put and nothing is overwritten.</p>
-      <div class="org-table-wrap"><table class="org-table"><thead><tr><th>Original</th><th>New copy</th></tr></thead>
-        <tbody>${p.entries.map((e) => `<tr><td class="name">${esc(e.shown)}</td><td class="name">${esc(e.to)}</td></tr>`).join("")}</tbody></table></div>
+      <p class="lead">Copies go to <b>${esc(p.destination)}</b>. Your originals stay put and nothing is overwritten. DAJ uses the folders already in each class folder. To change one, pick another in the list.</p>
+      <div class="org-table-wrap"><table class="org-table"><thead><tr><th>Original</th><th>Folder</th><th>New copy</th></tr></thead>
+        <tbody>${p.entries.map((e, i) => `<tr><td class="name">${esc(e.shown)}</td><td><select data-folder="${i}" aria-label="Folder for ${esc(e.shown)}">${p.folders[e.course].map((f) => `<option value="${esc(f)}" ${f === e.folder ? "selected" : ""}>${f ? esc(f) : "In the class folder itself"}</option>`).join("")}</select>${e.why ? `<div class="why">${esc(e.why)}</div>` : ""}</td><td class="name">${esc(e.to)}</td></tr>`).join("")}</tbody></table></div>
       <div class="org-actions"><button class="btn btn-primary" data-act="apply">Copy ${plural(p.entries.length, "file")}</button><button class="btn btn-outline" data-act="backToScan">Back to edit</button></div>`;
   }
 
@@ -520,7 +520,7 @@
     },
     stopAi: () => { org.stopAi = true; },
     plan: () => run("Preparing the list…", async () => {
-      const items = org.scan.files.filter((f) => f.on).map(({ path, course, kind, lecture, topic, date }) => ({ path, course, kind, lecture, topic, date }));
+      const items = org.scan.files.filter((f) => f.on).map(({ path, course, kind, lecture, topic, date, dateSource, pick }) => ({ path, course, kind, lecture, topic, date, dateSource, ...(pick?.course === course ? { folder: pick.folder } : {}) }));
       org.plan = await call("plan", { items });
       root.scrollTop = 0;
     }),
@@ -581,6 +581,13 @@
       const focus = e.target.id ? "#orgReplace" : `[data-term="${e.target.dataset.term}"]`;
       root.querySelector(".org-terms").outerHTML = termsHtml(); // only this box, so typed classes stay
       return root.querySelector(focus).focus();
+    }
+    if (e.target.dataset.folder !== undefined) {
+      const entry = org.plan.entries[Number(e.target.dataset.folder)];
+      org.scan.files.find((f) => f.path === entry.from).pick = { course: entry.course, folder: e.target.value };
+      const scrolled = root.scrollTop;
+      const index = e.target.dataset.folder;
+      return actions.plan().then(() => { root.scrollTop = scrolled; root.querySelector(`[data-folder="${index}"]`)?.focus(); });
     }
     const key = e.target.dataset.e;
     const row = e.target.closest("tr[data-i]");

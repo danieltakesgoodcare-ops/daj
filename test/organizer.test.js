@@ -280,3 +280,95 @@ test("engineering files go to Engineering Files with their names unchanged", () 
   assert.equal(o.normalizeConfig({}).templates.software, "{name}");
   assert.equal(o.KINDS.software, "Engineering Files");
 });
+
+/** A destination laid out by hand: folders named the way people say them, with weeks and topics inside. */
+async function byHand(t) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "daj-test-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const put = (rel, text = rel) => { const p = path.join(root, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
+  const dirs = (...list) => list.forEach((d) => fs.mkdirSync(path.join(root, d), { recursive: true }));
+  dirs("in", "out/DOE/Week 5", "out/DOE/Week 6", "out/DOE/Samples", "out/DOE/CLC", "out/Linear Alebra/Prof Notes", "out/Linear Alebra/Week 1", "out/STG 242/Labs", "out/STG 242/Random class assignments", "out/STOCASTIC/Exam 1", "out/STOCASTIC/Samples");
+  put("out/DOE/Week 6/Ethics Paper.docx", "draft");
+  put("out/DOE/Samples/DOE HW1.pdf", "blank homework");
+  put("out/Linear Alebra/Course Text book.pdf", "book");
+  put("out/STOCASTIC/Exam 1/esg384 hw 2.pdf", "blank homework");
+  const config = o.normalizeConfig({
+    inbox: path.join(root, "in"), destination: path.join(root, "out"), semester: "Fall Semester - 2026", layout: "types", semesterStart: "2026-09-08", semesterEnd: "2026-12-20",
+    classes: [
+      { code: "ESG-374", name: "Design of Experiments", aka: "DOE" },
+      { code: "MAT-345", name: "Applied Linear Algebra I", aka: "Linear Algebra, Linear Alebra" },
+      { code: "STG-242", name: "Science of Solid Materials", aka: "Solid Materials" },
+      { code: "STG-242L", name: "Science of Solid Materials Lab", aka: "Solid Materials Lab" },
+      { code: "ESG-384", name: "Stochastic Processes", aka: "Stocastic" },
+      { code: "UNV-115", name: "Chapel" },
+    ],
+  });
+  const plan = async (files) => {
+    for (const f of files) put(`in/${f.path}`);
+    return o.makePlan(config, files.map((f) => ({ kind: o.guessKind(f.path), date: "2026-12-14", dateSource: "modified", ...f })));
+  };
+  const where = async (files) => (await plan(files)).entries.map((e) => path.posix.dirname(e.to.split(path.sep).join("/")));
+  return { root, config, put, plan, where };
+}
+
+test("class folders named by nickname or spelling are used instead of a new set", async (t) => {
+  const { config, root } = await byHand(t);
+  assert.deepEqual(["ESG-374", "MAT-345", "STG-242", "ESG-384"].map((c) => o.folderFor(config, c)), [["DOE"], ["Linear Alebra"], ["STG 242"], ["STOCASTIC"]]);
+  assert.deepEqual(o.folderFor(config, "STG-242L"), ["STG 242", "Labs"], "a lab goes in its class's Labs folder");
+  assert.deepEqual(o.folderFor(config, "UNV-115"), ["Fall Semester - 2026", "UNV-115"], "no folder yet, so DAJ's own");
+  fs.mkdirSync(path.join(root, "out/ESG-374"));
+  assert.deepEqual(o.folderFor(config, "ESG-374"), ["ESG-374"], "the class code beats a nickname");
+  fs.mkdirSync(path.join(root, "out/Fall Semester - 2026/Chapel"), { recursive: true });
+  assert.deepEqual(o.folderFor(config, "UNV-115"), ["Fall Semester - 2026", "Chapel"], "also inside the semester folder");
+});
+
+test("files go into the folders already inside a class folder, and no new ones are made", async (t) => {
+  const { root, where } = await byHand(t);
+  assert.deepEqual(await where([
+    { path: "Ethics Paper.pdf", course: "ESG-374" }, // beside the file with the same name
+    { path: "DOE HW1 (1).pdf", course: "ESG-374" },
+    { path: "WK5D2 practice problems.pdf", course: "ESG-374" },
+    { path: "sample Midterm.pdf", course: "ESG-374" },
+    { path: "CLCPressureNotebook.pdf", course: "ESG-374" },
+    { path: "Homework 3.pdf", course: "STG-242" }, // homework fits an assignments folder
+    { path: "Topic 7 notes.pdf", course: "MAT-345" },
+    { path: "Course Text book.pdf", course: "MAT-345" },
+    { path: "Exam1 review.pdf", course: "ESG-384" },
+    { path: "Exam3_Sample_Problems.pdf", course: "ESG-384" }, // not Exam 1
+    { path: "ESG384 HW2.pdf", course: "ESG-384" },
+    { path: "formula sheet.pdf", course: "ESG-384" }, // nothing fits, so loose in the class folder
+  ]), ["DOE/Week 6", "DOE/Samples", "DOE/Week 5", "DOE/Samples", "DOE/CLC", "STG 242/Random class assignments", "Linear Alebra/Prof Notes", "Linear Alebra", "STOCASTIC/Exam 1", "STOCASTIC/Samples", "STOCASTIC/Exam 1", "STOCASTIC"]);
+  assert.equal(fs.existsSync(path.join(root, "out/Fall Semester - 2026")), false);
+});
+
+test("a date written in the file picks the week, but the day a file was last saved doesn't", async (t) => {
+  const { where } = await byHand(t);
+  assert.deepEqual(await where([
+    { path: "board.jpg", course: "ESG-374", date: "2026-10-14", dateSource: "photo" },
+    { path: "board 2.jpg", course: "ESG-374", date: "2026-10-28", dateSource: "filename" },
+    { path: "board 3.jpg", course: "ESG-374", date: "2026-10-14" },
+  ]), ["DOE/Week 6", "DOE/Week 8", "DOE"]);
+});
+
+test("the review lists a class's folders, and only those can be picked", async (t) => {
+  const { plan, put, config, root } = await byHand(t);
+  const first = await plan([{ path: "formula sheet.pdf", course: "ESG-374" }]);
+  assert.deepEqual(first.folders["ESG-374"], ["", "CLC", "Samples", "Week 5", "Week 6"]);
+  assert.equal(first.entries[0].folder, "");
+  assert.ok(first.entries[0].why);
+  const item = { path: "formula sheet.pdf", course: "ESG-374", kind: "other", date: "2026-12-14" };
+  const picked = await o.makePlan(config, [{ ...item, folder: "Week 5" }]);
+  assert.equal(picked.entries[0].to, path.join("DOE", "Week 5", "ESG-374-formula sheet.pdf"));
+  for (const folder of ["../STG 242", "Week 99", "C:\\Windows", "Week 5/..", 7]) await assert.rejects(o.makePlan(config, [{ ...item, folder }]), /folder/, String(folder));
+  await o.applyPlan(picked.id);
+  assert.ok(fs.existsSync(path.join(root, "out/DOE/Week 5/ESG-374-formula sheet.pdf")));
+  put("in/x.txt");
+});
+
+test("a file attached in a class chat also goes into the folders already there", async (t) => {
+  const { config } = await byHand(t);
+  const { Readable } = require("stream");
+  const add = (name) => o.fileInto(config, "ESG-374", name, Readable.from([name]), "2026-12-14").then((r) => r.path.split(path.sep).join("/"));
+  assert.equal(await add("Ethics Paper.pdf"), "DOE/Week 6/ESG-374-Ethics Paper.pdf");
+  assert.equal(await add("formula sheet.pdf"), "DOE/ESG-374-formula sheet.pdf");
+});
