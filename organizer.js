@@ -254,7 +254,16 @@ function normalizeConfig(body, current = DEFAULT_CONFIG) {
 
 /** Folders for a class (inside its semester) or a project, and the folder for each type of file. */
 const isProject = (config, code) => !!config.classes.find((c) => c.code === code)?.project;
-const folderFor = (config, code) => (isProject(config, code) ? ["Projects", code] : [cleanName(config.classes.find((c) => c.code === code)?.semester || config.semester), code].filter(Boolean));
+const semesterFolder = (config, code) => (isProject(config, code) ? ["Projects", code] : [cleanName(config.classes.find((c) => c.code === code)?.semester || config.semester), code].filter(Boolean));
+/** A folder named for the class that you made yourself, right inside the destination. A link doesn't count, because DAJ won't save through one. */
+const madeFolder = (config, code) => {
+  if (isProject(config, code) || !path.isAbsolute(config.destination || "")) return null;
+  return fs.lstatSync(path.join(config.destination, code), { throwIfNoEntry: false })?.isDirectory() ? [code] : null;
+};
+/** Where a class's files are saved: the folder you made for it, or DAJ's own, inside the semester. */
+const folderFor = (config, code) => madeFolder(config, code) || semesterFolder(config, code);
+/** Everywhere a class's files can be: the folder you made comes first, then DAJ's own. */
+const foldersFor = (config, code) => [madeFolder(config, code), semesterFolder(config, code)].filter((f, i, all) => f && all.findIndex((x) => x && x.join("/") === f.join("/")) === i);
 const kindFolder = (config, code, kind) => (kind === "photo" && isProject(config, code) ? "Photos" : KINDS[kind]);
 /** "Week 3" for a file from the third week of this semester's classes, or "" when the dates aren't known or don't fit. */
 function weekFolder(config, code, iso) {
@@ -1090,5 +1099,5 @@ function readLook(config, { path: rel = "", timeCourse = "", date = "" }, text) 
 module.exports = {
   KINDS, ENGINEERING_EXT, DAYS, DEFAULT_CONFIG, LOG_NAME, setLogDir, mirror, mirrorList, NOT_MIRRORED, normalizeConfig, resolveRoots, buildName, exampleNames, courseRegex, guessKind, guessNumbers, dateFromName,
   exifDate, estimateLecture, scan, makePlan, applyPlan, parseSchedule, parseTerms, classesFromDocument, suggestRequest, readSuggestion, inboxFile, lookRequest, readLook,
-  matchCourse, validDate, heicDate, walkSources, idOf, readOnly, weekFolder, folderFor, addFile, fileInto, destinationRoot, classNow, copyOne, safeMkdir, hashFile, walk, within, realish, toIsoDate, words,
+  matchCourse, validDate, heicDate, walkSources, idOf, readOnly, weekFolder, folderFor, foldersFor, addFile, fileInto, destinationRoot, classNow, copyOne, safeMkdir, hashFile, walk, within, realish, toIsoDate, words,
 };

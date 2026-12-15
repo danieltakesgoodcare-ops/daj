@@ -138,3 +138,34 @@ test("each class's examples are copied into its Examples folder once, and record
   assert.equal((await courses.withExamples("STG-242", "Junior/STG 242/CLC Projects")).find((c) => c.code === "STG-242").examples, "Junior/STG 242/CLC Projects");
   await assert.rejects(courses.withExamples("STG-242", "Junior/../out"), /Pick a folder/);
 });
+
+test("a reference folder's own name counts, so a classmate's folder fits its class", async (t) => {
+  const { at, put, s, courses } = setup(t);
+  put("Alex Statics 2026/Topic 1 Homework.txt", "x");
+  put("Sam MAT-154 notes/day 1.txt", "x");
+  put("ref/Statics/pins.txt", "x");
+  s.config = o.normalizeConfig({ references: [at("Alex Statics 2026"), at("Sam MAT-154 notes")] }, s.config);
+  assert.deepEqual((await courses.view("STG-242")).examples.map((f) => f.name).sort(), ["Topic 1 Homework.txt", "pins.txt"]);
+  assert.deepEqual((await courses.view("MAT-154")).examples.map((f) => f.name), ["day 1.txt"]);
+});
+
+test("a class folder you made in the destination is read and used, next to DAJ's semester folder", async (t) => {
+  const { at, put, s, courses } = setup(t);
+  put("out/Spring/STG-242/Notes/old.txt", "sorted before");
+  put("out/Spring/MAT-999/Notes/stray.txt", "x");
+  assert.deepEqual(o.folderFor(s.config, "STG-242"), ["Spring", "STG-242"]);
+  put("out/STG-242/My week/mine.txt", "saved by hand");
+  put("out/STG-242/loose.txt", "x");
+  put("inbox/STG-242 hw.txt", "x");
+  const groups = async (code) => Object.fromEntries((await courses.view(code)).mine.map((f) => [f.path, f.group]));
+  assert.deepEqual(await groups("STG-242"), { "Spring/STG-242/Notes/old.txt": "Notes", "STG-242/My week/mine.txt": "My week", "STG-242/loose.txt": "Other" });
+  assert.deepEqual(await groups("@Spring"), { "Spring/MAT-999/Notes/stray.txt": "MAT-999 / Notes", "Spring/STG-242/Notes/old.txt": "STG-242 / Notes", "STG-242/My week/mine.txt": "STG-242 / My week", "STG-242/loose.txt": "STG-242" });
+  const plan = await o.makePlan(s.config, [{ path: "STG-242 hw.txt", course: "STG-242", kind: "assignment", date: "2026-10-02" }]);
+  assert.match(plan.entries[0].to, /^STG-242.Assignments./);
+  // Classes without a folder of yours, and projects, keep DAJ's layout.
+  fs.mkdirSync(at("out/Shed"));
+  assert.deepEqual([o.folderFor(s.config, "MAT-154"), o.folderFor(s.config, "Shed")], [["Fall", "MAT-154"], ["Projects", "Shed"]]);
+  // A file isn't a folder.
+  put("out/MAT-154", "x");
+  assert.deepEqual(o.foldersFor(s.config, "MAT-154"), [["Fall", "MAT-154"]]);
+});

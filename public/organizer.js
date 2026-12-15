@@ -98,7 +98,7 @@
         <input type="text" id="orgReference" value="${esc(c.reference)}" placeholder="Notes or a course database to leave alone" /></label>
       <div id="orgReferences">${(c.references || []).map(referenceHtml).join("")}</div>
       <div class="org-add-source"><button type="button" class="btn btn-outline" data-act="addReference">Add another reference folder</button></div>
-      <p class="hint">DAJ never organizes, copies, or changes anything in your reference folders. Each class's page and chat use the files whose folder or name has the class's code, name, or nickname, such as your past semesters or a classmate's examples.</p>
+      <p class="hint">DAJ never organizes, copies, or changes anything in your reference folders. Each class's page and chat use the files whose folder or name has the class's code, name, or nickname (the reference folder's own name counts too), such as your past semesters or a classmate's examples.</p>
       <label class="field">Semester (only needed for classes)
         <input type="text" id="orgSemester" value="${esc(c.semester)}" placeholder="Spring Semester - 2027" /></label>
       <div class="org-two">

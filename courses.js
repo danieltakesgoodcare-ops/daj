@@ -25,21 +25,27 @@ const MAX_LISTED = 250;
 
 function createCourses({ getConfig, shared = null }) {
   const realDir = async (p) => (p && path.isAbsolute(p) && (await fsp.stat(p).then((s) => s.isDirectory(), () => false)) ? fsp.realpath(p) : "");
-  /** A class, a project, or a whole semester. Returns { code, name, classes, semester, folder }. */
+  /** The semester's own folder, then any class folders you made outside it. */
+  const semesterFolders = (config, classes) => {
+    const all = classes.flatMap((c) => organizer.foldersFor(config, c.code));
+    const semester = all.find((f) => f.length > 1)?.slice(0, 1);
+    return [...(semester ? [semester] : []), ...all.filter((f) => f.length === 1)];
+  };
+  /** A class, a project, or a whole semester. Returns { code, name, classes, semester, folders }. */
   const groupOf = (config, code) => {
     if (code === GENERAL) {
       if (!config.classes.length) throw fail("Add classes in Organize files first.", 404);
-      return { code, name: "General inquiries", classes: config.classes, semester: "", folder: [], whole: true, general: true };
+      return { code, name: "General inquiries", classes: config.classes, semester: "", folders: [[]], whole: true, general: true };
     }
     if (typeof code === "string" && code.startsWith(SEMESTER)) {
       const semester = code.slice(1);
       const classes = config.classes.filter((c) => !c.project && (c.semester || config.semester) === semester);
       if (!classes.length) throw fail("That semester has no classes any more.", 404);
-      return { code, name: `All ${semester} classes`, classes, semester, folder: organizer.folderFor(config, classes[0].code).slice(0, 1), whole: true };
+      return { code, name: `All ${semester} classes`, classes, semester, folders: semesterFolders(config, classes), whole: true };
     }
     const cls = config.classes.find((c) => c.code === code);
     if (!cls) throw fail("That class or project isn't in your list any more.", 404);
-    return { code, name: cls.name, classes: [cls], semester: cls.project ? "" : cls.semester || config.semester, folder: organizer.folderFor(config, code), cls };
+    return { code, name: cls.name, classes: [cls], semester: cls.project ? "" : cls.semester || config.semester, folders: organizer.foldersFor(config, code), cls };
   };
   const list = async (root, start, exclude = []) => {
     const dir = await realDir(start);
@@ -48,12 +54,17 @@ function createCourses({ getConfig, shared = null }) {
     return { truncated, files: files.filter((f) => path.basename(f.full) !== organizer.LOG_NAME).map((f) => ({ ...f, path: slashes(path.relative(root, f.full)) })) };
   };
 
-  /** Examples are the files in the folder you picked for this class or, if you haven't, those with its code, name, or a nickname in their path. */
+  /** Examples are the files in the folder you picked for this class or, if you haven't, those with its code, name, or a nickname in their path or in the name of their reference folder. */
   function examplesFor(cls, files) {
     if (cls.examples) return files.filter((f) => `${f.label ? `${f.label}/` : ""}${f.path}`.toLowerCase().startsWith(`${cls.examples.toLowerCase()}/`));
     const code = organizer.courseRegex(cls.code);
     const names = [cls.name, ...String(cls.aka || "").split(",")].map((n) => organizer.words(n)).filter((n, i) => n.trim().length >= (i ? 2 : 5));
-    return files.filter((f) => { const where = organizer.words(f.path); return code?.test(f.path) || names.some((n) => where.includes(n)); });
+    const fits = (text) => { const where = organizer.words(text); return !!code?.test(text) || names.some((n) => where.includes(n)); };
+    const folders = new Map(); // one answer for each reference folder's own name
+    return files.filter((f) => {
+      if (!folders.has(f.folder)) folders.set(f.folder, fits(f.folder || ""));
+      return folders.get(f.folder) || fits(f.path);
+    });
   }
 
   /** Your organized files and the matching examples from every reference folder. Each file says which folder it is in. */
@@ -65,13 +76,18 @@ function createCourses({ getConfig, shared = null }) {
       if (root && !roots.some((r) => r.root === root)) roots.push({ place: i ? `reference-${i}` : "reference", root, label: i ? path.basename(root) : "" });
     }
     const guard = roots.map((r) => r.root);
-    const own = await list(destination, destination && path.join(destination, ...(group ? group.folder : [])), guard);
+    const own = { files: [], truncated: false };
+    for (const folder of group ? group.folders : [[]]) {
+      const found = await list(destination, destination && path.join(destination, ...folder), guard);
+      own.truncated ||= found.truncated;
+      own.files.push(...found.files.map((f) => ({ ...f, depth: group?.whole && folder.length === 1 && group.classes.some((c) => c.code === folder[0]) ? 0 : folder.length })));
+    }
     const all = { files: [], truncated: false };
     const seen = new Set();
     for (const r of roots) {
       const found = await list(r.root, r.root, [destination, ...guard.filter((g) => g !== r.root && organizer.within(g, r.root))]);
       all.truncated ||= found.truncated;
-      for (const f of found.files) if (!seen.has(f.full)) { seen.add(f.full); all.files.push({ ...f, place: r.place, label: r.label }); }
+      for (const f of found.files) if (!seen.has(f.full)) { seen.add(f.full); all.files.push({ ...f, place: r.place, label: r.label, folder: path.basename(r.root) }); }
     }
     // Examples already copied into your class folders are shown once, as your files.
     const copied = new Set(own.files.map((f) => `${path.basename(f.full).toLowerCase()}|${f.size}`));
@@ -99,14 +115,13 @@ function createCourses({ getConfig, shared = null }) {
     const config = await getConfig();
     const group = groupOf(config, code);
     const found = await gather(config, group);
-    const depth = group.folder.length;
     const show = (files, group) => files.slice(0, MAX_SHOWN).map((f) => ({ path: f.path, place: f.place || "organized", name: path.basename(f.full), group: group(f.path.split("/").slice(0, -1), f), size: f.size, picture: PICTURE_EXT.has(path.extname(f.full).toLowerCase()) })).sort(byPath);
     const folders = new Set();
     for (const f of found.all.files) { const parts = [f.label, ...f.path.split("/").slice(0, -1)].filter(Boolean); for (let i = f.label ? 2 : 1; i <= Math.min(parts.length, 4); i++) folders.add(parts.slice(0, i).join("/")); }
     return {
       code, name: group.name, semester: group.semester, whole: !!group.whole, older: !!group.cls?.semester, hasReference: found.hasReference, examplesFolder: group.cls?.examples || "",
       folders: group.cls ? [...folders].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).slice(0, 500) : [],
-      mine: show(found.own.files, (dirs) => dirs.slice(depth, group.whole ? depth + 2 : depth + 1).join(" / ") || "Other"),
+      mine: show(found.own.files, (dirs, f) => dirs.slice(f.depth, f.depth + (group.whole ? 2 : 1)).join(" / ") || "Other"),
       examples: show(found.examples, (dirs, f) => [f.label, ...dirs].filter(Boolean).join(" / ") || "Examples"),
       shared: [...new Map(found.packs.map((f) => [f.pack.id, { id: f.pack.id, title: f.pack.title, from: f.pack.from, made: f.pack.made, note: f.pack.note, files: found.packs.filter((x) => x.pack.id === f.pack.id).map((x) => ({ path: x.path, name: x.path.split("/").pop().replace(/\.md$/, "") })) }])).values()],
       mineTotal: found.own.files.length, examplesTotal: found.examples.length, truncated: found.own.truncated || found.all.truncated,
