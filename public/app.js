@@ -578,10 +578,10 @@ async function attachFound(f) {
       return renderAttachments();
     }
     const read = () => api(`/api/file?path=${encodeURIComponent(f.path)}&place=${f.place}`);
-    const r = await read().catch(async (e) => {
+    const r = await read().then((x) => (x.left ? Promise.reject(Object.assign(new Error("partly read"), { scanned: true, partly: x })) : x)).catch(async (e) => {
       if (!e.scanned) throw e;
       const pdf = await fetch(`/api/file/picture?path=${encodeURIComponent(f.path)}&place=${f.place}`);
-      if (!pdf.ok) throw e;
+      if (!pdf.ok) { if (e.partly) return e.partly; throw e; }
       return { name: f.name, ...(await readScan(new Uint8Array(await pdf.arrayBuffer()), f.name, read)) };
     });
     state.attachments.push({ name: r.name, text: r.text, truncated: r.truncated, totalChars: r.totalChars, excerpt: false });
@@ -711,7 +711,8 @@ async function readPickedFile(f, say = (text) => { $("sendNote").textContent = t
   }
   if (types.docs.includes(ext)) {
     const read = () => api("/api/extract", { method: "POST", body: f, headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(f.name) } });
-    return read().catch(async (e) => {
+    // A scan that was only partly read before, such as when DAJ was closed, is finished now.
+    return read().then((x) => (x.left ? Promise.reject(Object.assign(new Error("partly read"), { scanned: true })) : x)).catch(async (e) => {
       if (!e.scanned) throw e;
       return readScan(new Uint8Array(await f.arrayBuffer()), f.name, read, say);
     });

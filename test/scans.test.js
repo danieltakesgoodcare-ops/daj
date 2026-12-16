@@ -94,3 +94,16 @@ test("the same piece over and over in one line is cut off too", () => {
   assert.match(cleanPage(`e. ${step.repeat(20)}`), /^e\. \\begin\{bmatrix\}[^\n]{20,80}\n\[The model got stuck/);
   assert.equal(cleanPage(`e. ${step.repeat(2)}done`), `e. ${step.repeat(2)}done`);
 });
+
+test("a scan that was only partly read says how many pages are left", async (t) => {
+  const dir = require("fs").mkdtempSync(require("path").join(require("os").tmpdir(), "daj-left-"));
+  t.after(() => require("fs").rmSync(dir, { recursive: true, force: true }));
+  const scans = createScans({ dir });
+  const bytes = Buffer.from("a made-up scan");
+  assert.equal(await scans.leftFor(bytes), 0);
+  await scans.save(sha256(bytes), 1, 3, "page one", "m");
+  assert.equal(await scans.leftFor(bytes), 2);
+  await scans.save(sha256(bytes), 2, 3, "", "m"); // looked at, nothing written there
+  await scans.save(sha256(bytes), 3, 3, "page three", "m");
+  assert.equal(await scans.leftFor(bytes), 0);
+});

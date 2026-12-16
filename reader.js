@@ -71,7 +71,7 @@ async function extractText(bytes, name, { maxPages = 300, maxChars = 60000, time
   }
   if (!result.text && ext === ".pdf" && scans) { // a scan DAJ already read
     const text = await scans.textFor(bytes);
-    if (text) return { text: text.slice(0, maxChars), totalChars: text.length, truncated: text.length > maxChars, scan: true };
+    if (text) return { text: text.slice(0, maxChars), totalChars: text.length, truncated: text.length > maxChars, scan: true, left: await scans.leftFor(bytes) };
   }
   if (!result.text) throw Object.assign(bad(ext === ".pdf" ? "No text found. This PDF is probably a scan, a photo, or handwriting." : "No text found in this file."), { scanned: ext === ".pdf" });
   return result;

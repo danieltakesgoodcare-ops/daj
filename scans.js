@@ -118,6 +118,11 @@ function createScans({ dir }) {
     page, save, text,
     /** The saved text for a file's bytes, or "". */
     textFor: (bytes) => (list().size ? text(sha256(bytes)) : Promise.resolve("")),
+    /** How many pages DAJ would read but hasn't, such as when it was closed partway. */
+    async leftFor(bytes) {
+      const saved = await load(sha256(bytes));
+      return saved ? Math.max(0, Math.min(saved.total || 0, MAX_PAGES) - Object.keys(saved.pages || {}).length) : 0;
+    },
     generation: () => generation,
     /** Read one page with `ask(request, model)` unless it was read before. */
     async read({ hash, page: number, pages: total, image }, model, ask) {
