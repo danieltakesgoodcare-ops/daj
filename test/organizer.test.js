@@ -372,3 +372,14 @@ test("a file attached in a class chat also goes into the folders already there",
   assert.equal(await add("Ethics Paper.pdf"), "DOE/Week 6/ESG-374-Ethics Paper.pdf");
   assert.equal(await add("formula sheet.pdf"), "DOE/ESG-374-formula sheet.pdf");
 });
+
+test("in week folders, a week written in the filename beats the date", async (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "daj-test-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const d of ["in", "out/EEE-302", "out/EEE-315/Classmates"]) fs.mkdirSync(path.join(root, d), { recursive: true });
+  const config = o.normalizeConfig({ inbox: path.join(root, "in"), destination: path.join(root, "out"), semester: "Spring Semester - 2027", layout: "weeks", semesterStart: "2027-01-04", semesterEnd: "2027-04-25", classes: [{ code: "EEE-302", name: "Advanced Circuits" }, { code: "EEE-315", name: "Digital Circuits" }] });
+  const files = [["Week 4 notes.pdf", "EEE-302"], ["homework.pdf", "EEE-302"], ["WK5D2 problems.pdf", "EEE-315"], ["homework 2.pdf", "EEE-315"]];
+  for (const [f] of files) fs.writeFileSync(path.join(root, "in", f), f);
+  const plan = await o.makePlan(config, files.map(([path, course]) => ({ path, course, kind: o.guessKind(path), date: "2027-01-06", dateSource: "modified" })));
+  assert.deepEqual(plan.entries.map((e) => path.posix.dirname(e.to.split(path.sep).join("/"))), ["EEE-302/Week 4", "EEE-302/Week 1", "EEE-315/Week 5", "EEE-315/Week 1"]);
+});

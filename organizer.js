@@ -352,14 +352,17 @@ async function readShelf(dir, code) {
   return { folders, files };
 }
 
+/** The week written in a filename, such as "Week 4 notes" or "WK5D2", or 0. */
+const writtenWeek = (original) => { const n = Number(original.match(/(?:^|[^a-z0-9])(?:week|wk)[\s_.-]*0*(\d{1,2})(?!\d)/i)?.[1]); return n >= 1 && n <= 20 ? n : 0; };
+
 /** The best folder for a file among the ones already in its class folder: { folder, why }, or null when none fits. */
 function fitFolder(config, shelf, item, original) {
   const same = shelf.files.get(fileKey(original, item.course));
   const weeks = shelf.folders.filter((f) => WEEK_FOLDER.test(f));
   const week = (n, why) => ({ folder: weeks.find((f) => Number(f.match(WEEK_FOLDER)[1]) === n) || `Week ${n}`, why });
   if (same) return { folder: same.find((f) => WEEK_FOLDER.test(f)) ?? same.find(Boolean) ?? "", why: "A file with this name is there" };
-  const written = original.match(/(?:^|[^a-z0-9])(?:week|wk)[\s_.-]*0*(\d{1,2})(?!\d)/i);
-  if (written && weeks.length && Number(written[1]) >= 1 && Number(written[1]) <= 20) return week(Number(written[1]), "The week is in the filename");
+  const written = writtenWeek(original);
+  if (written && weeks.length) return week(written, "The week is in the filename");
   const best = (have) => shelf.folders.filter((f) => !WEEK_FOLDER.test(f)).map((folder) => {
     const want = [...new Set(wordList(folder.split("/").pop()))];
     const hits = want.filter((w) => have.has(w));
@@ -383,7 +386,8 @@ async function placeFile(config, destination, item, original, shelves = new Map(
   const dir = path.join(destination, ...home);
   if (!shelves.has(item.course)) shelves.set(item.course, await readShelf(dir, item.course));
   const shelf = shelves.get(item.course);
-  const usual = weekFolder(config, item.course, item.date) || kindFolder(config, item.course, item.kind);
+  const dated = weekFolder(config, item.course, item.date);
+  const usual = (dated && writtenWeek(original) ? `Week ${writtenWeek(original)}` : dated) || kindFolder(config, item.course, item.kind); // a week in the filename beats the date
   const own = new Set([...Object.values(KINDS), "Photos"]);
   const yours = shelf.folders.some((f) => !f.includes("/") && !own.has(f) && !(config.layout !== "types" && WEEK_FOLDER.test(f)));
   if (!yours) return { dir, shelf, folder: usual, why: "" };
