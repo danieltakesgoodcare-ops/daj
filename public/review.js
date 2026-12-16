@@ -297,10 +297,17 @@
     if (e.target.id === "revFile" && e.target.files[0]) readInto(view.reading, e.target.files[0]);
   });
   const readInto = (key, file) => act(async () => {
-    const { text, truncated } = await readPickedFile(file);
+    const reading = (words) => { const line = view.message && root.querySelector(".org-msg"); view.message = { text: words }; if (line) line.textContent = words; else render(); }; // only that line, so typing elsewhere isn't interrupted
+    reading(`Reading ${file.name}…`);
+    const { text: typed, truncated, image, scanNote } = await readPickedFile(file, reading);
+    view.message = null;
+    if (image) reading(`DAJ is reading the writing in ${file.name} on this computer…`);
+    const text = image ? await writingIn(image, file.name) : typed;
     view.form[key] = text;
+    const handwriting = scanNote || image ? `A model on this computer read ${file.name}. Handwriting can be misread, so check the text in the box first.` : "";
+    view.message = handwriting ? { text: handwriting } : null;
     const kept = await keepInClass([file], view.form.course);
-    if (kept) view.message = { text: kept };
+    if (kept) view.message = { text: [handwriting, kept].filter(Boolean).join(" ") };
     if (key === "draft") view.form.title = file.name.replace(/\.[^.]+$/, "");
     if (truncated) view.message = { text: `${file.name} is long, so DAJ read the first ${MAX_FILE_CHARS.toLocaleString()} characters. ${kept}` };
   });

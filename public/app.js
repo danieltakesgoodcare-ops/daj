@@ -701,7 +701,7 @@ async function pictureOf(blob) {
   return { text: "", image, truncated: false, totalChars: 0 };
 }
 /** Text of a file picked in the browser, or a small copy of a picture. Documents are read by DAJ's own local server. */
-async function readPickedFile(f) {
+async function readPickedFile(f, say = (text) => { $("sendNote").textContent = text; }) {
   const ext = extOf(f.name);
   if (PICTURES.includes(ext)) return pictureOf(f);
   if (CONVERTED.includes(ext)) {
@@ -713,7 +713,7 @@ async function readPickedFile(f) {
     const read = () => api("/api/extract", { method: "POST", body: f, headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(f.name) } });
     return read().catch(async (e) => {
       if (!e.scanned) throw e;
-      return readScan(new Uint8Array(await f.arrayBuffer()), f.name, read);
+      return readScan(new Uint8Array(await f.arrayBuffer()), f.name, read, say);
     });
   }
   if (!types.text.includes(ext)) throw new Error(`DAJ can't read ${ext || "this kind of"} files. It reads documents, slides, spreadsheets, code, pictures, and engineering files such as Multisim, SolidWorks, MATLAB and MPLAB X.`);
@@ -726,7 +726,7 @@ async function readPickedFile(f) {
  * Returns the file's text with `scanNote`, a line for the user about pages that couldn't be read.
  */
 const SCAN_PAGES = 20;
-async function readScan(bytes, name, again) {
+async function readScan(bytes, name, again, say = (text) => { $("sendNote").textContent = text; }) {
   const vision = await api("/api/vision").catch(() => ({}));
   if (!vision.model) throw new Error("It's a scan, a photo, or handwriting, and none of the models on this computer can look at pictures. Qwen 3.5 4B, DAJ's own model, can: double-click Get the AI model in the DAJ folder, then open DAJ again.");
   const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -739,7 +739,7 @@ async function readScan(bytes, name, again) {
     total = await pdf.pages().catch(() => { throw new Error("This PDF is damaged or isn't a real PDF."); });
     count = Math.min(total, SCAN_PAGES);
     for (let n = 1; n <= count; n++) {
-      $("sendNote").textContent = `${name} is a scan. ${vision.model} is reading page ${n} of ${count} on this computer…`;
+      say(`${name} is a scan. ${vision.model} is reading page ${n} of ${count} on this computer…`);
       try {
         let r = await api("/api/scan/page", { method: "POST", body: JSON.stringify({ hash, page: n, pages: total }) }).catch(() => null); // read before?
         if (!r) {
@@ -763,6 +763,14 @@ async function readScan(bytes, name, again) {
   if (unread.length) notes.push(`DAJ couldn't read ${pages(unread)}${firstError ? ` (${firstError.message})` : ""}.`);
   if (total > count) notes.push(`Only the first ${count} of ${total} pages were read.`);
   return { ...r, scanNote: notes.join(" ") };
+}
+/** The writing in a photo, for places that need text, such as a draft to review. `image` is what pictureOf made. */
+async function writingIn(image, name) {
+  const bytes = Uint8Array.from(atob(image.split(",")[1]), (c) => c.charCodeAt(0));
+  const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const r = await api("/api/scan/page", { method: "POST", body: JSON.stringify({ hash, page: 1, pages: 1, image }) });
+  if (!r.text) throw new Error(`DAJ found no writing it could read in ${name}. Try a brighter, closer photo, the right way up.`);
+  return r.text;
 }
 /** Save a copy of a file attached in a class into that class's folder. Returns a short note, or "" when it isn't a class. */
 async function keepInClass(files, course = state.course) {

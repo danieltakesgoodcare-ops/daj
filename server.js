@@ -1135,7 +1135,7 @@ async function handleApi(req, res, url) {
     const done = await scans.page(body.hash, Number(body.page));
     if (done) return send(res, 200, { ...done, saved: true });
     const { model } = await visionModels();
-    return send(res, 200, await scans.read(body, model, (request, m) => askLocalJson(request, m, { timeoutMs: 10 * 60000, maxTokens: 4000 }))); // a computer without a graphics card can take minutes a page
+    return send(res, 200, await scans.read(body, model, (request, m) => askLocalJson(request, m, { timeoutMs: 10 * 60000, maxTokens: 3000 }))); // a computer without a graphics card can take minutes a page
   }
 
   // ----- workspace folder: read-only listing and preview of ONE user-chosen folder -----

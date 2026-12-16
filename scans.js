@@ -23,7 +23,8 @@ function readRequest(image) {
         { type: "text", text: `Copy out everything written or printed on this page, handwriting included, in reading order.
 - Keep each problem's number and its parts, such as 1, 2a, (b).
 - Write math in plain text, using LaTeX where it helps, for example \\int_0^1 x^2\\,dx or \\frac{a}{b}.
-- Describe a drawing, graph or circuit in one short line in square brackets, such as [graph of y = x^2].
+- If there is a drawing, graph or circuit, say what it shows in one short line in square brackets. If there isn't one, don't mention it.
+- Arrows and crossed-out work aren't drawings. Copy each line once.
 - Write [unclear] for any word or symbol you can't read. Don't guess.
 - Don't solve, explain, correct or add anything.
 - If nothing is written on the page, reply only: [blank page]` },
@@ -31,6 +32,30 @@ function readRequest(image) {
       ] },
     ],
   };
+}
+
+const STUCK = "[The model got stuck repeating itself here, so the rest of this page may be missing.]";
+/** Small models can get stuck writing the same lines over and over. Keep them once and say what happened. */
+function unstick(text) {
+  const inline = /(.{25,400}?)\1{3,}/s.exec(text); // the same piece four times in a row
+  if (inline && !inline[1].includes("\n")) return `${text.slice(0, inline.index)}${inline[1].trimEnd()}\n${STUCK}`;
+  const lines = text.split("\n");
+  const key = lines.map((l) => l.replace(/\s+/g, ""));
+  for (let i = 0; i < lines.length; i++) {
+    for (let size = 1; size <= 12 && i + size * 4 <= lines.length; size++) {
+      let times = 1;
+      while (key.slice(i + size * times, i + size * (times + 1)).join("\n") === key.slice(i, i + size).join("\n") && i + size * (times + 1) <= lines.length) times++;
+      if (times >= 4 && key.slice(i, i + size).some(Boolean)) return [...lines.slice(0, i + size), STUCK].join("\n");
+    }
+  }
+  // Stuck without an exact pattern: a long page where hardly any line is new.
+  const full = key.filter((k) => k.length > 3);
+  if (full.length >= 40 && new Set(full).size < full.length / 4) {
+    const seen = new Map();
+    const end = key.findIndex((k) => k.length > 3 && (seen.set(k, (seen.get(k) || 0) + 1), seen.get(k) > 4));
+    if (end > 0) return [...lines.slice(0, end), STUCK].join("\n");
+  }
+  return text;
 }
 
 /** Clean up what the model wrote. Returns "" when it found no writing. */
@@ -41,7 +66,7 @@ function cleanPage(text) {
     .trim();
   if (/^\[?\s*(blank page|no (?:writing|text)[^\]]*)\s*\]?\.?$/i.test(out)) return "";
   if (!out.replace(/\[unclear\]/gi, "").replace(/[\s.,;:-]/g, "")) return ""; // only [unclear]
-  return out.slice(0, 20000);
+  return unstick(out).slice(0, 20000);
 }
 
 function createScans({ dir }) {

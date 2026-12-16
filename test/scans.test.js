@@ -81,3 +81,16 @@ test("once a scan is read, attaching it, Find files and class chats get its text
   assert.match((await reader.extractFile(file)).text, /Evaluate/);
   assert.match(await textOf(f), /Evaluate/, "class search sees a scan read after it last looked");
 });
+
+test("a model stuck repeating itself is cut off, and normal pages aren't", () => {
+  const loop = cleanPage(["1. Solve", "x = 2", ...Array(30).fill("[1 2 | 3]\n[4 5 | 6]")].join("\n"));
+  assert.match(loop, /^1\. Solve\nx = 2\n\[1 2 \| 3\]\n\[4 5 \| 6\]\n\[The model got stuck/);
+  const normal = ["a. [1 0]", "[0 1]", "b. [1 0]", "[0 1]", "c. [1 0]", "[0 1]", "0", "0", "0", "det = 1"].join("\n");
+  assert.equal(cleanPage(normal), normal);
+});
+
+test("the same piece over and over in one line is cut off too", () => {
+  const step = "\\begin{bmatrix} 1 & 1 & 0 \\\\ 0 & 0 & 1 \\end{bmatrix} \\rightarrow ";
+  assert.match(cleanPage(`e. ${step.repeat(20)}`), /^e\. \\begin\{bmatrix\}[^\n]{20,80}\n\[The model got stuck/);
+  assert.equal(cleanPage(`e. ${step.repeat(2)}done`), `e. ${step.repeat(2)}done`);
+});
