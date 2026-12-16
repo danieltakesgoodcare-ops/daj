@@ -18,6 +18,9 @@ const bad = (message) => Object.assign(new Error(message), { status: 415 });
 let worker = null;
 let nextId = 1;
 let queue = Promise.resolve();
+let scans = null; // scans.js: text DAJ already read from scanned PDFs with a model that looks at pictures
+/** Use the text kept for scans that were read before. */
+const useScans = (s) => { scans = s; };
 
 function runOne(job) {
   return new Promise((resolve, reject) => {
@@ -65,6 +68,10 @@ async function extractText(bytes, name, { maxPages = 300, maxChars = 60000, time
   if (circuit) { // a Multisim file: simulate it too, so the numbers come with it
     const text = await circuitText(circuit, { timeoutMs: 12000 });
     Object.assign(result, { text: text.slice(0, maxChars), totalChars: text.length, truncated: text.length > maxChars });
+  }
+  if (!result.text && ext === ".pdf" && scans) { // a scan DAJ already read
+    const text = await scans.textFor(bytes);
+    if (text) return { text: text.slice(0, maxChars), totalChars: text.length, truncated: text.length > maxChars, scan: true };
   }
   if (!result.text) throw Object.assign(bad(ext === ".pdf" ? "No text found. This PDF is probably a scan, a photo, or handwriting." : "No text found in this file."), { scanned: ext === ".pdf" });
   return result;
@@ -125,4 +132,4 @@ async function readPlain(file) {
   return NETLIST.has(path.extname(file).toLowerCase()) ? withSimulation(text) : (await projectLine(file)) + text;
 }
 
-module.exports = { TEXT_EXT, DOC_EXT, ENGINEERING, NETLIST, readPlain, graphFile, MAX_BYTES, extractText, extractFile };
+module.exports = { useScans, TEXT_EXT, DOC_EXT, ENGINEERING, NETLIST, readPlain, graphFile, MAX_BYTES, extractText, extractFile };
