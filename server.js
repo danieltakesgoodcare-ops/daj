@@ -886,7 +886,8 @@ async function handleApi(req, res, url) {
     const ext = path.extname(name).toLowerCase();
     if (![".png", ".mp4", ".webm"].includes(ext)) return send(res, 415, { error: "DAJ can't save that kind of file." });
     const item = await studio.get(url.searchParams.get("item"));
-    const saved = await saveMade(item.course, path.basename(name, path.extname(name)), ext, await readRaw(req, 600 * 1024 * 1024));
+    const data = await readRaw(req, 600 * 1024 * 1024);
+    const saved = await saveMade(item.course, path.basename(name, path.extname(name)), ext, ext === ".mp4" ? makers.stampLength(data, Number(req.headers["x-seconds"])) : data);
     await studio.savedAs(item.id, saved);
     return send(res, 200, saved);
   }

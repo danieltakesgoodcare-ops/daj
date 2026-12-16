@@ -48,17 +48,18 @@
     ".pdf": `The user wants a PDF. ${START}Use Markdown: a # title first, then ## headings, paragraphs, lists and tables. Write nothing before the title or after the end.`,
     ".md": `The user wants a text file. ${START}Use Markdown with a # title first.`,
     ".pptx": `The user wants PowerPoint slides. ${START}Use Markdown: a # title for the deck, then a ## heading for each slide with 2 to 5 short bullets under it (a few words each, not full sentences), then a line that starts with "Notes:" and says in 2 to 3 sentences what the speaker explains. Use a table on a slide where it helps. Write nothing before the title or after the last slide.`,
-    ".xlsx": `The user wants an Excel workbook. ${START}Give the data as Markdown tables, one for each sheet, with a ## heading above each for the sheet's name. Put units in the column names and only the number in the cell. Row 1 is the column names, so the first data row is row 2. For totals and calculated columns write Excel formulas such as =SUM(B2:B5) or =B2*C2.`,
+    ".xlsx": `The user wants an Excel workbook. ${START}Give the data as Markdown tables, one for each sheet, with a ## heading above each for the sheet's name. Put units in the column names and only the number in the cell. Row 1 is the column names, so the first data row is row 2. For totals and calculated columns write real Excel formulas such as =SUM(B2:B5), =B2*C2 or =POISSON.DIST(A2,3,FALSE), with FACT(5) for 5!. Put a total in the last row of the table it adds up, not in a table of its own, and check that its range covers the rows above it.`,
     ".csv": `The user wants a CSV file. ${START}Give the data as one Markdown table with clear column names, and only the number in number cells.`,
-    ".m": `The user wants a MATLAB script. ${START}Give one complete script in one \`\`\`matlab block that runs as it is: define every value with its unit in a comment, label the axes and title of every plot, and use only base MATLAB unless a toolbox is named. After the block, say in one or two sentences what it does.`,
+    ".m": `The user wants a MATLAB script. ${START}Give one complete script in one \`\`\`matlab block that runs as it is: define every value with its unit in a comment, label the axes and title of every plot, and use only base MATLAB unless a toolbox is named. Check each function's inputs: nchoosek and factorial formulas need care, since nchoosek(n,k) takes one k at a time (use arrayfun(@(i) nchoosek(n,i), k) for a list), use .* ./ .^ between lists, don't call xticklabels with num2str of a list, and never name a variable after a function such as sum or step. Functions you write go at the end of the script. After the block, say in one or two sentences what it does.`,
     ".cir": `The user wants a circuit as a SPICE netlist, which Multisim, LTspice and DAJ's own simulator can open. ${START}Put it in one \`\`\`spice block: a title line first, then one line for each part (such as R1 in out 1k), node 0 as ground, a .model line for every diode or transistor, an analysis line such as .op, .tran 10u 5m or .ac dec 20 10 1meg, and .end last. After the block, say in two or three sentences how it works.`,
     ".asm": codeOnly("asm", "assembly"), ".py": codeOnly("python", "Python"), ".ino": codeOnly("arduino", "Arduino"), ".c": codeOnly("c", "C"), ".v": codeOnly("verilog", "Verilog"), ".vhd": codeOnly("vhdl", "VHDL"),
   };
-  /** A file name from the request itself, for answers without a title: "… MATLAB script that plots an RC filter" gives "plots an RC filter". */
+  /** A file name from the request itself, for answers without a title: "… MATLAB script that plots an RC filter" gives "RC filter". */
   function titleFrom(text, ext) {
     const t = String(text).replace(/\s+/g, " ").trim();
     const m = FORMATS[ext] && new RegExp(`${FORMATS[ext].noun}\\s*(?:that|which|for|about|on|to|of|called|named)?\\s+(.+)$`, "i").exec(t);
-    return (m ? m[1] : t).replace(/[.?!].*$/, "").slice(0, 60).replace(/\s+\S*$/, (w) => ((m ? m[1] : t).length > 60 ? "" : w)).trim();
+    const whole = (m ? m[1] : t).replace(/^(?:(?:will|can) )?(?:plot|draw|show|calculate|compute|explain|summarize|describe|simulate|solve|graph|find|make|create)s?\s+(?:(?:a|an|the|me)\s+)?/i, "");
+    return whole.replace(/[.?!](\s.*)?$/, "").slice(0, 60).replace(/\s+\S*$/, (w) => (whole.length > 60 ? "" : w)).trim();
   }
 
   const api = { wants, titleFrom, PROMPTS, nameOf };

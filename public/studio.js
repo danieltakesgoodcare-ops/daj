@@ -307,7 +307,7 @@
       await ended;
       if (stopped) throw new DOMException("Stopped", "AbortError");
       tell("Saving the video…");
-      const file = await saveRaw(item, new Blob(bits, { type }), type.startsWith("video/mp4") ? ".mp4" : ".webm");
+      const file = await saveRaw(item, new Blob(bits, { type }), type.startsWith("video/mp4") ? ".mp4" : ".webm", total);
       s.film = null;
       viewerSaved(item.id, file);
     } catch (e) {
@@ -317,8 +317,8 @@
   }
 
   // ---------- saving ----------
-  async function saveRaw(item, blob, ext) {
-    const r = await fetch(`/api/make/raw?item=${item.id}`, { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(`${item.title}${ext}`) }, body: blob });
+  async function saveRaw(item, blob, ext, seconds = 0) {
+    const r = await fetch(`/api/make/raw?item=${item.id}`, { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-Seconds": String(seconds), "X-File-Name": encodeURIComponent(`${item.title}${ext}`) }, body: blob });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || "It couldn't be saved.");
     return j;

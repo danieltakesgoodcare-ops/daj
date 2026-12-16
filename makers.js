@@ -89,6 +89,15 @@ function word(text, name) {
 // ---------- PowerPoint ----------
 const NOTES = /^\s*(speaker\s+)?notes?\s*:\s*/i;
 /** The text as slides: [{ title, lines | table | code, notes }]. "##" starts a slide, "Notes:" is what the speaker says, and long slides are split. */
+/** A paragraph's runs, cut after each sentence. Initials, decimals and "e.g." don't end one. */
+function sentences(runs) {
+  const out = [[]];
+  for (const r of runs) {
+    const bits = r.text.split(/(?<=[a-z\d)\]%][.!?])(?<!\b(?:e\.g|i\.e|etc|vs|approx|fig|eq)\.)\s+(?=[A-Z])/);
+    bits.forEach((text, i) => { if (i) out.push([]); if (text.trim()) out.at(-1).push({ ...r, text }); });
+  }
+  return out.filter((s) => s.length);
+}
 function slidesOf(text, name) {
   const { title, blocks } = titled(text, name);
   const top = Math.min(6, ...blocks.filter((b) => b.type === "heading").map((b) => b.level));
@@ -132,6 +141,7 @@ function slidesOf(text, name) {
         for (let i = 0; i < l.length; i += 16) pages.push({ code: l.slice(i, i + 16) });
       } else if (b.type === "list") b.items.forEach((i) => add({ ...i, bullet: true }));
       else if (b.type === "heading") add({ runs: b.runs.map((r) => ({ ...r, bold: true })), level: 0 });
+      else if (!s.blocks.some((q) => q.type === "list") && sentences(b.runs).length > 1) sentences(b.runs).forEach((runs) => add({ runs, level: 0, bullet: true })); // a paragraph is hard to read on a slide
       else add({ runs: b.runs, level: 0 });
     }
     flush();
@@ -231,10 +241,45 @@ function tablesOf(text, name) {
   return tables;
 }
 const column = (n) => (n < 26 ? "" : String.fromCharCode(64 + Math.floor(n / 26))) + String.fromCharCode(65 + (n % 26));
+// Functions newer than 2007 need this mark inside the file, or Excel shows #NAME?.
+const NEWER = /^(?:(?!ERROR\.TYPE|NETWORKDAYS\.INTL|WORKDAY\.INTL)[A-Z]+\d?\.[A-Z.\d]+|IFS|SWITCH|CONCAT|TEXTJOIN|MAXIFS|MINIFS|XLOOKUP|XMATCH|IFNA|DAYS|COMBINA|PERMUTATIONA|NUMBERVALUE|XOR|SEC|CSC|COT|ACOT|PHI|GAUSS|GAMMA)$/;
+const TOKEN = /\s*(?:("(?:[^"]|"")*")|(\d+\.?\d*(?:E[+-]?\d+)?|\.\d+(?:E[+-]?\d+)?)(?![\w.])|((?:'[^'[\]]+'|[A-Z_]\w*)!)?(\$?[A-Z]{1,3}\$?[1-9]\d{0,6}(?::\$?[A-Z]{1,3}\$?[1-9]\d{0,6})?|\$?[A-Z]{1,3}:\$?[A-Z]{1,3})(?![\w.(])|([A-Z][A-Z\d.]*)(?=\()|(TRUE|FALSE|PI\(\))(?!\w)|(<>|<=|>=|[-+*/^&=<>%(),]))/iy;
+/**
+ * A formula Excel will accept, or "" when it isn't one. One bad formula makes Excel refuse the whole file, so each is checked word by word.
+ * AI models often write 5! for a factorial, which Excel calls FACT(5).
+ */
+function formulaOf(text, sheets = []) {
+  const src = text.replace(/[×·]/g, "*").replace(/÷/g, "/").replace(/−/g, "-").replace(/(\$?\b[A-Z]{1,3}\$?\d+|\b\d+|\([^()]*\))!(?![A-Z$'])/gi, "FACT($1)");
+  const tokens = [];
+  TOKEN.lastIndex = 0;
+  const end = src.trimEnd().length;
+  while (TOKEN.lastIndex < end) {
+    const m = TOKEN.exec(src);
+    if (!m) return "";
+    if (m[3] && !sheets.includes(m[3].slice(0, -1).replace(/^'|'$/g, "").toLowerCase())) return ""; // a sheet this file doesn't have
+    if (m[5]) tokens.push(["name", NEWER.test(m[5].toUpperCase()) ? `_xlfn.${m[5].toUpperCase()}` : m[5].toUpperCase()]);
+    else tokens.push(m[7] ? [m[7], m[7]] : ["value", m[0].trim()]);
+  }
+  let i = 0;
+  const is = (...t) => t.includes(tokens[i]?.[0]);
+  const value = () => {
+    while (is("+", "-")) i++;
+    if (is("name")) {
+      i += 2;
+      if (is(")")) { i++; return; }
+      for (;;) { if (!is(",", ")")) sum(); if (is(")")) break; if (!is(",")) throw 0; i++; }
+      i++;
+    } else if (is("(")) { i++; sum(); if (!is(")")) throw 0; i++; } else if (is("value")) i++; else throw 0;
+    while (is("%")) i++;
+  };
+  const sum = () => { value(); while (is("+", "-", "*", "/", "^", "&", "=", "<", ">", "<>", "<=", ">=")) { i++; value(); } };
+  try { sum(); } catch { return ""; }
+  return i === tokens.length ? tokens.map((t) => t[1]).join("") : "";
+}
 /** A cell's value: 1,250 and $12.50 and 45% become real numbers, so Excel can add them up. Formulas start with =. */
-function cellOf(text) {
+function cellOf(text, sheets) {
   const t = text.trim();
-  if (/^=[A-Z0-9(+-]/i.test(t) && t.length < 500) return { f: t.slice(1) };
+  if (t.startsWith("=") && t.length < 500) { const f = formulaOf(t.slice(1), sheets); return f ? { f } : { t }; }
   const m = /^([−-]?)(\$?)([−-]?)(\d{1,3}(?:,\d{3})+|\d+)?(\.\d+)?(e[+-]?\d+)?\s?(%?)$/i.exec(t);
   if (!m || (!m[4] && !m[5]) || (/^0\d/.test(m[4] || "") && !m[5]) || (m[4] || "").length > 15) return { t }; // 007 and long ID numbers stay as written
   const n = Number(`${m[4] || 0}${m[5] || ""}${m[6] || ""}`.replace(/,/g, "")) * (m[1] || m[3] ? -1 : 1);
@@ -249,18 +294,22 @@ function excel(text, name) {
   let tables = tablesOf(text, name);
   if (!tables.length) tables = [{ name, plain: true, rows: parse(text).flatMap((b) => (b.type === "list" ? b.items.map((i) => [plain(i.runs)]) : b.type === "code" ? b.text.split("\n").map((l) => [l]) : b.runs ? plain(b.runs).split("\n").map((l) => [l]) : [])) }];
   const used = new Set();
-  const sheets = tables.slice(0, 40).map((t, i) => {
+  const labels = tables.slice(0, 40).map((t, i) => {
     const base = t.name.replace(/[[\]:*?/\\']/g, " ").replace(/\s+/g, " ").trim().slice(0, 28).trim() || `Sheet ${i + 1}`;
     let label = base;
     for (let n = 2; used.has(label.toLowerCase()); n++) label = `${base.slice(0, 25)} ${n}`;
     used.add(label.toLowerCase());
+    return label;
+  });
+  const sheets = tables.slice(0, 40).map((t, i) => {
+    const label = labels[i];
     const wide = Math.max(1, ...t.rows.map((r) => r.length));
     const widths = Array.from({ length: wide }, (_, c) => Math.min(60, Math.max(9, ...t.rows.map((r) => (r[c] || "").length + 2))));
     const cell = (value, ri, c) => {
       if (!value) return "";
       const at = `r="${column(c)}${ri + 1}"`;
       const head = ri === 0 && !t.plain;
-      const v = head ? { t: value } : cellOf(value);
+      const v = head ? { t: value } : cellOf(value, [...used]);
       if (v.f) return `<c ${at} s="${cellOf(t.rows[ri - 1]?.[c] || "").style || 0}"><f>${x(v.f)}</f></c>`; // looks like the numbers above it
       if (v.n !== undefined) return `<c ${at} s="${v.style}"><v>${v.n}</v></c>`;
       return `<c ${at} t="inlineStr" s="${head ? 1 : 2}"><is><t xml:space="preserve">${x(v.t)}</t></is></c>`;
@@ -282,6 +331,30 @@ function csv(text, name) {
   const [t] = tablesOf(text, name);
   if (!t) throw bad("There's no table in this answer. Ask for one, such as \"put that in a table\".");
   return Buffer.from(`﻿${t.rows.map((r) => r.map(csvCell).join(",")).join("\r\n")}\r\n`); // the mark at the start lets Excel show µ and Ω
+}
+
+// ---------- video ----------
+/** The browser's recorder leaves the length out of an MP4, so players show the wrong time. DAJ writes it in. */
+function stampLength(data, seconds) {
+  const out = Buffer.from(data);
+  let scale = 0;
+  const walk = (from, to) => {
+    for (let p = from; p + 8 <= to;) {
+      const size = out.readUInt32BE(p);
+      const type = out.toString("latin1", p + 4, p + 8);
+      if (size < 8 || p + size > to) return;
+      if (/^(moov|trak|mdia)$/.test(type)) walk(p + 8, p + size);
+      const wide = out[p + 8] === 1; // long or short dates and lengths
+      const put = (at, units) => { if (wide) out.writeBigUInt64BE(BigInt(Math.round(units)), at); else out.writeUInt32BE(Math.round(units), at); };
+      const dates = p + 12 + (wide ? 16 : 8);
+      if (type === "mvhd") { scale = out.readUInt32BE(dates); put(dates + 4, seconds * scale); }
+      if (type === "mdhd") put(dates + 4, seconds * out.readUInt32BE(dates));
+      if (type === "tkhd") put(dates + 8, seconds * scale);
+      p += size;
+    }
+  };
+  if (out.toString("latin1", 4, 8) === "ftyp" && seconds > 0) walk(0, out.length);
+  return out;
 }
 
 // ---------- code and plain files ----------
@@ -325,4 +398,4 @@ async function make(ext, text, title, { subtitle, printPdf } = {}) {
   return printPdf(printable(text, title));
 }
 
-module.exports = { make, slidesOf, tablesOf, printable, titled, FORMATS };
+module.exports = { stampLength, formulaOf, make, slidesOf, tablesOf, printable, titled, FORMATS };

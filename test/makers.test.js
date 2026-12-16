@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert");
-const { make, slidesOf, tablesOf, printable } = require("../makers");
+const { make, formulaOf, slidesOf, tablesOf, printable } = require("../makers");
 const { readZip } = require("../zip");
 const { extractText } = require("../reader");
 
@@ -107,4 +107,15 @@ test("PDF pages are safe to print, and need the app", async () => {
   assert.ok(!/<script|<img/.test(html));
   await assert.rejects(make(".pdf", TEXT, "x"), /DAJ app/);
   assert.equal(await make(".pdf", TEXT, "x", { printPdf: async (h) => (h.includes("RC filters") ? "pdf" : "") }), "pdf");
+});
+
+test("Excel only ever gets formulas it accepts", async () => {
+  for (const [from, to] of [
+    ["EXP(-3)*(3^0)/0!", "EXP(-3)*(3^0)/FACT(0)"], ["SUM(B2:B5)", "SUM(B2:B5)"], ["poisson.dist(A2, 3, FALSE)", "_xlfn.POISSON.DIST(A2,3,FALSE)"], ["-B2*$C$1%", "-B2*$C$1%"], ["IF(A1>=5,\"a, b\",\"\")", "IF(A1>=5,\"a, b\",\"\")"],
+    ["PI()*(B2/2)^2", "PI()*(B2/2)^2"], ["SUM(B:B)", "SUM(B:B)"], ["A2!", "FACT(A2)"], ["1.5e-3*A1", "1.5e-3*A1"], ["LOG10(B2)", "LOG10(B2)"], ["IF(A1,,2)", "IF(A1,,2)"], ["Data!B2*2", "Data!B2*2"], ["B2×C2", "B2*C2"],
+  ]) assert.equal(formulaOf(from, ["data"]), to, from);
+  for (const bad of ["SUM(B2:B5", "5 V", "B2*", "V = I*R", "Other!A1", "[book.xlsx]Data!A1", "e^(-3)", "", "1 2", "SUM(,", ")("]) assert.equal(formulaOf(bad, ["data"]), "", bad);
+  const p = parts(await make(".xlsx", "| k | P |\n|---|---|\n| 0 | =e^-3 |\n| 1 | =0! |", "x"));
+  assert.match(p["xl/worksheets/sheet1.xml"], />=e\^-3</);
+  assert.match(p["xl/worksheets/sheet1.xml"], /<f>FACT\(0\)<\/f>/);
 });

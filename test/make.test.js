@@ -22,7 +22,8 @@ test("questions and other requests are left alone", () => {
 });
 
 test("a file without a title is named after the request", () => {
-  assert.equal(titleFrom("write a matlab script that plots a sine wave", ".m"), "plots a sine wave");
+  assert.equal(titleFrom("write a matlab script that plots a sine wave", ".m"), "sine wave");
+  assert.equal(titleFrom("write me a matlab script that plots a binomial pmf with n=20 p=0.3", ".m"), "binomial pmf with n=20 p=0.3");
   assert.ok(titleFrom("make a spice netlist for a very long winded circuit that has many parts and goes on and on forever", ".cir").length <= 60);
   assert.ok(Object.keys(PROMPTS).length > 10);
 });
