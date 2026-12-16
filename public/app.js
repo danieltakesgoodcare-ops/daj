@@ -64,7 +64,7 @@ async function api(path, options = {}) {
   });
   const isJson = (r.headers.get("content-type") || "").includes("json");
   const body = isJson ? await r.json() : await r.text();
-  if (!r.ok) throw new Error((body && body.error) || `HTTP ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error((body && body.error) || `HTTP ${r.status}`), { scanned: !!body?.scanned });
   return body;
 }
 const saveSettings = async (patch) => { state.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) }); };
@@ -577,9 +577,15 @@ async function attachFound(f) {
       state.fileWarning = "";
       return renderAttachments();
     }
-    const r = await api(`/api/file?path=${encodeURIComponent(f.path)}&place=${f.place}`);
+    const read = () => api(`/api/file?path=${encodeURIComponent(f.path)}&place=${f.place}`);
+    const r = await read().catch(async (e) => {
+      if (!e.scanned) throw e;
+      const pdf = await fetch(`/api/file/picture?path=${encodeURIComponent(f.path)}&place=${f.place}`);
+      if (!pdf.ok) throw e;
+      return { name: f.name, ...(await readScan(new Uint8Array(await pdf.arrayBuffer()), f.name, read)) };
+    });
     state.attachments.push({ name: r.name, text: r.text, truncated: r.truncated, totalChars: r.totalChars, excerpt: false });
-    state.fileWarning = "";
+    state.fileWarning = r.scanNote || "";
   } catch (e) { state.fileWarning = `Not attached: ${f.name} (${e.message})`; }
   renderAttachments();
 }
@@ -704,11 +710,59 @@ async function readPickedFile(f) {
     return pictureOf(await r.blob());
   }
   if (types.docs.includes(ext)) {
-    return api("/api/extract", { method: "POST", body: f, headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(f.name) } });
+    const read = () => api("/api/extract", { method: "POST", body: f, headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(f.name) } });
+    return read().catch(async (e) => {
+      if (!e.scanned) throw e;
+      return readScan(new Uint8Array(await f.arrayBuffer()), f.name, read);
+    });
   }
   if (!types.text.includes(ext)) throw new Error(`DAJ can't read ${ext || "this kind of"} files. It reads documents, slides, spreadsheets, code, pictures, and engineering files such as Multisim, SolidWorks, MATLAB and MPLAB X.`);
   const full = await f.text();
   return { text: full.slice(0, MAX_FILE_CHARS), truncated: full.length > MAX_FILE_CHARS, totalChars: full.length };
+}
+/**
+ * A scanned PDF (a scan, a photo saved as PDF, or handwriting): DAJ draws each page and a model on this computer that can
+ * look at pictures writes out what's on it. DAJ keeps what it read, so `again()` (the normal reading) then finds it.
+ * Returns the file's text with `scanNote`, a line for the user about pages that couldn't be read.
+ */
+const SCAN_PAGES = 20;
+async function readScan(bytes, name, again) {
+  const vision = await api("/api/vision").catch(() => ({}));
+  if (!vision.model) throw new Error("It's a scan, a photo, or handwriting, and none of the models on this computer can look at pictures. Qwen 3.5 4B, DAJ's own model, can: double-click Get the AI model in the DAJ folder, then open DAJ again.");
+  const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const pdf = await openPdf(bytes.slice()); // pdf.js takes over the bytes it's given
+  const unread = [];
+  let total = 0;
+  let count = 0;
+  let firstError = null;
+  try {
+    total = await pdf.pages().catch(() => { throw new Error("This PDF is damaged or isn't a real PDF."); });
+    count = Math.min(total, SCAN_PAGES);
+    for (let n = 1; n <= count; n++) {
+      $("sendNote").textContent = `${name} is a scan. ${vision.model} is reading page ${n} of ${count} on this computer…`;
+      try {
+        let r = await api("/api/scan/page", { method: "POST", body: JSON.stringify({ hash, page: n, pages: total }) }).catch(() => null); // read before?
+        if (!r) {
+          const canvas = await pdf.draw(n, 1600);
+          r = await api("/api/scan/page", { method: "POST", body: JSON.stringify({ hash, page: n, pages: total, image: shrink(canvas, canvas.width, canvas.height, 1600, 0.85) }) });
+        }
+        if (!r.text) unread.push(n);
+      } catch (e) {
+        firstError ||= e;
+        unread.push(n);
+        if (/can't read scans yet|can look at pictures/.test(e.message)) break;
+      }
+    }
+  } finally {
+    pdf.close();
+  }
+  if (unread.length >= count) throw new Error(firstError ? `It's a scan, and DAJ couldn't read it: ${firstError.message}` : "It's a scan, and the model found no writing it could read. If it's faint or sideways, scan it again darker and the right way up.");
+  const r = await again();
+  const pages = (list) => (list.length === 1 ? `page ${list[0]}` : `pages ${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);
+  const notes = [`${name} is a scan, so ${vision.model} read it on this computer. Handwriting can be misread: press the file to check its text.`];
+  if (unread.length) notes.push(`DAJ couldn't read ${pages(unread)}${firstError ? ` (${firstError.message})` : ""}.`);
+  if (total > count) notes.push(`Only the first ${count} of ${total} pages were read.`);
+  return { ...r, scanNote: notes.join(" ") };
 }
 /** Save a copy of a file attached in a class into that class's folder. Returns a short note, or "" when it isn't a class. */
 async function keepInClass(files, course = state.course) {
@@ -727,17 +781,20 @@ async function keepInClass(files, course = state.course) {
 async function attachBrowserFiles(fileList) {
   const skipped = [];
   const read = [];
+  const scanNotes = [];
   for (const f of Array.from(fileList || [])) {
     if (!types.text.includes(extOf(f.name))) $("sendNote").textContent = `Reading ${f.name}…`;
     try {
-      state.attachments.push({ name: f.name, ...(await readPickedFile(f)), excerpt: false });
+      const { scanNote, ...r } = await readPickedFile(f);
+      state.attachments.push({ name: f.name, ...r, excerpt: false });
+      if (scanNote) scanNotes.push(scanNote);
       read.push(f);
     } catch (e) {
       skipped.push(`${f.name} (${e.message})`);
     }
   }
   const kept = await keepInClass(read);
-  state.fileWarning = [skipped.length && `Not attached: ${skipped.join(" ")}`, kept].filter(Boolean).join(" ");
+  state.fileWarning = [skipped.length && `Not attached: ${skipped.join(" ")}`, ...scanNotes, kept].filter(Boolean).join(" ");
   $("fileInput").value = "";
   renderAttachments();
 }
@@ -876,8 +933,10 @@ async function previewFile(rel, isPicture, place = "") {
     $("attachPreview").disabled = false;
   } catch (e) {
     if (state.previewToken !== token) return;
-    state.previewFile = null;
-    $("previewText").textContent = e.message;
+    state.previewFile = e.scanned ? { name: rel.split(/[\\/]/).pop(), path: rel, place, scanned: true } : null;
+    $("previewText").classList.toggle("hidden", shown && e.scanned);
+    $("previewText").textContent = e.scanned ? "This PDF is a scan. Press Attach, and a model on this computer reads it." : e.message;
+    $("attachPreview").disabled = !e.scanned;
   }
 }
 
@@ -1010,6 +1069,7 @@ function bind() {
   $("attachPreview").addEventListener("click", () => {
     const r = state.previewFile;
     if (!r) return;
+    if (r.scanned) return attachFound(r);
     state.attachments.push({ name: r.name, text: r.text, truncated: r.truncated, totalChars: r.totalChars, excerpt: false });
     renderAttachments();
   });
