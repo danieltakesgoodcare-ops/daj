@@ -777,6 +777,9 @@ async function inboxFile(roots, rel) {
 
 const plans = new Map();
 
+/** A folder name someone typed, such as "Labs/Week 3", with each part made safe to use. "" when nothing is left. */
+const cleanFolder = (value) => (typeof value === "string" ? value.slice(0, 200).split(/[\\/]/).map((s) => cleanName(s).slice(0, 60).trim()).filter(Boolean).slice(0, 3).join("/") : "");
+
 async function makePlan(config, items) {
   if (!Array.isArray(items) || !items.length) throw bad("Tick at least one file.");
   if (items.length > MAX_FILES) throw bad(`Choose at most ${MAX_FILES} files at a time.`);
@@ -787,6 +790,7 @@ async function makePlan(config, items) {
   const entries = [];
   const shelves = new Map();
   const folders = {}; // the folders you can pick for each class in this list
+  for (const item of items) if (item.newFolder !== undefined && !cleanFolder(item.newFolder)) throw bad(`Type a folder name for ${item.path}, such as Lab Reports.`);
   for (const item of items) {
     if (!config.classes.some((c) => c.code === item.course)) throw bad(`Choose a class or project for ${item.path}.`);
     if (!Object.hasOwn(KINDS, item.kind)) throw bad(`Choose a type for ${item.path}.`);
@@ -803,6 +807,13 @@ async function makePlan(config, items) {
     if (item.folder !== undefined && item.folder !== place.folder) {
       if (!["", ...place.shelf.folders].includes(item.folder)) throw bad(`Choose a folder that's already in the class folder for ${item.path}.`);
       Object.assign(place, { folder: item.folder, why: "You picked this" });
+    }
+    if (item.newFolder !== undefined) {
+      // A folder you typed. One that's already there is used, whatever its capitals.
+      const typed = cleanFolder(item.newFolder);
+      const there = choices.find((f) => f.toLowerCase() === typed.toLowerCase());
+      if (there === undefined) choices.push(typed);
+      Object.assign(place, { folder: there ?? typed, why: "You picked this" });
     }
     const dir = path.join(place.dir, ...place.folder.split("/"));
     const wanted = buildName(place.keepName && place.folder === place.shelf.squid ? "{name}" : config.templates[item.kind], item, path.basename(full));

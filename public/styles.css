@@ -483,3 +483,10 @@ canvas.slide { display: block; width: 100%; max-width: 100%; max-height: 54vh; o
 .also-use select { width: 100%; }
 .keep-class { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; font-size: 13px; }
 .keep-class input { flex: none; width: auto; margin: 0; }
+
+/* "Choose your own" beside a dropdown */
+.own-btn { display: block; margin-top: 3px; padding: 2px 0; font: inherit; font-size: 12px; color: var(--muted); background: none; border: 0; text-decoration: underline; cursor: pointer; }
+.own-btn:hover { color: var(--text); }
+.own-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 5px; }
+.own-row input { width: 170px; }
+.rev-seat .rev-own { flex: 1 1 100%; width: 100%; max-width: 620px; margin-left: 22px; }

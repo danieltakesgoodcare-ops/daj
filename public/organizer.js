@@ -271,6 +271,8 @@
       ${files.length ? `<div class="org-table-wrap"><table class="org-table"><thead><tr><th></th><th>File</th><th>Class or project</th><th>Type</th><th>Lecture</th><th>Topic</th><th>Date</th></tr></thead>
         <tbody>${files.map(rowHtml).join("")}</tbody></table></div>` : ""}`;
   }
+  /** A box to type a class or folder that isn't in the list above it. */
+  const ownHtml = (what, i, placeholder, label) => `<span class="own-row"><input type="text" maxlength="100" data-own="${what}" data-i="${i}" placeholder="${placeholder}" aria-label="${label}" /><button class="btn btn-outline sm" data-act="useOwn" data-what="${what}" data-i="${i}">Use</button><button class="btn btn-ghost sm" data-act="cancelOwn" data-what="${what}" data-i="${i}">Cancel</button></span>`;
   function rowHtml(f, i) {
     const options = (pairs, value) => pairs.map(([v, l]) => `<option value="${esc(v)}" ${v === value ? "selected" : ""}>${esc(l)}</option>`).join("");
     const why = f.duplicateOf ? `${f.alreadyOrganized ? "Already organized as" : "Duplicate of"} ${f.duplicateOf}` : f.reason;
@@ -278,7 +280,7 @@
     return `<tr data-i="${i}">
       <td><input type="checkbox" data-e="on" aria-label="Copy ${label}" ${f.on ? "checked" : ""} ${f.course ? "" : "disabled title=\"Choose a class first\""} /></td>
       <td class="name">${f.thumb ? `<img class="thumb" src="${f.thumb}" alt="" />` : ""}${label} <span class="why">${fmtSize(f.size)}</span><div class="why ${f.duplicateOf ? "dup" : ""}">${esc(why)}</div></td>
-      <td><select data-e="course" aria-label="Class for ${label}">${options([["", "Choose…"], ...org.config.classes.map((c) => [c.code, c.code])], f.course)}</select></td>
+      <td><select data-e="course" aria-label="Class for ${label}">${options([["", "Choose…"], ...org.config.classes.map((c) => [c.code, c.code])], f.course)}</select>${f.typing ? ownHtml("class", i, "Class code or project name", `Your own class or project for ${label}`) : `<button class="own-btn" data-act="ownClass" data-i="${i}" aria-label="Choose your own class for ${label}">Choose your own</button>`}</td>
       <td><select data-e="kind" aria-label="Type for ${label}">${options(Object.entries(org.kinds), f.kind)}</select></td>
       <td><input type="text" inputmode="numeric" class="num" data-e="lecture" aria-label="Lecture for ${label}" value="${esc(f.lecture)}" />${f.lectureEstimated ? `<div class="why" title="Counted from the first day of the semester. Holidays aren't subtracted.">estimate</div>` : ""}</td>
       <td><input type="text" inputmode="numeric" class="num" data-e="topic" aria-label="Topic for ${label}" value="${esc(f.topic)}" /></td>
@@ -288,9 +290,9 @@
   function planHtml() {
     const p = org.plan;
     return `<h2>Copy ${plural(p.entries.length, "file")} (${fmtSize(p.bytes)})?</h2>
-      <p class="lead">Copies go to <b>${esc(p.destination)}</b>. Your originals stay put and nothing is overwritten. DAJ uses the folders already in each class folder. To change one, pick another in the list.</p>
+      <p class="lead">Copies go to <b>${esc(p.destination)}</b>. Your originals stay put and nothing is overwritten. DAJ uses the folders already in each class folder. To change one, pick another in the list, or choose your own.</p>
       <div class="org-table-wrap"><table class="org-table"><thead><tr><th>Original</th><th>Folder</th><th>New copy</th></tr></thead>
-        <tbody>${p.entries.map((e, i) => `<tr><td class="name">${esc(e.shown)}</td><td><select data-folder="${i}" aria-label="Folder for ${esc(e.shown)}">${p.folders[e.course].map((f) => `<option value="${esc(f)}" ${f === e.folder ? "selected" : ""}>${f ? esc(f) : "In the class folder itself"}</option>`).join("")}</select>${e.why ? `<div class="why">${esc(e.why)}</div>` : ""}</td><td class="name">${esc(e.to)}</td></tr>`).join("")}</tbody></table></div>
+        <tbody>${p.entries.map((e, i) => `<tr><td class="name">${esc(e.shown)}</td><td><select data-folder="${i}" aria-label="Folder for ${esc(e.shown)}">${p.folders[e.course].map((f) => `<option value="${esc(f)}" ${f === e.folder ? "selected" : ""}>${f ? esc(f) : "In the class folder itself"}</option>`).join("")}</select>${org.typingFolder === i ? ownHtml("folder", i, "Folder name", `Your own folder for ${esc(e.shown)}`) : `<button class="own-btn" data-act="ownFolder" data-i="${i}" aria-label="Choose your own folder for ${esc(e.shown)}">Choose your own</button>`}${e.why ? `<div class="why">${esc(e.why)}</div>` : ""}</td><td class="name">${esc(e.to)}</td></tr>`).join("")}</tbody></table></div>
       <div class="org-actions"><button class="btn btn-primary" data-act="apply">Copy ${plural(p.entries.length, "file")}</button><button class="btn btn-outline" data-act="backToScan">Back to edit</button></div>`;
   }
 
@@ -520,10 +522,29 @@
     },
     stopAi: () => { org.stopAi = true; },
     plan: () => run("Preparing the list…", async () => {
-      const items = org.scan.files.filter((f) => f.on).map(({ path, course, kind, lecture, topic, date, dateSource, pick }) => ({ path, course, kind, lecture, topic, date, dateSource, ...(pick?.course === course ? { folder: pick.folder } : {}) }));
+      const items = org.scan.files.filter((f) => f.on).map(({ path, course, kind, lecture, topic, date, dateSource, pick }) => ({ path, course, kind, lecture, topic, date, dateSource, ...(pick?.course === course ? { [pick.own ? "newFolder" : "folder"]: pick.folder } : {}) }));
       org.plan = await call("plan", { items });
+      org.typingFolder = null;
       root.scrollTop = 0;
     }),
+    ownClass: (b) => { org.scan.files[Number(b.dataset.i)].typing = true; redraw(`[data-own="class"][data-i="${b.dataset.i}"]`); },
+    ownFolder: (b) => { org.typingFolder = Number(b.dataset.i); redraw(`[data-own="folder"]`); },
+    cancelOwn: ({ dataset: { what, i } }) => {
+      if (what === "class") org.scan.files[Number(i)].typing = false; else org.typingFolder = null;
+      redraw(`[data-act="${what === "class" ? "ownClass" : "ownFolder"}"][data-i="${i}"]`);
+    },
+    useOwn: ({ dataset: { what, i } }) => {
+      const box = root.querySelector(`[data-own="${what}"][data-i="${i}"]`);
+      const typed = box.value.trim();
+      if (!typed) return box.focus();
+      if (what === "folder") return pickFolder(Number(i), typed, true);
+      const f = org.scan.files[Number(i)];
+      const top = root.scrollTop;
+      run("Adding it to your classes…", async () => {
+        chooseClass(f, await classFor(typed));
+        f.typing = false;
+      }).then(() => { root.scrollTop = top; root.querySelector(`tr[data-i="${i}"] [data-e="course"]`)?.focus(); });
+    },
     backToScan: () => { org.plan = null; render(); },
     apply: () => run("Copying files. Keep this page open…", async () => {
       const planId = org.plan.id;
@@ -552,6 +573,43 @@
       await checkNew();
     }),
   };
+
+  const redraw = (focus) => { const top = root.scrollTop; render(); root.scrollTop = top; root.querySelector(focus)?.focus(); };
+  function chooseClass(f, code) {
+    Object.assign(f, { course: code, byTime: false, on: !!code && !f.duplicateOf, confidence: code ? "user" : "none", reason: code ? "You chose this class" : "No class chosen" });
+  }
+  /** The class or project someone typed: one already in the list, or a new one. "BIO-181" makes a class, and other names make a project. */
+  async function classFor(typed) {
+    const plain = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    const known = org.config.classes.find((c) => [c.code, c.name, ...String(c.aka || "").split(",")].some((n) => plain(n) && plain(n) === plain(typed)));
+    if (known) return known.code;
+    const code = /^([a-z]{2,4})[\s-]?(\d{3}[a-z]?)$/i.exec(typed);
+    if (code && !org.config.semester) throw new Error("Name the semester in step 1 first, for example Spring Semester - 2027.");
+    const before = org.config.classes.map((c) => c.code);
+    await save({ classes: [...org.config.classes, code ? { code: `${code[1]}-${code[2]}`.toUpperCase(), name: "" } : { code: typed, name: "", project: true }] });
+    const added = org.config.classes.find((c) => !before.includes(c.code));
+    if (!added) throw new Error("Type a class code, such as BIO-181, or a project name.");
+    org.message = { text: `Added ${added.code} to your ${added.project ? "projects" : `${org.config.semester} classes`}. You can change it in step 2.` };
+    return added.code;
+  }
+  function pickFolder(i, folder, own) {
+    const entry = org.plan.entries[i];
+    const file = org.scan.files.find((f) => f.path === entry.from);
+    const before = file.pick;
+    file.pick = { course: entry.course, folder, own };
+    const top = root.scrollTop;
+    return actions.plan().then(() => {
+      if (org.message?.error) file.pick = before; // the list is still the one from before
+      root.scrollTop = top;
+      root.querySelector(`[data-folder="${i}"]`)?.focus();
+    });
+  }
+  root.addEventListener("keydown", (e) => {
+    if (!e.target.dataset.own || !["Enter", "Escape"].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    actions[e.key === "Enter" ? "useOwn" : "cancelOwn"]({ dataset: { what: e.target.dataset.own, i: e.target.dataset.i } });
+  });
 
   root.addEventListener("click", (e) => {
     const step = e.target.closest("[data-step]")?.dataset.step;
@@ -583,11 +641,11 @@
       return root.querySelector(focus).focus();
     }
     if (e.target.dataset.folder !== undefined) {
-      const entry = org.plan.entries[Number(e.target.dataset.folder)];
-      org.scan.files.find((f) => f.path === entry.from).pick = { course: entry.course, folder: e.target.value };
-      const scrolled = root.scrollTop;
-      const index = e.target.dataset.folder;
-      return actions.plan().then(() => { root.scrollTop = scrolled; root.querySelector(`[data-folder="${index}"]`)?.focus(); });
+      const i = Number(e.target.dataset.folder);
+      const { course } = org.plan.entries[i];
+      const folder = e.target.value;
+      // A folder typed for another file isn't on the disk yet, so it's sent as a new one here too.
+      return pickFolder(i, folder, org.plan.entries.some((x) => x.course === course && x.folder === folder && org.scan.files.find((f) => f.path === x.from).pick?.own));
     }
     const key = e.target.dataset.e;
     const row = e.target.closest("tr[data-i]");
@@ -596,7 +654,7 @@
     f[key] = key === "on" ? e.target.checked : e.target.value.trim();
     if (key === "lecture") f.lectureEstimated = false;
     if (key === "date") f.dateSource = "user";
-    if (key === "course") { f.byTime = false; f.on = !!f.course && !f.duplicateOf; f.confidence = f.course ? "user" : "none"; f.reason = f.course ? "You chose this class" : "No class chosen"; }
+    if (key === "course") chooseClass(f, f.course);
     // Update just this row and the button, so keyboard focus and scroll position survive.
     const focused = document.activeElement?.closest("tr") === row ? document.activeElement.dataset.e : "";
     row.outerHTML = rowHtml(f, Number(row.dataset.i));

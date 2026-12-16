@@ -378,6 +378,13 @@ test("the review lists a class's folders, and only those can be picked", async (
   const item = { path: "formula sheet.pdf", course: "ESG-374", kind: "other", date: "2026-12-14" };
   const picked = await o.makePlan(config, [{ ...item, folder: "Week 5" }]);
   assert.equal(picked.entries[0].to, path.join("DOE", "Week 5", "ESG-374-formula sheet.pdf"));
+  const typed = async (newFolder) => (await o.makePlan(config, [{ ...item, newFolder }])).entries[0].folder;
+  assert.equal(await typed("Lab Reports"), "Lab Reports");
+  assert.equal(await typed("week 5"), "Week 5", "a folder that's there is used as it is");
+  assert.equal(await typed("Labs\\Lab 3"), "Labs/Lab 3");
+  assert.equal(await typed("../../out"), "out", "it can't leave the class folder");
+  assert.equal(await typed("C:\\Windows"), "C-/Windows");
+  for (const none of ["", "  ", "..", "../..", 7]) await assert.rejects(typed(none), /Type a folder name/, String(none));
   for (const folder of ["../STG 242", "Week 99", "C:\\Windows", "Week 5/..", 7]) await assert.rejects(o.makePlan(config, [{ ...item, folder }]), /folder/, String(folder));
   await o.applyPlan(picked.id);
   assert.ok(fs.existsSync(path.join(root, "out/DOE/Week 5/ESG-374-formula sheet.pdf")));
