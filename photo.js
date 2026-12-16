@@ -6,6 +6,7 @@ const os = require("os");
 const path = require("path");
 const { execFile } = require("child_process");
 const { promisify } = require("util");
+const { solidworksPicture } = require("./engineering");
 
 const run = promisify(execFile);
 const BROWSER_TYPES = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif", ".bmp": "image/bmp", ".pdf": "application/pdf" };
@@ -51,13 +52,23 @@ async function convertToJpeg(file) {
   }
 }
 
+const SOLIDWORKS = new Set([".sldprt", ".sldasm", ".slddrw"]);
+/** Files DAJ can show as a picture. SolidWorks saves a small one inside each part, assembly and drawing. */
+const hasPicture = (file) => { const ext = path.extname(file).toLowerCase(); return !!BROWSER_TYPES[ext] || CONVERT_EXT.has(ext) || SOLIDWORKS.has(ext); };
+
 /** Returns { bytes, type } in a format the browser can draw. */
 async function openPicture(file) {
   const ext = path.extname(file).toLowerCase();
+  if (SOLIDWORKS.has(ext)) {
+    if ((await fsp.stat(file)).size > MAX_BYTES) throw bad("This file is over the 50 MB reading limit.");
+    const bytes = solidworksPicture(await fsp.readFile(file));
+    if (!bytes) throw bad("This SolidWorks file was saved without a picture of itself.");
+    return { bytes, type: "image/png" };
+  }
   if (!BROWSER_TYPES[ext] && !CONVERT_EXT.has(ext)) throw bad("DAJ can't look at this type of file.");
   if ((await fsp.stat(file)).size > MAX_BYTES) throw bad("This file is over the 50 MB reading limit.");
   if (CONVERT_EXT.has(ext)) return { bytes: await convertToJpeg(file), type: "image/jpeg" };
   return { bytes: await fsp.readFile(file), type: BROWSER_TYPES[ext] };
 }
 
-module.exports = { openPicture, PICTURE_EXT: new Set([...Object.keys(BROWSER_TYPES), ...CONVERT_EXT]) };
+module.exports = { openPicture, hasPicture, PICTURE_EXT: new Set([...Object.keys(BROWSER_TYPES), ...CONVERT_EXT]) };

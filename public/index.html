@@ -127,11 +127,14 @@
             <button id="biggerPreview" class="btn btn-outline sm">Bigger</button>
             <button id="openPreview" class="btn btn-outline sm" title="Open it in its usual app, such as Word">Open in app</button>
             <button id="showPreview" class="btn btn-outline sm">Show in folder</button>
+            <button id="graphPreview" class="btn btn-outline sm hidden" title="Run this circuit in DAJ's simulator and draw its signals">Simulate and graph</button>
+            <button id="copyPreview" class="btn btn-outline sm hidden" title="Copy the file as text, to paste into ChatGPT, Gemini, Claude or Perplexity">Copy for other AIs</button>
             <button id="attachPreview" class="btn btn-outline sm">Attach to chat</button>
             <button id="closePreview" class="btn btn-ghost sm">Close</button>
           </div>
         </div>
         <div id="previewPicture"></div>
+        <div id="previewGraphs"></div>
         <pre id="previewText"></pre>
       </div>
     </aside>
@@ -275,7 +278,9 @@
   </dialog>
 
   <script src="/auto-model.js"></script>
+  <script src="/markdown.js"></script>
   <script src="/app.js"></script>
+  <script src="/circuits.js"></script>
   <script src="/voice.js"></script>
   <script src="/online.js"></script>
   <script src="/models.js"></script>

@@ -4,6 +4,7 @@
 const path = require("path");
 const organizer = require("./organizer");
 const { COMMON, textOf } = require("./lectures");
+const { ENGINEERING } = require("./reader");
 
 const SHORT = new Set("an and are as at be but by can did do for from get had has he her him his how if in is it its me my no nor not of off on or our out she so than the them they to too up us was we who why you about find file files help write writing show tell".split(" "));
 const PASSAGE = 900;
@@ -70,8 +71,14 @@ function rank(query, docs, limit = 12) {
       size += p.text.length;
     }
     kept.sort((a, b) => a.at - b.at);
-    const excerpt = kept.map((p, i) => (i && kept[i - 1].at !== p.at - 1 ? "[…]\n" : "") + p.text).join("").trim();
     const { parts, text, ...rest } = doc;
+    if (ENGINEERING.has(path.extname(doc.path).toLowerCase())) {
+      // Half a circuit is no use, so these come whole, or as their start and their end (a circuit's calculated numbers).
+      const whole = text.length <= EXCERPT;
+      found.push({ ...rest, score, matched, best: (best[0] || parts[0])?.text.trim().slice(0, 400) || "", excerpt: whole ? text : `${text.slice(0, 3400)}\n[…]\n${text.slice(-2400)}`, whole, totalChars: text.length });
+      continue;
+    }
+    const excerpt = kept.map((p, i) => (i && kept[i - 1].at !== p.at - 1 ? "[…]\n" : "") + p.text).join("").trim();
     found.push({ ...rest, score, matched, best: (best[0] || doc.parts[0])?.text.trim().slice(0, 400) || "", excerpt, whole: kept.length === parts.length, totalChars: text.length });
   }
   return found.sort((a, b) => b.score - a.score || a.path.localeCompare(b.path)).slice(0, limit);
@@ -92,7 +99,7 @@ async function find(query, places, { onProgress = () => {}, shouldStop = () => f
   const files = new Map();
   let truncated = false;
   for (const place of places) {
-    const walked = place.files ? { files: place.files, truncated: false } : await organizer.walk(place.root, { exclude: place.exclude, maxFiles: MAX_FILES, maxDepth: 10 });
+    const walked = place.files ? { files: place.files, truncated: false } : await organizer.walk(place.root, { exclude: place.exclude, maxFiles: MAX_FILES, maxDepth: 10, skipBuild: true });
     truncated ||= walked.truncated;
     for (const f of walked.files) if (!files.has(f.full) && path.basename(f.full) !== organizer.LOG_NAME) files.set(f.full, { ...f, label: place.label, path: path.relative(place.root, f.full) });
   }

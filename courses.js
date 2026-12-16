@@ -5,7 +5,7 @@ const fsp = require("fs/promises");
 const path = require("path");
 const organizer = require("./organizer");
 const search = require("./search");
-const { PICTURE_EXT } = require("./photo");
+const { hasPicture } = require("./photo");
 
 const MAX_FILES = 20000; // only names and sizes are read when listing
 const MAX_SHOWN = 400;
@@ -50,7 +50,7 @@ function createCourses({ getConfig, shared = null }) {
   const list = async (root, start, exclude = []) => {
     const dir = await realDir(start);
     if (!root || !dir || !organizer.within(dir, root)) return { files: [], truncated: false };
-    const { files, truncated } = await organizer.walk(dir, { exclude: exclude.filter(Boolean), maxFiles: MAX_FILES, maxDepth: 12 });
+    const { files, truncated } = await organizer.walk(dir, { exclude: exclude.filter(Boolean), maxFiles: MAX_FILES, maxDepth: 12, skipBuild: true });
     return { truncated, files: files.filter((f) => path.basename(f.full) !== organizer.LOG_NAME).map((f) => ({ ...f, path: slashes(path.relative(root, f.full)) })) };
   };
 
@@ -115,7 +115,7 @@ function createCourses({ getConfig, shared = null }) {
     const config = await getConfig();
     const group = groupOf(config, code);
     const found = await gather(config, group);
-    const show = (files, group) => files.slice(0, MAX_SHOWN).map((f) => ({ path: f.path, place: f.place || "organized", name: path.basename(f.full), group: group(f.path.split("/").slice(0, -1), f), size: f.size, picture: PICTURE_EXT.has(path.extname(f.full).toLowerCase()) })).sort(byPath);
+    const show = (files, group) => files.slice(0, MAX_SHOWN).map((f) => ({ path: f.path, place: f.place || "organized", name: path.basename(f.full), group: group(f.path.split("/").slice(0, -1), f), size: f.size, picture: hasPicture(f.full) })).sort(byPath);
     const folders = new Set();
     for (const f of found.all.files) { const parts = [f.label, ...f.path.split("/").slice(0, -1)].filter(Boolean); for (let i = f.label ? 2 : 1; i <= Math.min(parts.length, 4); i++) folders.add(parts.slice(0, i).join("/")); }
     return {
@@ -140,7 +140,7 @@ function createCourses({ getConfig, shared = null }) {
     const everything = places.flatMap((p) => p.files.map((f) => ({ path: f.path, place: p.label })));
     const tidy = (hits, sure) => ({
       course: cls?.cls?.code || "", sure, searched: everything.length, onlyExamples, hasReference: found.hasReference,
-      files: hits.slice(0, 8).map((f) => ({ place: f.place, path: slashes(f.path), name: path.basename(f.path), picture: PICTURE_EXT.has(path.extname(f.path).toLowerCase()) })),
+      files: hits.slice(0, 8).map((f) => ({ place: f.place, path: slashes(f.path), name: path.basename(f.path), picture: hasPicture(f.path) })),
     });
     if (!wanted) return tidy(everything, everything.length === 1);
     const count = wanted.split(" ").length;
@@ -175,7 +175,7 @@ function createCourses({ getConfig, shared = null }) {
       if (!overview && files.length && r.score < results[0].score / 4) break; // much weaker matches only add noise
       const text = r.excerpt.slice(0, room);
       size += text.length;
-      files.push({ name: path.basename(r.path), path: slashes(r.path), place: r.place, text, part: !r.whole || text.length < r.excerpt.length, picture: PICTURE_EXT.has(path.extname(r.path).toLowerCase()) });
+      files.push({ name: path.basename(r.path), path: slashes(r.path), place: r.place, text, part: !r.whole || text.length < r.excerpt.length, picture: hasPicture(r.path) });
     }
     const shown = (f) => `${f.where}: ${f.path}`;
     const classes = group.classes.map((c) => `${c.code}${c.name ? `: ${c.name}` : ""}${c.aka ? ` (also called ${c.aka})` : ""}`);

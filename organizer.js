@@ -603,7 +603,7 @@ const isCloudOnly = (st) => st.blocks === 0 && st.size > 4096;
 /** A folder holding an app or a code project, not schoolwork someone saved. */
 const isSoftware = (entries) => entries.some((e) => /^(\.git|node_modules|package\.json)$/i.test(e.name) || (e.isFile() && /\.dll$/i.test(e.name)));
 
-async function walk(root, { exclude = [], maxFiles = MAX_FILES, maxDepth = MAX_DEPTH, skipSoftware = false } = {}) {
+async function walk(root, { exclude = [], maxFiles = MAX_FILES, maxDepth = MAX_DEPTH, skipSoftware = false, skipBuild = false } = {}) {
   const files = [];
   const skipped = { cloudOnly: 0, unsupported: 0, unreadable: 0, tooDeep: 0, software: [] };
   let truncated = false;
@@ -617,6 +617,8 @@ async function walk(root, { exclude = [], maxFiles = MAX_FILES, maxDepth = MAX_D
     }
     if (skipSoftware && depth && isSoftware(entries)) { skipped.software.push(path.relative(root, dir)); return; }
     entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    // An MPLAB X project keeps its settings and build results beside your code. Only your code is worth searching.
+    if (skipBuild && entries.some((e) => e.name === "nbproject")) entries = entries.filter((e) => !/^(nbproject|build|dist|debug)$/i.test(e.name));
     for (const e of entries) {
       if (truncated) return;
       const full = path.join(dir, e.name);

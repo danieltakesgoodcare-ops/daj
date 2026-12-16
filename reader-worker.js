@@ -1,12 +1,11 @@
-// Runs in a worker thread: turns one PDF, Word, PowerPoint, Excel, or MATLAB live script into plain text. Started by reader.js.
+// Runs in a worker thread: turns one document or engineering file into plain text. Started by reader.js.
 "use strict";
 const { parentPort } = require("worker_threads");
 const path = require("path");
-const zlib = require("zlib");
 const { pathToFileURL } = require("url");
+const { readZip } = require("./zip");
 
 const VENDOR = path.join(__dirname, "vendor", "pdfjs");
-const MAX_XML = 60 * 1024 * 1024;
 const friendly = (message) => Object.assign(new Error(message), { friendly: true });
 
 // ---------- PDF ----------
@@ -54,28 +53,7 @@ async function readPdf(bytes, { maxPages, maxChars }) {
 
 // ---------- Word ----------
 
-/** Read chosen entries from a zip file, using its central directory. */
-function unzip(buf, wanted) {
-  let end = buf.length - 22;
-  while (end >= 0 && buf.readUInt32LE(end) !== 0x06054b50) end--;
-  if (end < 0) throw new Error("not a zip");
-  const found = [];
-  let p = buf.readUInt32LE(end + 16);
-  for (let n = buf.readUInt16LE(end + 10); n > 0 && buf.readUInt32LE(p) === 0x02014b50; n--) {
-    const method = buf.readUInt16LE(p + 10);
-    const size = buf.readUInt32LE(p + 20);
-    const nameLength = buf.readUInt16LE(p + 28);
-    const name = buf.toString("utf8", p + 46, p + 46 + nameLength);
-    if (wanted.test(name)) {
-      const local = buf.readUInt32LE(p + 42);
-      const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
-      const data = buf.subarray(start, start + size);
-      found.push({ name, xml: (method === 0 ? data : zlib.inflateRawSync(data, { maxOutputLength: MAX_XML })).toString("utf8") });
-    }
-    p += 46 + nameLength + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
-  }
-  return found;
-}
+const unzip = (buf, wanted) => readZip(buf, wanted).map((f) => ({ name: f.name, xml: f.data.toString("utf8") }));
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 const decode = (s) => s.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(\w+));/gi, (all, hex, dec, name) => {
@@ -179,13 +157,39 @@ function readMcdx(bytes) {
   return { text: parts.map((p) => xmlWords(p.xml)).join("\n"), more: false };
 }
 
-const READERS = { ".docx": readDocx, ".pptx": readPptx, ".xlsx": readXlsx, ".mlx": readMlx, ".slx": readSlx, ".mlapp": readMlapp, ".mcdx": readMcdx };
+// Engineering files that other AI tools can't open. Each reader is loaded the first time it's needed.
+const engineering = (name, ext) => (bytes) => ({ text: require("./engineering")[name](Buffer.from(bytes), ext).text, more: false });
+const solidworks = (ext) => engineering("readSolidworks", ext);
+function readMultisim(bytes) {
+  const { head, sheets } = require("./circuit").report(require("./multisim").readCircuit(Buffer.from(bytes)));
+  return { text: head, circuit: { head, sheets }, more: false }; // reader.js adds the simulation
+}
+const readMplabZip = (bytes) => {
+  let text = "";
+  try { text = require("./mplab").readProjectZip(Buffer.from(bytes)); } catch { throw friendly("This zip is damaged, password-protected, or too big to read."); }
+  if (!text) throw friendly("DAJ reads a .zip when it holds an MPLAB X project, and this one doesn't. Unzip it, then attach the files inside.");
+  return { text, more: false };
+};
+const readMc3 = (bytes) => ({ text: require("./mplab").readMc3(Buffer.from(bytes).toString("utf8")), more: false });
+const readHex = (bytes) => {
+  const size = require("./mplab").hexBytes(Buffer.from(bytes).toString("latin1"));
+  if (!size) throw friendly("This isn't a program file DAJ knows.");
+  return { text: `A finished program for a microcontroller: ${size.toLocaleString("en-US")} bytes. It holds machine code only, not the source, so attach the .asm or .c file it was built from.`, more: false };
+};
+
+const READERS = {
+  ".docx": readDocx, ".pptx": readPptx, ".xlsx": readXlsx, ".mlx": readMlx, ".slx": readSlx, ".mlapp": readMlapp, ".mcdx": readMcdx,
+  ".ms14": readMultisim, ".ms13": readMultisim, ".ms12": readMultisim, ".ms11": readMultisim, ".ms10": readMultisim,
+  ".sldprt": solidworks(".sldprt"), ".sldasm": solidworks(".sldasm"), ".slddrw": solidworks(".slddrw"),
+  ".mat": engineering("readMat"), ".fig": engineering("readFig"), ".stl": engineering("readStl"), ".vi": engineering("readVi"), ".vit": engineering("readVi"),
+  ".zip": readMplabZip, ".mc3": readMc3, ".hex": readHex,
+};
 
 parentPort.on("message", async ({ id, bytes, ext, maxPages, maxChars }) => {
   try {
     const r = ext === ".pdf" ? await readPdf(bytes, { maxPages, maxChars }) : READERS[ext](bytes);
     const text = r.text.replace(/\0/g, "").replace(/[^\S\n]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-    parentPort.postMessage({ id, text: text.slice(0, maxChars), totalChars: text.length, truncated: r.more || text.length > maxChars });
+    parentPort.postMessage({ id, circuit: r.circuit, text: text.slice(0, maxChars), totalChars: text.length, truncated: r.more || text.length > maxChars });
   } catch (err) {
     parentPort.postMessage({ id, error: err.friendly ? err.message : "DAJ couldn't read this file." });
   }

@@ -56,7 +56,7 @@ test("bad, empty and unsupported files give plain errors, and the next file stil
   await assert.rejects(extractText(Buffer.alloc(0), "a.pdf"), /damaged/);
   await assert.rejects(extractText(Buffer.from("nope"), "a.docx"), /damaged/);
   await assert.rejects(extractText(tinyPdf([]), "a.pdf"), /probably a scan/);
-  await assert.rejects(extractText(pdf, "a.doc"), /PDF, Word, PowerPoint/);
+  await assert.rejects(extractText(pdf, "a.doc"), /can't read .doc files/);
   await assert.rejects(extractText(tinyDocx("<w:p></w:p>".repeat(3e6)), "slow.docx", { timeoutMs: 5 }), /too long/);
   assert.equal((await extractText(pdf, "a.pdf")).text, "fine");
 });

@@ -3,7 +3,7 @@
 "use strict";
 const path = require("path");
 const { Worker } = require("worker_threads");
-const { pretty, netName } = require("./circuit");
+const { pretty, netName, toNumber } = require("./circuit");
 const { num } = require("./engineering");
 
 /** Run a netlist. Returns { plots, errors }. */
@@ -71,7 +71,7 @@ function measure(plot, f) {
   return { average: area / span, rms: Math.sqrt(square / span), low, high, frequency, duty: up / span };
 }
 
-function words(deck, { plots, errors }, tone) {
+function words(deck, { plots }, tone, over = "") {
   const op = plots.find((p) => /Operating Point/i.test(p.name));
   const tran = plots.find((p) => /Transient/i.test(p.name) && p.points > 10);
   const ac = plots.find((p) => /AC Analysis/i.test(p.name) && p.points > 2);
@@ -90,7 +90,7 @@ function words(deck, { plots, errors }, tone) {
     if (flows.length) out.push("Current and power in each part:", ...flows);
   }
   if (tran) {
-    out.push(tone ? `Voltages with the signals running, measured from ground over ${CYCLES} cycles at ${pretty(tone, "Hz")} after settling:` : "Voltages while it runs, measured from ground after settling:");
+    out.push(over || (tone ? `Voltages with the signals running, measured from ground over ${CYCLES} cycles at ${pretty(tone, "Hz")} after settling:` : "Voltages while it runs, measured from ground after settling:"));
     for (const n of nets) {
       const v = pick(tran, n.node);
       if (!v) continue;
@@ -117,13 +117,14 @@ function words(deck, { plots, errors }, tone) {
     };
     const mag = (z) => Math.hypot(z[0], z[1]);
     let near = 0;
-    for (let i = 0; i < ac.points; i++) if (Math.abs(Math.log(f[i] / tone)) < Math.abs(Math.log(f[near] / tone))) near = i;
+    if (tone) for (let i = 0; i < ac.points; i++) if (Math.abs(Math.log(f[i] / tone)) < Math.abs(Math.log(f[near] / tone))) near = i;
     const lines = [];
     for (const n of nets.filter((x) => x.node !== deck.input.from && !/^[+-]?\d+(\.\d+)?V|^V(CC|DD|EE|SS)/i.test(x.label)).slice(0, 12)) {
       const all = Array.from({ length: ac.points }, (_, i) => mag(ratio(n.node, i)));
+      const top = Math.max(...all);
+      if (!tone) near = all.indexOf(top); // no signal to compare at, so say where it's strongest
       const g = all[near];
       if (g < 1e-6) continue;
-      const top = Math.max(...all);
       const edges = [];
       for (let i = 1; i < all.length; i++) {
         const [a, b, c] = [all[i - 1], all[i], top / Math.SQRT2];
@@ -164,6 +165,83 @@ async function simulate(deck, options) {
   return ["Simulation results, calculated by ngspice on this computer (not by AI). Trust these numbers over mental math:", ...notes, ...lines].join("\n");
 }
 
+/** Names of the real wires in a result, leaving out the simulator's own inner points. */
+const wiresOf = (plot) => plot.vars.slice(1).concat(/Operating/i.test(plot.name) ? plot.vars[0] : []).map((v) => (/^v\((.*)\)$/.exec(v.name) || [])[1]).filter((n) => n && !/[#.]/.test(n));
+
+/** A netlist someone wrote (or an AI wrote) as ngspice can run it here: no scripts, no outside files, and at least one analysis. */
+function tidy(netlist) {
+  const { modernize } = require("./circuit");
+  const raw = String(netlist).replace(/\r/g, "").replace(/[µμ]/g, "u").replace(/Ω/g, "").replace(/\.control\b[\s\S]*?\.endc\b/gi, "").split("\n").map((l) => l.trimEnd());
+  while (raw.length && !raw[0].trim()) raw.shift();
+  // The first line of a netlist is its title. AI models often forget that and start with a part.
+  const isPart = /^\s*([rclvidqmjxesgfhbtkw]\w*\s+\S+\s+\S+|\.\w)/i.test(raw[0] || "") && !/^\s*\*/.test(raw[0]);
+  const title = isPart ? "circuit" : (raw.shift() || "circuit").replace(/^\s*\*\s*/, "");
+  const lines = modernize(raw.join("\n")).filter((l) => !/^\.(end|include|inc|lib|print|plot|probe|save|backanno|meas\w*|four)\b/i.test(l));
+  const left = raw.filter((l) => /^\s*\.(include|inc|lib)\b/i.test(l)).map((l) => l.trim());
+  const asks = lines.some((l) => /^\.(op|tran|ac|dc)\b/i.test(l));
+  const tran = lines.findIndex((l) => /^\.tran\b/i.test(l));
+  if (tran >= 0) { // LTspice writes ".tran 10m", with no step
+    const n = lines[tran].split(/\s+/).slice(1);
+    if (n.filter((x) => /^[\d.]/.test(x)).length === 1) lines[tran] = `.tran ${toNumber(n[0]) / 2000} ${n[0]}`;
+  }
+  return { title: title.slice(0, 100), lines: [...lines, ".options rshunt=1e12 itl1=500 itl4=100", ...(asks && lines.some((l) => /^\.op\b/i.test(l)) ? [] : [".op"])], left };
+}
+
+/** Run a netlist written as text, such as a .cir file or one an AI wrote in an answer. Returns { text, result, ok }. */
+async function simulateText(netlist, options) {
+  const { title, lines, left } = tidy(netlist);
+  const result = await run([`* ${title.replace(/[^\x20-\x7e]/g, " ")}`, ...lines, ".end"].join("\n"), options);
+  const first = result.plots[0];
+  const problem = `DAJ couldn't run this netlist${result.errors.length ? ` (the simulator said: ${result.errors.slice(0, 3).join("; ").slice(0, 400)})` : ""}.${left.length ? ` It needs other files DAJ doesn't have: ${left.join(", ")}` : ""}`;
+  if (!first) return { ok: false, text: problem, result };
+  const nets = [...new Set(wiresOf(first))].map((n) => ({ node: n, label: n }));
+  const watch = [];
+  let input = null;
+  let tone = 0;
+  let deep = 0;
+  for (const l of lines) {
+    if (/^\.subckt/i.test(l)) deep++;
+    if (/^\.ends/i.test(l)) deep--;
+    if (deep) continue;
+    const [name, from, to, value] = l.toLowerCase().split(/[\s,]+/);
+    if (/^r/.test(name) && toNumber(value) > 0) watch.push({ ref: l.split(/\s+/)[0], from, to, ohms: toNumber(value), names: [netName(from), netName(to)] });
+    if (/^[vi]/.test(name)) {
+      if (/^v/.test(name)) watch.push({ ref: l.split(/\s+/)[0], from, to, source: name, names: [netName(from), netName(to)] });
+      if (/\bac\b/i.test(l) && /^v/.test(name)) input = { name: l.split(/\s+/)[0], from, to };
+      const sine = /\bsin\s*\(\s*\S+\s+\S+\s+([^\s)]+)/i.exec(l);
+      if (sine) tone = tone ? Math.min(tone, toNumber(sine[1])) : toNumber(sine[1]);
+    }
+  }
+  const said = words({ nets, watch, input }, result, tone, "Voltages over the whole run, measured from ground:");
+  if (!said.length) return { ok: false, text: problem, result };
+  return { ok: true, text: ["Simulation results, calculated by ngspice on this computer (not by AI):", ...(left.length ? [`Left out, because DAJ doesn't have these files: ${left.join(", ")}`] : []), ...said].join("\n"), result };
+}
+
+/** What a graph needs: voltages over time, or size against frequency. At most 500 points a line, so it stays quick to draw. */
+function graphs({ plots }, names = null, input = null) {
+  const out = [];
+  for (const plot of plots) {
+    const time = /Transient/i.test(plot.name);
+    const sweep = /AC Analysis/i.test(plot.name);
+    const dc = /DC transfer/i.test(plot.name);
+    if ((!time && !sweep && !dc) || plot.points < 3) continue;
+    const wanted = names || wiresOf(plot).map((n) => ({ node: n, label: n }));
+    const x = plot.vars[0].data;
+    const step = Math.max(1, Math.floor(plot.points / 500));
+    const at = [];
+    for (let i = 0; i < plot.points; i += step) at.push(i);
+    const lines = [];
+    for (const n of wanted) {
+      const v = pick(plot, n.node);
+      if (!v || (sweep && input && n.node === input.from)) continue;
+      const y = at.map((i) => (sweep ? 20 * Math.log10(Math.max(Math.hypot(v.data[i], v.imag?.[i] || 0), 1e-12)) : v.data[i]));
+      if (!time || Math.max(...y) - Math.min(...y) > 1e-9 || wanted.length < 4) lines.push({ name: netName(n.label), y: y.map((q) => Number(q.toPrecision(5))) });
+    }
+    if (lines.length) out.push({ kind: time ? "time" : sweep ? "frequency" : "sweep", x: at.map((i) => Number(x[i].toPrecision(7))), lines: lines.slice(0, 12) });
+  }
+  return out;
+}
+
 /** A Multisim file's whole text: the parts, the logic, and the simulation of each schematic in it. */
 async function circuitText({ head, sheets }, options) {
   const out = [head];
@@ -171,4 +249,4 @@ async function circuitText({ head, sheets }, options) {
   return out.filter(Boolean).join("\n\n");
 }
 
-module.exports = { run, simulate, circuitText, netlistFor };
+module.exports = { run, simulate, simulateText, circuitText, netlistFor, graphs };

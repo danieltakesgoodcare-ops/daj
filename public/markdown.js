@@ -1,0 +1,139 @@
+// Turns the Markdown AI models write into blocks, so chat, Word, PowerPoint and PDF all show the same thing.
+// Used by the page (window.dajMarkdown) and by makers.js (require).
+"use strict";
+(function (root) {
+  const SIGNS = { alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", varepsilon: "ε", zeta: "ζ", eta: "η", theta: "θ", kappa: "κ", lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", pi: "π", rho: "ρ", sigma: "σ", tau: "τ", phi: "φ", varphi: "φ", chi: "χ", psi: "ψ", omega: "ω", Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Sigma: "Σ", Phi: "Φ", Psi: "Ψ", Omega: "Ω", Pi: "Π",
+    times: "×", cdot: "·", div: "÷", pm: "±", mp: "∓", approx: "≈", neq: "≠", ne: "≠", leq: "≤", le: "≤", geq: "≥", ge: "≥", ll: "≪", gg: "≫", infty: "∞", int: "∫", iint: "∬", oint: "∮", sum: "Σ", prod: "∏", partial: "∂", nabla: "∇", rightarrow: "→", to: "→", Rightarrow: "⇒", implies: "⇒", leftarrow: "←", leftrightarrow: "↔", iff: "⇔", angle: "∠", circ: "°", degree: "°", parallel: "∥", perp: "⊥", propto: "∝", in: "∈", notin: "∉", forall: "∀", exists: "∃", cup: "∪", cap: "∩", subset: "⊂", ldots: "…", dots: "…", cdots: "⋯", oplus: "⊕", otimes: "⊗", land: "∧", lor: "∨", neg: "¬", therefore: "∴", because: "∵", quad: "  ", qquad: "    ", hbar: "ℏ", ell: "ℓ", prime: "′" };
+  const UP = { 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹", "+": "⁺", "-": "⁻", "−": "⁻", "=": "⁼", "(": "⁽", ")": "⁾", n: "ⁿ", i: "ⁱ", "°": "°" };
+  const DOWN = { 0: "₀", 1: "₁", 2: "₂", 3: "₃", 4: "₄", 5: "₅", 6: "₆", 7: "₇", 8: "₈", 9: "₉", "+": "₊", "-": "₋", "=": "₌", "(": "₍", ")": "₎" };
+  const small = (text, map, sign) => ([...text].every((c) => map[c]) ? [...text].map((c) => map[c]).join("") : sign === "^" ? `^${/^\w+$/.test(text) ? text : `(${text})`}` : /^[\w,. ]+$/.test(text) ? `_${text.replace(/[ ,]+/g, "_")}` : `_(${text})`);
+  const wrap = (s) => (/^[\w.πμωΩαβγδθλσφ₀-₉⁰-⁹²³]+$/.test(s.trim()) ? s.trim() : `(${s.trim()})`);
+
+  /** One LaTeX formula as plain text: "\frac{V_{in}}{R_1}" reads as "V_in/R₁". */
+  function formula(tex) {
+    let t = tex.replace(/\\\\(\[[^\]]*\])?/g, "\n").replace(/\\(left|right|big|Big|bigg|Bigg|displaystyle|limits|nolimits|,|;|:|!)(?![a-zA-Z])/g, "").replace(/\\begin\{\w+\*?\}(\{[^}]*\})?|\\end\{\w+\*?\}/g, "").replace(/(?<!\\)&/g, " ");
+    for (let i = 0; i < 8; i++) { // innermost braces first
+      const before = t;
+      t = t.replace(/\\(?:text|mathrm|mathbf|mathit|textbf|textit|operatorname|mathcal|mathbb|boxed|vec|hat|bar|overline|underline|tilde|dot)\s*\{([^{}]*)\}/g, (all, x) => (/\\(overline|bar)/.test(all) ? `${x}̅` : x))
+        .replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (all, a, b) => `${wrap(a)}/${wrap(b)}`)
+        .replace(/\\sqrt\s*\[([^\]]*)\]\s*\{([^{}]*)\}/g, (all, n, x) => `(${x})^(1/${n})`)
+        .replace(/\\sqrt\s*\{([^{}]*)\}/g, (all, x) => `√${wrap(x)}`)
+        .replace(/\^\s*\{([^{}]*)\}/g, (all, x) => small(x.replace(/\\circ/g, "°").trim(), UP, "^"))
+        .replace(/_\s*\{([^{}]*)\}/g, (all, x) => small(x.trim(), DOWN, "_"));
+      if (t === before) break;
+    }
+    return t.replace(/\\circ/g, "°").replace(/\\([a-zA-Z]+)/g, (all, n) => SIGNS[n] ?? n)
+      .replace(/\^([0-9n+-])/g, (all, c) => UP[c]).replace(/_([0-9])/g, (all, c) => DOWN[c]).replace(/[{}]/g, "").replace(/\\([%$#_& ])/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
+  }
+  /** Replace the LaTeX in a piece of text. Dollar signs used for money are left alone. */
+  const plainMath = (text) => text.replace(/\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$/g, (all, a, b) => formula(a ?? b)).replace(/\\\((.+?)\\\)/g, (all, a) => formula(a))
+    .replace(/\$(?!\s)([^$\n]{1,300}?)(?<!\s)\$(?!\d)/g, (all, a) => (/[\\^_={}]|^[a-zA-Z]$/.test(a) ? formula(a) : all))
+    .replace(/\\(?:frac|sqrt|text|mathrm)\s*\{[^\n]*/g, (all) => formula(all));
+
+  /** **bold**, *italic*, `code` and [links](https://…) in one line, as [{ text, bold, italic, code, href }]. */
+  function inline(text) {
+    const runs = [];
+    const re = /`([^`\n]+)`|\*\*([\s\S]+?)\*\*|(?<![\w*])\*([^*\s](?:[^*\n]*[^*\s])?)\*(?![\w*])|\[([^\]\n]{1,200})\]\((https:\/\/[^\s()<>"']{1,500})\)/g;
+    let at = 0;
+    for (const m of text.matchAll(re)) {
+      if (m.index > at) runs.push({ text: text.slice(at, m.index) });
+      if (m[1] !== undefined) runs.push({ text: m[1], code: true });
+      else if (m[2] !== undefined) runs.push(...inline(m[2]).map((r) => ({ ...r, bold: true })));
+      else if (m[3] !== undefined) runs.push({ text: m[3], italic: true });
+      else runs.push({ text: m[4], href: m[5] });
+      at = m.index + m[0].length;
+    }
+    if (at < text.length) runs.push({ text: text.slice(at) });
+    return runs;
+  }
+  const cells = (line) => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((c) => inline(c.replace(/\\\|/g, "|").trim()));
+  const ITEM = /^(\s*)([-*•+]|\d{1,3}[.)])\s+(.*)$/;
+
+  /** The whole text as blocks: heading, para, list, table, code, quote or rule. */
+  function parse(text) {
+    const out = [];
+    const pieces = String(text ?? "").replace(/\r/g, "").split(/^[ \t]*```/m);
+    pieces.forEach((piece, i) => {
+      if (i % 2 === 1) {
+        const line = piece.indexOf("\n");
+        const lang = (line < 0 ? piece : piece.slice(0, line)).trim();
+        return out.push({ type: "code", lang: /^[\w+#.-]*$/.test(lang) ? lang.toLowerCase() : "", text: (line < 0 ? "" : piece.slice(line + 1)).replace(/\n$/, "") });
+      }
+      const lines = plainMath(piece).split("\n");
+      let para = [];
+      const flush = () => { if (para.length) out.push({ type: "para", runs: inline(para.join("\n")) }); para = []; };
+      for (let n = 0; n < lines.length; n++) {
+        const l = lines[n];
+        const heading = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*$/.exec(l);
+        if (!l.trim()) { flush(); continue; }
+        if (heading) { flush(); out.push({ type: "heading", level: heading[1].length, runs: inline(heading[2]) }); continue; }
+        if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { flush(); out.push({ type: "rule" }); continue; }
+        if (l.includes("|") && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[n + 1] || "") && (lines[n + 1] || "").includes("-")) {
+          flush();
+          const rows = [cells(l)];
+          for (n += 2; n < lines.length && lines[n].includes("|") && lines[n].trim(); n++) rows.push(cells(lines[n]));
+          n--;
+          const wide = rows[0].length;
+          out.push({ type: "table", rows: rows.map((r) => Array.from({ length: wide }, (_, c) => r[c] || [])) });
+          continue;
+        }
+        const item = ITEM.exec(l);
+        if (item) {
+          flush();
+          const last = out.at(-1);
+          const list = last?.type === "list" && !last.closed ? last : { type: "list", items: [] };
+          if (list !== last) out.push(list);
+          const pad = item[1].replace(/\t/g, "    ").length;
+          list.items.push({ level: Math.min(4, Math.floor(pad / 2)), ordered: /\d/.test(item[2]), n: parseInt(item[2], 10) || 0, runs: inline(item[3]) });
+          continue;
+        }
+        if (/^\s*>\s?/.test(l)) { flush(); out.push({ type: "quote", runs: inline(l.replace(/^\s*>\s?/, "")) }); continue; }
+        const last = out.at(-1);
+        // A line indented under a list item belongs to it.
+        if (!para.length && last?.type === "list" && /^\s{2,}/.test(l) && lines[n - 1]?.trim()) { last.items.at(-1).runs.push({ text: `\n${l.trim()}` }); continue; }
+        if (last?.type === "list") last.closed = true;
+        para.push(l.trim());
+      }
+      flush();
+    });
+    // Indents like 3 or 4 spaces mean one level down, whatever the model used.
+    for (const b of out) if (b.type === "list") { const levels = [...new Set(b.items.map((i) => i.level))].sort(); for (const i of b.items) i.level = levels.indexOf(i.level); delete b.closed; }
+    return out;
+  }
+  const plain = (runs) => runs.map((r) => r.text).join("");
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const runHtml = (runs) => runs.map((r) => {
+    let h = esc(r.text).replace(/\n/g, "<br>");
+    if (r.code) h = `<code>${h}</code>`;
+    if (r.italic) h = `<i>${h}</i>`;
+    if (r.bold) h = `<b>${h}</b>`;
+    return r.href ? `<a href="${esc(r.href)}" target="_blank" rel="noopener noreferrer">${h}</a>` : h;
+  }).join("");
+  function listHtml(items) {
+    let html = "";
+    const open = [];
+    for (const i of items) {
+      while (open.length > i.level + 1 || (open.length === i.level + 1 && open.at(-1) !== (i.ordered ? "ol" : "ul"))) html += `</li></${open.pop()}>`;
+      if (open.length === i.level + 1) html += "</li>";
+      while (open.length < i.level + 1) { const t = i.ordered ? "ol" : "ul"; html += `<${t}${i.ordered && i.n > 1 ? ` start="${i.n}"` : ""}>`; open.push(t); }
+      html += `<li>${runHtml(i.runs)}`;
+    }
+    while (open.length) html += `</li></${open.pop()}>`;
+    return html;
+  }
+  /** Safe HTML: every bit of text is escaped. */
+  const toHtml = (text) => parse(text).map((b) => {
+    if (b.type === "heading") { const h = Math.min(6, b.level + 1); return `<h${h}>${runHtml(b.runs)}</h${h}>`; }
+    if (b.type === "list") return listHtml(b.items);
+    if (b.type === "code") return `<pre><code>${esc(b.text)}</code></pre>`;
+    if (b.type === "quote") return `<blockquote>${runHtml(b.runs)}</blockquote>`;
+    if (b.type === "rule") return "<hr>";
+    if (b.type === "table") return `<div class="table-wrap"><table><thead><tr>${b.rows[0].map((c) => `<th>${runHtml(c)}</th>`).join("")}</tr></thead><tbody>${b.rows.slice(1).map((r) => `<tr>${r.map((c) => `<td>${runHtml(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+    return `<p>${runHtml(b.runs)}</p>`;
+  }).join("");
+
+  const api = { parse, plain, plainMath, toHtml, inline };
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.dajMarkdown = api;
+})(typeof window !== "undefined" ? window : this);

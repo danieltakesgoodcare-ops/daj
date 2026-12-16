@@ -11,7 +11,9 @@ const crypto = require("crypto");
 const os = require("os");
 const organizer = require("./organizer");
 const reader = require("./reader");
-const { openPicture, PICTURE_EXT } = require("./photo");
+const { openPicture, hasPicture } = require("./photo");
+const mplab = require("./mplab");
+const { simulateText, graphs } = require("./simulate");
 const { createLectures, keepTexts } = require("./lectures");
 const { createInbox } = require("./inbox");
 const search = require("./search");
@@ -130,7 +132,7 @@ const TEXT_EXTENSIONS = reader.TEXT_EXT;
 const MAX_FILE_CHARS = 60000;
 const MAX_LIST = 500;
 // Documents DAJ may open in their usual app. Nothing here can run as a program, and files with macros are left out.
-const OPENABLE = new Set([".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".csv", ".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".bmp", ".m", ".mlx", ".slx", ".fig", ".ms14", ".ms13", ".ms12", ".sldprt", ".sldasm", ".slddrw", ".step", ".stp", ".stl", ".dwg", ".dxf", ".lvproj", ".mcdx", ".kicad_pro", ".kicad_sch", ".kicad_pcb", ".asc", ".ino"]); // engineering files open in their own programs; scripts that run by themselves (.py, .vi) don't
+const OPENABLE = new Set([".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".csv", ".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".bmp", ".m", ".mlx", ".slx", ".fig", ".ms14", ".ms13", ".ms12", ".ms11", ".ms10", ".cir", ".mat", ".asm", ".c", ".h", ".sldprt", ".sldasm", ".slddrw", ".step", ".stp", ".stl", ".dwg", ".dxf", ".lvproj", ".mcdx", ".kicad_pro", ".kicad_sch", ".kicad_pcb", ".asc", ".ino"]); // engineering files open in their own programs; scripts that run by themselves (.py, .vi) don't
 
 const DEFAULT_SETTINGS = {
   serverUrl: "",
@@ -226,6 +228,9 @@ async function modelServer(settings) {
   if (base || !engine) return { base, headers: {}, builtIn: false };
   return { base: await engine.ensure(), headers: engine.headers, builtIn: true };
 }
+
+/** For engineering questions DAJ's own AI thinks first, which gets more of them right. The limit keeps it from going in circles. */
+const THINK = { chat_template_kwargs: { enable_thinking: true }, thinking_budget_tokens: 1200 };
 
 /** Pass on the words of a streaming answer as plain text. */
 async function streamAnswer(upstream, res, signal, where) {
@@ -514,13 +519,14 @@ async function handleReviews(req, res, p) {
 }
 
 /** A real file inside the workspace, organized, or reference folder, for previews. Links that lead outside are refused. */
-async function workspaceFile(rel, place = "") {
+async function workspaceFile(rel, place = "", project = false) {
   const config = place ? await readOrganizer() : null;
   const extra = /^reference-(\d{1,2})$/.exec(place);
   const workspaceFolder = place === "shared" ? shared.dir : place === "organized" ? config.destination : place === "reference" ? config.reference : extra ? (config.references || [])[extra[1] - 1] : (await readSettings()).workspaceFolder;
   const file = workspaceFolder && insideWorkspace(workspaceFolder, rel || "");
   const real = file && (await fsp.realpath(file).catch(() => ""));
-  if (!real || !organizer.within(real, await fsp.realpath(workspaceFolder)) || !(await fsp.stat(real)).isFile()) throw Object.assign(new Error("That file isn't in your chosen folder."), { status: 400 });
+  const st = real && organizer.within(real, await fsp.realpath(workspaceFolder)) && (await fsp.stat(real));
+  if (!st || !(st.isFile() || (project && (await mplab.isProject(real))))) throw Object.assign(new Error("That file isn't in your chosen folder."), { status: 400 });
   return real;
 }
 
@@ -705,7 +711,7 @@ async function handleApi(req, res, url) {
   }
   if (p === "/api/file/show" && req.method === "POST" && reveal) {
     const body = await readBody(req);
-    reveal(await workspaceFile(body.path, body.place));
+    reveal(await workspaceFile(body.path, body.place, true));
     return send(res, 200, { ok: true });
   }
   if (p === "/api/file/open" && req.method === "POST" && openFile) {
@@ -714,6 +720,15 @@ async function handleApi(req, res, url) {
     if (!OPENABLE.has(path.extname(file).toLowerCase())) return send(res, 400, { error: "DAJ only opens documents and pictures in other apps. Use Show in folder for this one." });
     await openFile(file);
     return send(res, 200, { ok: true });
+  }
+  // The kinds of files DAJ can read and open, so the page never keeps its own list.
+  if (p === "/api/types" && req.method === "GET") return send(res, 200, { text: [...TEXT_EXTENSIONS].filter((e) => !reader.NETLIST.has(e)), docs: [...reader.DOC_EXT, ...reader.NETLIST], openable: [...OPENABLE], engineering: [...reader.ENGINEERING, ...reader.NETLIST] });
+  // The circuit simulator (simulate.js): for a netlist in an answer, or a circuit file in one of your folders.
+  if (p === "/api/simulate" && req.method === "POST") {
+    const body = await readBody(req);
+    if (body.path) return send(res, 200, await reader.graphFile(await workspaceFile(body.path, body.place)));
+    const r = await simulateText(String(body.netlist || "").slice(0, 200000));
+    return send(res, 200, { text: r.text, ok: r.ok, graphs: r.ok ? graphs(r.result) : [] });
   }
   if (p === "/api/course" && req.method === "GET") return send(res, 200, await courses.view(url.searchParams.get("code")));
   if (p === "/api/course/examples" && req.method === "POST") {
@@ -968,7 +983,7 @@ async function handleApi(req, res, url) {
       upstream = await fetch(`${base}/v1/chat/completions`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...server.headers },
-        body: JSON.stringify({ model: body.model, messages: body.messages, stream: true }),
+        body: JSON.stringify({ model: body.model, messages: body.messages, stream: true, ...(body.think === true && server.builtIn ? THINK : {}) }),
         signal: upstreamController.signal,
       });
     } catch (err) {
@@ -1057,10 +1072,11 @@ async function handleApi(req, res, url) {
           dir: d.isDirectory(),
           size,
           readable: d.isFile() && (TEXT_EXTENSIONS.has(ext) || reader.DOC_EXT.has(ext)),
-          picture: d.isFile() && PICTURE_EXT.has(ext),
+          picture: d.isFile() && hasPicture(d.name),
         });
       }
-      entries.sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1));
+      if (await mplab.isProject(dir)) entries.unshift({ name: `Whole MPLAB X project: ${path.basename(dir)}`, path: path.relative(path.resolve(settings.workspaceFolder), dir).split(path.sep).join("/") || ".", dir: false, size: 0, readable: true, first: true });
+      entries.sort((a, b) => (a.first ? -1 : b.first ? 1 : a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1));
       return send(res, 200, {
         folder: settings.workspaceFolder,
         path: path.relative(path.resolve(settings.workspaceFolder), dir).split(path.sep).join("/"),
@@ -1073,7 +1089,11 @@ async function handleApi(req, res, url) {
   }
 
   if (p === "/api/file" && req.method === "GET") {
-    const file = await workspaceFile(url.searchParams.get("path"), url.searchParams.get("place") || "");
+    const file = await workspaceFile(url.searchParams.get("path"), url.searchParams.get("place") || "", true);
+    if ((await fsp.stat(file)).isDirectory()) { // an MPLAB X project is a folder
+      const text = await mplab.readProjectFolder(file);
+      return send(res, 200, { name: path.basename(file), text: text.slice(0, MAX_FILE_CHARS), truncated: text.length > MAX_FILE_CHARS, totalChars: text.length });
+    }
     const ext = path.extname(file).toLowerCase();
     if (reader.DOC_EXT.has(ext)) {
       try {
@@ -1083,10 +1103,10 @@ async function handleApi(req, res, url) {
       }
     }
     if (!TEXT_EXTENSIONS.has(ext)) {
-      return send(res, 415, { error: `DAJ can read text, code, PDF, Word, PowerPoint, and Excel files. ${ext || "This file type"} can't be read yet.` });
+      return send(res, 415, { error: `DAJ can read documents, slides, spreadsheets, code, and engineering files such as Multisim, SolidWorks, MATLAB and MPLAB X. ${ext || "This file type"} can't be read yet.` });
     }
     try {
-      const text = await fsp.readFile(file, "utf8");
+      const text = await reader.readPlain(file);
       return send(res, 200, {
         name: path.basename(file),
         text: text.slice(0, MAX_FILE_CHARS),

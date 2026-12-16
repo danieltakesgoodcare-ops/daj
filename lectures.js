@@ -10,7 +10,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
 const organizer = require("./organizer");
-const { DOC_EXT, TEXT_EXT: PLAIN_EXT, extractFile } = require("./reader");
+const { DOC_EXT, ENGINEERING, TEXT_EXT: PLAIN_EXT, extractFile, readPlain } = require("./reader");
 
 const RATE = 16000; // samples per second, 16-bit mono: about 115 MB an hour
 const BYTES_PER_SECOND = RATE * 2;
@@ -121,13 +121,13 @@ async function textOf(f) {
   const ext = path.extname(f.full).toLowerCase();
   const isDoc = DOC_EXT.has(ext);
   if (!isDoc && (!(TEXT_EXT.has(ext) || PLAIN_EXT.has(ext)) || f.size > 2e6)) return "";
-  const key = `${f.full}|${f.size}|${f.mtime.getTime()}`;
+  const key = `${f.full}|${f.size}|${f.mtime.getTime()}${ENGINEERING.has(ext) ? "|3" : ""}`; // the number goes up when DAJ reads these files better
   if (!texts.has(key)) {
     if (texts.size > 4000) texts.clear();
     const saved = cacheDir && path.join(cacheDir, crypto.createHash("sha1").update(key).digest("hex") + ".txt");
     let text = saved ? await fsp.readFile(saved, "utf8").catch(() => null) : null;
     if (text === null) {
-      const read = isDoc ? extractFile(f.full, { maxPages: 60, maxChars: 80000 }).then((r) => r.text) : fsp.readFile(f.full, "utf8").then((t) => t.slice(0, 80000));
+      const read = isDoc ? extractFile(f.full, { maxPages: 60, maxChars: 80000 }).then((r) => r.text) : readPlain(f.full).then((t) => t.slice(0, 80000));
       text = await read.catch(() => "");
       if (saved) await fsp.mkdir(cacheDir, { recursive: true }).then(() => fsp.writeFile(saved, text, "utf8")).catch(() => {});
     }

@@ -1,16 +1,10 @@
 // DAJ front end. Plain JavaScript, no build step.
 "use strict";
 
-const TEXT_EXTENSIONS = [
-  ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".log", ".xml", ".yaml", ".yml",
-  ".ini", ".cfg", ".toml", ".html", ".htm", ".css", ".js", ".ts", ".tsx", ".jsx", ".py",
-  ".m", ".c", ".h", ".cpp", ".hpp", ".ino", ".java", ".cs", ".rs", ".go", ".sh", ".bat",
-  ".ps1", ".sql", ".tex", ".bib", ".rtf", ".r", ".jl", ".ipynb", ".asc", ".cir", ".sp", ".v", ".vhd",
-]; // same list as reader.js
-const DOC_EXTENSIONS = [".pdf", ".docx", ".pptx", ".xlsx", ".mlx"];
+// Which files DAJ can read and open. The server says (GET /api/types), so there is only one list to keep up to date.
+let types = { text: [".txt", ".md", ".csv"], docs: [".pdf", ".docx", ".pptx", ".xlsx"], openable: [], engineering: [] };
 const PICTURES = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"]; // the browser can draw these
 const CONVERTED = [".heic", ".heif", ".tif", ".tiff"]; // DAJ's server turns these into JPEGs first
-const OPENABLE = [".pdf", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".csv", ".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".bmp", ".m", ".mlx", ".slx", ".fig", ".ms14", ".ms13", ".ms12", ".sldprt", ".sldasm", ".slddrw", ".step", ".stp", ".stl", ".dwg", ".dxf", ".lvproj", ".mcdx", ".kicad_pro", ".kicad_sch", ".kicad_pcb", ".asc", ".ino"]; // same list as server.js
 const MAX_FILE_CHARS = 60000;
 
 const SYSTEM_PROMPT = [
@@ -22,6 +16,15 @@ const SYSTEM_PROMPT = [
   "In a class chat, DAJ also gives you the parts of the student's own class files that fit the question best, and a list of the names of all their class files.",
   "Use those parts when they help, and name the file you used. You have only read the files whose text is given; for the others you know only the name.",
   "If the files don't cover the question, say so, then help from general knowledge.",
+].join(" ");
+// Added when a circuit, part, model or project is part of the question, or it reads like an engineering problem.
+const ENGINEERING_PROMPT = [
+  "This is engineering work. Text from Multisim, SolidWorks, MATLAB, Simulink, MPLAB X and LabVIEW files is DAJ's own description of the file, made on this computer.",
+  "Use its part names, values, pins and wires exactly as given. Work out the type of circuit from which pins share a wire, not from part names alone.",
+  "Lines under \"Simulation results\" and \"Digital logic\" were calculated by a simulator, not guessed. Trust them over your own arithmetic, and say when your hand calculation is different.",
+  "Show each step: the rule or formula, the numbers put in, then the result with its unit. Write formulas in plain text such as Vout = Vin × (1 + Rf/R1), not LaTeX.",
+  "If a value you need is missing, say which one instead of making it up. Code must match the chip, assembler or program named in the file.",
+  "When you write a circuit as text, put it in a ```spice block with a title line, every part, node 0 as ground, and an analysis line such as .op or .tran. DAJ can run it.",
 ].join(" ");
 const MAX_LIST_CHARS = 6000; // names of class files sent with a question
 
@@ -79,31 +82,8 @@ function micProblem(e) {
   return e.message;
 }
 
-/** Tiny, safe Markdown: escapes everything first, then adds code blocks, inline code, bold, headings, lists. */
-function renderMarkdown(text) {
-  const parts = String(text).split(/```/);
-  return parts.map((part, i) => {
-    if (i % 2 === 1) {
-      const body = part.replace(/^[a-zA-Z0-9+-]*\n/, "");
-      return `<pre><code>${esc(body)}</code></pre>`;
-    }
-    return esc(part)
-      .split(/\n{2,}/)
-      .map((block) => {
-        let b = block
-          .replace(/`([^`]+)`/g, "<code>$1</code>")
-          .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
-          // [title](https://...) links, such as the web sources Perplexity lists. They open in the normal browser.
-          .replace(/\[([^\]\n]{1,200})\]\((https:\/\/[^\s()<>"']{1,500})\)/g, (_, t, u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`)
-          .replace(/^#{1,6}\s+(.*)$/gm, "<b>$1</b>");
-        if (/^\s*([-*]|\d+\.)\s/m.test(b) && b.split("\n").every((l) => /^\s*([-*]|\d+\.)\s/.test(l) || !l.trim())) {
-          return "<ul>" + b.split("\n").filter((l) => l.trim()).map((l) => `<li>${l.replace(/^\s*([-*]|\d+\.)\s/, "")}</li>`).join("") + "</ul>";
-        }
-        return b.trim() ? `<p>${b.replace(/\n/g, "<br>")}</p>` : "";
-      })
-      .join("");
-  }).join("");
-}
+/** An answer as safe HTML (markdown.js escapes every bit of text). */
+const renderMarkdown = (text) => window.dajMarkdown.toHtml(text);
 
 /** Class files DAJ read for this question, for the AI. Only the newest question carries them, so long chats still fit. */
 function contextWire(ctx, latest) {
@@ -132,9 +112,17 @@ function userWireContent(msg, latest = true) {
   return `${context}${blocks.join("\n\n")}\n\n${msg.content}`;
 }
 
+/** Is the newest question engineering work? Its files say so, or its words do (auto-model.js has the same test). */
+function isEngineering(messages) {
+  const last = messages.findLast((m) => m.role === "user");
+  if (!last) return false;
+  const files = messages.filter((m) => m.role === "user").flatMap((m) => [...(m.files || []), ...(m === last ? m.context?.files || [] : [])]);
+  return files.some((f) => types.engineering.includes(extOf(f.name)) || /^MPLAB X project|\[From the MPLAB X project/.test(f.text || "")) || ["engineering", "physics"].includes(window.dajAuto.kindOf(last.content));
+}
 /** Build the exact messages array for one model, using that model's own earlier answers. */
 function wireFor(model, messages) {
-  const wire = [{ role: "system", content: isOnline(model) ? SYSTEM_PROMPT.replace(" a local research and project assistant running on the user's own computer.", " a research and project assistant.") : SYSTEM_PROMPT }];
+  const base = isOnline(model) ? SYSTEM_PROMPT.replace(" a local research and project assistant running on the user's own computer.", " a research and project assistant.") : SYSTEM_PROMPT;
+  const wire = [{ role: "system", content: isEngineering(messages) ? `${base} ${ENGINEERING_PROMPT}` : base }];
   const last = messages.findLast((m) => m.role === "user");
   for (const m of messages) {
     if (m.role === "user") {
@@ -351,6 +339,7 @@ function renderMessages() {
     const comparison = m.comparison ? answerHtml(m.comparison, "Comparison (analysis, not a verdict)", `${mi}:c`, true) : "";
     return `<div class="msg">${answers}${compare}${comparison}</div>`;
   }).join("");
+  window.dajCircuits?.fill();
 }
 /** POST to a route that answers one JSON line at a time: progress lines, then { result } or { error }. Returns the result. */
 async function streamLines(route, body, onProgress, signal) {
@@ -469,10 +458,10 @@ function foundHtml(m, mi) {
 }
 function answerHtml(a, label, key, isComparison = false) {
   const stateLabel = { waiting: "waiting…", streaming: "writing…", done: "", stopped: "stopped", error: "error" }[a.state] || "";
-  const body = a.state === "error" ? esc(a.error || "Something went wrong.") : a.content ? renderMarkdown(a.content) : `<span class="hint">${a.state === "waiting" ? "Waiting for its turn…" : ""}</span>`;
+  const body = a.state === "error" ? esc(a.error || "Something went wrong.") : a.content ? renderMarkdown(a.content) : `<span class="hint">${a.state === "waiting" ? "Waiting for its turn…" : a.state === "streaming" && a.thinking ? "Thinking it through first. This takes a little longer…" : ""}</span>`;
   return `<div class="answer ${a.state === "error" ? "error" : ""} ${isComparison ? "comparison" : ""}">
     <div class="answer-head"><span>${esc(label)} · <b>${esc(modelName(a.model))}</b></span><span>${stateLabel}${a.state === "done" && a.content ? `<button class="lec-link" data-copy="${key}" title="Copy this answer. It keeps its headings and lists when you paste into Word or Google Docs.">Copy</button>` : ""}${window.voice?.button(a, key) || ""}</span></div>
-    <div class="answer-body">${body}</div>${audioHtml(a)}${a.auto ? `<p class="hint">${esc(a.auto)}</p>` : ""}</div>`;
+    <div class="answer-body">${body}</div>${window.dajCircuits?.html(a, key) || ""}${audioHtml(a)}${a.auto ? `<p class="hint">${esc(a.auto)}</p>` : ""}</div>`;
 }
 /** Copy an answer as formatted text (for Word and Docs) and as plain text (for everything else). */
 $("messages").addEventListener("click", async (e) => {
@@ -482,22 +471,23 @@ $("messages").addEventListener("click", async (e) => {
   const m = state.current?.messages[Number(mi)];
   const a = ai === "c" ? m?.comparison : m?.answers?.[Number(ai)];
   if (!a?.content) return;
-  const html = `<div style="font-family:Calibri,Arial,sans-serif">${renderMarkdown(a.content)}</div>`;
-  let ok = false;
-  // The copy event works everywhere in DAJ's window; the clipboard API is the backup.
-  const put = (e) => { e.clipboardData.setData("text/html", html); e.clipboardData.setData("text/plain", a.content); e.preventDefault(); ok = true; };
-  document.addEventListener("copy", put, { once: true });
-  try { document.execCommand("copy"); } catch { /* try the other way */ }
-  document.removeEventListener("copy", put);
-  if (!ok) {
-    try {
-      await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([a.content], { type: "text/plain" }) })]);
-      ok = true;
-    } catch { /* shown below */ }
-  }
+  const ok = await copyText(a.content, `<div style="font-family:Calibri,Arial,sans-serif">${renderMarkdown(a.content)}</div>`);
   b.textContent = ok ? "Copied ✓" : "Couldn't copy";
   setTimeout(() => { b.textContent = "Copy"; }, 1800);
 });
+
+/** Put text on the clipboard. The copy event works everywhere in DAJ's window; the clipboard API is the backup. */
+async function copyText(text, html = "") {
+  let ok = false;
+  const put = (e) => { if (html) e.clipboardData.setData("text/html", html); e.clipboardData.setData("text/plain", text); e.preventDefault(); ok = true; };
+  document.addEventListener("copy", put, { once: true });
+  try { document.execCommand("copy"); } catch { /* try the other way */ }
+  document.removeEventListener("copy", put);
+  if (!ok) await navigator.clipboard.writeText(text).then(() => { ok = true; }, () => {});
+  return ok;
+}
+/** The text of a circuit, part or project, ready to paste into an AI that can't open the file itself. */
+const forOtherAis = (name, text) => `Below is the full text of my file "${name}". ChatGPT, Gemini, Claude and Perplexity can't open this kind of file, so an app called DAJ turned it into text: every part, value and connection, and any simulation results, which were calculated by a simulator and not by an AI. Treat it as the file itself.\n\n${text}\n\nMy question: `;
 
 function scrollToEnd(force) {
   const el = $("scroll");
@@ -505,11 +495,12 @@ function scrollToEnd(force) {
 }
 
 /** Stream one model's answer into answer object `a`. */
-async function streamInto(a, model, wire, signal) {
+async function streamInto(a, model, wire, signal, think = false) {
   a.state = "streaming";
+  a.thinking = think;
   renderMessages();
   try {
-    const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, messages: wire }), signal });
+    const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, messages: wire, think }), signal });
     if (!r.ok) {
       const j = await r.json().catch(() => ({}));
       throw new Error(j.error || `HTTP ${r.status}`);
@@ -643,7 +634,7 @@ async function sendMessage(toAi = false) {
   }
   for (const a of assistant.answers) {
     if (state.abort.signal.aborted) { a.state = "stopped"; continue; }
-    await streamInto(a, a.model, wireFor(a.model, history), state.abort.signal);
+    await streamInto(a, a.model, wireFor(a.model, history), state.abort.signal, isEngineering(history) && !isOnline(a.model));
     await persist(chat);
   }
   state.answering = null;
@@ -710,10 +701,10 @@ async function readPickedFile(f) {
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "DAJ couldn't open this picture.");
     return pictureOf(await r.blob());
   }
-  if (DOC_EXTENSIONS.includes(ext)) {
+  if (types.docs.includes(ext)) {
     return api("/api/extract", { method: "POST", body: f, headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(f.name) } });
   }
-  if (!TEXT_EXTENSIONS.includes(ext)) throw new Error(`DAJ can't read ${ext || "this kind of"} files. It reads documents, slides, spreadsheets, code, text, and pictures.`);
+  if (!types.text.includes(ext)) throw new Error(`DAJ can't read ${ext || "this kind of"} files. It reads documents, slides, spreadsheets, code, pictures, and engineering files such as Multisim, SolidWorks, MATLAB and MPLAB X.`);
   const full = await f.text();
   return { text: full.slice(0, MAX_FILE_CHARS), truncated: full.length > MAX_FILE_CHARS, totalChars: full.length };
 }
@@ -735,7 +726,7 @@ async function attachBrowserFiles(fileList) {
   const skipped = [];
   const read = [];
   for (const f of Array.from(fileList || [])) {
-    if (!TEXT_EXTENSIONS.includes(extOf(f.name))) $("sendNote").textContent = `Reading ${f.name}…`;
+    if (!types.text.includes(extOf(f.name))) $("sendNote").textContent = `Reading ${f.name}…`;
     try {
       state.attachments.push({ name: f.name, ...(await readPickedFile(f)), excerpt: false });
       read.push(f);
@@ -839,6 +830,7 @@ function closePreview() {
   state.previewPdf?.close();
   state.previewPdf = null;
   $("previewPicture").replaceChildren();
+  $("previewGraphs").replaceChildren();
   $("preview").classList.add("hidden");
   document.querySelector(".app").classList.remove("big-preview");
   $("biggerPreview").textContent = "Bigger";
@@ -850,9 +842,13 @@ async function previewFile(rel, isPicture, place = "") {
   const token = state.previewToken = {};
   state.previewPath = rel;
   state.previewPlace = place;
-  $("openPreview").classList.toggle("hidden", !window.dajApp || place === "shared" || !OPENABLE.includes(extOf(rel)));
+  $("openPreview").classList.toggle("hidden", !window.dajApp || place === "shared" || !types.openable.includes(extOf(rel)));
   $("showPreview").classList.toggle("hidden", !window.dajApp || place === "shared"); // shared packs stay inside DAJ
   $("previewName").textContent = rel.split("/").pop();
+  const ext = extOf(rel);
+  $("copyPreview").classList.add("hidden");
+  $("graphPreview").classList.toggle("hidden", place === "shared" || !/^\.(ms1[0-4]|cir|sp|net)$/.test(ext));
+  $("previewGraphs").replaceChildren();
   $("previewText").textContent = "Opening…";
   $("previewText").classList.remove("hidden");
   $("attachPreview").disabled = true;
@@ -860,7 +856,8 @@ async function previewFile(rel, isPicture, place = "") {
   let shown = false;
   if (isPicture) shown = await previewPicture(rel, token, place).then(() => true, () => false);
   if (state.previewToken !== token) return;
-  if (isPicture && extOf(rel) !== ".pdf") {
+  const solid = /^\.sld(prt|asm|drw)$/.test(ext); // SolidWorks files have a picture and text
+  if (isPicture && ext !== ".pdf" && !solid) {
     state.previewFile = null;
     $("previewText").textContent = shown ? "" : "DAJ couldn't open this picture.";
     $("previewText").classList.toggle("hidden", shown);
@@ -870,7 +867,8 @@ async function previewFile(rel, isPicture, place = "") {
     const r = await api(`/api/file?path=${encodeURIComponent(rel)}&place=${place}`);
     if (state.previewToken !== token) return;
     state.previewFile = r;
-    $("previewText").classList.toggle("hidden", shown); // the pages are easier to read than the bare text
+    $("copyPreview").classList.toggle("hidden", !r.text);
+    $("previewText").classList.toggle("hidden", shown && !solid); // the pages are easier to read than the bare text
     $("previewName").textContent = r.name + (r.truncated ? ` (first ${MAX_FILE_CHARS.toLocaleString()} chars)` : "");
     $("previewText").textContent = r.text;
     $("attachPreview").disabled = false;
@@ -1013,6 +1011,12 @@ function bind() {
     state.attachments.push({ name: r.name, text: r.text, truncated: r.truncated, totalChars: r.totalChars, excerpt: false });
     renderAttachments();
   });
+  $("copyPreview").addEventListener("click", async () => {
+    const r = state.previewFile;
+    if (!r?.text) return;
+    $("copyPreview").textContent = (await copyText(forOtherAis(r.name, r.text))) ? "Copied ✓" : "Couldn't copy";
+    setTimeout(() => { $("copyPreview").textContent = "Copy for other AIs"; }, 1800);
+  });
   $("openSettings").addEventListener("click", () => { $("serverInput").value = state.settings.serverUrl || ""; $("settingsDialog").showModal(); });
   $("settingsCancel").addEventListener("click", () => $("settingsDialog").close());
   $("settingsSave").addEventListener("click", async () => {
@@ -1044,6 +1048,7 @@ async function init() {
   bind();
   addBrowse($("folderInput"), () => $("setFolder").click());
   $("starters").innerHTML = STARTERS.map((s) => `<button type="button" data-s="${esc(s)}">${esc(s.trim().replace(/:$/, ""))}${s.endsWith(" ") ? "…" : ""}</button>`).join("");
+  types = await api("/api/types").catch(() => types);
   state.settings = await api("/api/settings");
   $("folderInput").value = state.settings.workspaceFolder || "";
   await refreshStatus();
