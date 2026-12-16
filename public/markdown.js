@@ -16,6 +16,7 @@
       const before = t;
       t = t.replace(/\\(?:text|mathrm|mathbf|mathit|textbf|textit|operatorname|mathcal|mathbb|boxed|vec|hat|bar|overline|underline|tilde|dot)\s*\{([^{}]*)\}/g, (all, x) => (/\\(overline|bar)/.test(all) ? `${x}̅` : x))
         .replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (all, a, b) => `${wrap(a)}/${wrap(b)}`)
+        .replace(/\\[dt]?binom\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "C($1, $2)")
         .replace(/\\sqrt\s*\[([^\]]*)\]\s*\{([^{}]*)\}/g, (all, n, x) => `(${x})^(1/${n})`)
         .replace(/\\sqrt\s*\{([^{}]*)\}/g, (all, x) => `√${wrap(x)}`)
         .replace(/\^\s*\{([^{}]*)\}/g, (all, x) => small(x.replace(/\\circ/g, "°").trim(), UP, "^"))
@@ -25,9 +26,11 @@
     return t.replace(/\\circ/g, "°").replace(/\\([a-zA-Z]+)/g, (all, n) => SIGNS[n] ?? n)
       .replace(/\^([0-9n+-])/g, (all, c) => UP[c]).replace(/_([0-9])/g, (all, c) => DOWN[c]).replace(/[{}]/g, "").replace(/\\([%$#_& ])/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
   }
+  /** Between dollar signs: a formula such as x, f(x) or V_{in}, or just prices? */
+  const isMath = (t) => /[\\^_={}]|^[a-zA-Z]$/.test(t) || (/^[a-zA-Z(]/.test(t) && /[()+\-*/|<>!]/.test(t) && !/[a-zA-Z]{3}/.test(t));
   /** Replace the LaTeX in a piece of text. Dollar signs used for money are left alone. */
   const plainMath = (text) => text.replace(/\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$/g, (all, a, b) => formula(a ?? b)).replace(/\\\((.+?)\\\)/g, (all, a) => formula(a))
-    .replace(/\$(?!\s)([^$\n]{1,300}?)(?<!\s)\$(?!\d)/g, (all, a) => (/[\\^_={}]|^[a-zA-Z]$/.test(a) ? formula(a) : all))
+    .replace(/\$(?!\s)([^$\n]{1,300}?)(?<!\s)\$(?!\d)/g, (all, a) => (isMath(a) ? formula(a) : all))
     .replace(/\\(?:frac|sqrt|text|mathrm)\s*\{[^\n]*/g, (all) => formula(all));
 
   /** **bold**, *italic*, `code` and [links](https://…) in one line, as [{ text, bold, italic, code, href }]. */
@@ -133,7 +136,20 @@
     return `<p>${runHtml(b.runs)}</p>`;
   }).join("");
 
-  const api = { parse, plain, plainMath, toHtml, inline };
+  // What a code block's name says about the file it belongs in.
+  const LANGS = {
+    ".m": /^(matlab|octave|m)$/, ".cir": /^(spice|ngspice|ltspice|netlist|cir|circuit|sp)$/, ".py": /^(python|py)$/, ".c": /^c$/, ".h": /^h$/, ".cpp": /^(cpp|c\+\+)$/, ".ino": /^(arduino|ino)$/,
+    ".asm": /^(asm|avrasm|avr|assembly|armasm|nasm|gas)$/, ".s": /^(s|gas)$/, ".v": /^(verilog|v)$/, ".sv": /^(systemverilog|sv)$/, ".vhd": /^(vhdl|vhd)$/,
+    ".js": /^(javascript|js)$/, ".java": /^java$/, ".html": /^html$/, ".sql": /^sql$/, ".r": /^r$/, ".json": /^json$/, ".tex": /^(latex|tex)$/,
+  };
+  /** The kinds of files an answer could become, best first: what "Save as" offers. */
+  function fitsFor(text) {
+    const blocks = parse(text);
+    const codes = Object.keys(LANGS).filter((ext) => blocks.some((b) => b.type === "code" && LANGS[ext].test(b.lang)));
+    return [...codes, ".docx", ".pptx", ...(blocks.some((b) => b.type === "table") ? [".xlsx", ".csv"] : []), ".pdf", ".md"];
+  }
+
+  const api = { parse, plain, plainMath, toHtml, inline, LANGS, fitsFor };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.dajMarkdown = api;
 })(typeof window !== "undefined" ? window : this);

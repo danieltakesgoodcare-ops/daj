@@ -27,6 +27,8 @@ const { createGoogle } = require("./google");
 const { createDrive } = require("./gdrive");
 const { createCalSync } = require("./calsync");
 const { createShared } = require("./shared");
+const makers = require("./makers");
+const { createStudio, KINDS: STUDIO_KINDS, REPORTS, asMarkdown } = require("./studio");
 
 let PORT = Number(process.env.DAJ_PORT || 4747);
 let engine = null; // DAJ's built-in AI, when running as the desktop app
@@ -118,6 +120,7 @@ function autoSort() {
   })().finally(() => { sorting = null; });
   return sorting;
 }
+let printPdf = null; // makes a PDF from a page, when running as the desktop app
 let openFile = null; // opens DAJ's own library page in your browser, when running as the desktop app
 let reveal = null; // shows a file in its folder, when running as the desktop app
 
@@ -212,8 +215,9 @@ async function readBody(req, limit = 20 * 1024 * 1024) {
   return text ? JSON.parse(text) : {};
 }
 
-async function fetchWithTimeout(url, options = {}, ms = 4000) {
+async function fetchWithTimeout(url, options = {}, ms = 4000, stop = null) {
   const controller = new AbortController();
+  stop?.addEventListener("abort", () => controller.abort(), { once: true });
   const timer = setTimeout(() => controller.abort(), ms);
   try {
     return await fetch(url, { ...options, signal: controller.signal });
@@ -324,6 +328,7 @@ async function readOrganizer() {
 
 const shared = createShared({ dir: path.join(DATA_DIR, "shared") });
 const courses = createCourses({ getConfig: readOrganizer, shared });
+const studio = createStudio({ dir: path.join(DATA_DIR, "studio"), context: courses.context, ask: (request, model, options) => askLocalJson(request, model, { ...options, timeoutMs: 15 * 60000 }) }); // a computer without a graphics card needs minutes for the long ones
 organizer.setLogDir(DATA_DIR); // DAJ_Copy_Log.csv: a record of every copy, kept out of your folders
 // Due dates from Halo (pasted), Canvas (its private calendar link) or .ics files. Kept only in DAJ's data folder.
 const calendars = createCalendars({ file: path.join(DATA_DIR, "calendars.json"), getConfig: readOrganizer });
@@ -347,7 +352,7 @@ async function visionModels() {
 }
 
 /** Ask a local model for one JSON answer: the selected chat model unless another is named. */
-async function askLocalJson(request, model) {
+async function askLocalJson(request, model, { signal, temperature = 0, timeoutMs = 180000 } = {}) {
   const settings = await readSettings();
   const { base, headers } = await modelServer(settings).catch((err) => { throw Object.assign(err, { status: 502 }); });
   model ||= settings.model;
@@ -357,9 +362,9 @@ async function askLocalJson(request, model) {
   const call = (extra) => fetchWithTimeout(`${base}/v1/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify({ model, messages: request.messages, temperature: 0, stream: false, ...extra }),
-  }, 180000);
-  const format = { response_format: { type: "json_schema", json_schema: { name: "suggestion", strict: true, schema: request.schema } } };
+    body: JSON.stringify({ model, messages: request.messages, temperature, stream: false, ...extra }),
+  }, timeoutMs, signal);
+  const format = request.schema ? { response_format: { type: "json_schema", json_schema: { name: "suggestion", strict: true, schema: request.schema } } } : {};
   try {
     let r = await call({ ...format, reasoning_effort: "none" });
     if (r.status === 400) r = await call(format); // some models don't accept reasoning_effort
@@ -522,7 +527,7 @@ async function handleReviews(req, res, p) {
 async function workspaceFile(rel, place = "", project = false) {
   const config = place ? await readOrganizer() : null;
   const extra = /^reference-(\d{1,2})$/.exec(place);
-  const workspaceFolder = place === "shared" ? shared.dir : place === "organized" ? config.destination : place === "reference" ? config.reference : extra ? (config.references || [])[extra[1] - 1] : (await readSettings()).workspaceFolder;
+  const workspaceFolder = place === "shared" ? shared.dir : place === "made" ? MADE_DIR : place === "organized" ? config.destination : place === "reference" ? config.reference : extra ? (config.references || [])[extra[1] - 1] : (await readSettings()).workspaceFolder;
   const file = workspaceFolder && insideWorkspace(workspaceFolder, rel || "");
   const real = file && (await fsp.realpath(file).catch(() => ""));
   const st = real && organizer.within(real, await fsp.realpath(workspaceFolder)) && (await fsp.stat(real));
@@ -544,10 +549,7 @@ async function saveAudioOverview(body, onProgress, shouldStop) {
   const code = String(body.course || "");
   const parts = voice.read(text);
   if (!parts.length) throw Object.assign(new Error("There's nothing to read."), { status: 400 });
-  const config = await readOrganizer();
-  const root = await organizer.destinationRoot(config);
-  const known = config.classes.some((c) => c.code === code);
-  const dir = path.join(root, ...(known ? organizer.folderFor(config, code) : []), "Study tools");
+  await madeFolder(code); // says so now if the folder is missing, not after all the reading
   const sounds = [];
   let format = null;
   for (const [i, part] of parts.entries()) {
@@ -564,19 +566,39 @@ async function saveAudioOverview(body, onProgress, shouldStop) {
   const head = Buffer.from(format);
   head.writeUInt32LE(head.length - 8 + pcm.length, 4);
   head.writeUInt32LE(pcm.length, head.length - 4);
+  const saved = await saveMade(code, `Audio overview - ${madeName(code, body.title)} ${organizer.toIsoDate(new Date())}`, ".wav", Buffer.concat([head, pcm]));
+  return { ...saved, seconds: Math.round(pcm.length / head.readUInt32LE(28)) };
+}
+const MADE_DIR = path.join(os.homedir(), "Downloads", "DAJ"); // only until you choose where organized files go
+/** "EEE-202 - filters": the class and topic part of a made file's name. */
+const madeName = (code, topic) => [courseTitle(code), String(topic || "").replace(/[<>:"/\\|?*\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60)].filter(Boolean).join(" - ");
+/** MATLAB only runs scripts whose names are letters, numbers and underscores. */
+const matlabName = (title) => { const n = title.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60); return /^[A-Za-z]/.test(n) ? n : `script_${n || "from_DAJ"}`; };
+/** Where DAJ saves what it makes: the class's own "Study tools" folder. Before a destination is chosen, Downloads\DAJ. */
+async function madeFolder(code) {
+  const config = await readOrganizer();
+  if (!config.destination) return { root: MADE_DIR, dir: MADE_DIR, place: "made" };
+  const root = await organizer.destinationRoot(config);
+  const known = config.classes.some((c) => c.code === code);
+  return { root, dir: path.join(root, ...(known ? organizer.folderFor(config, code) : []), "Study tools"), place: "organized" };
+}
+/** Save something DAJ made. It never overwrites: a second one with the same name gets "(2)". */
+async function saveMade(code, stem, ext, data) {
+  const { root, dir, place } = await madeFolder(code);
+  if (place === "made") await fsp.mkdir(root, { recursive: true });
   await organizer.safeMkdir(root, dir);
-  const topic = String(body.title || "").replace(/[<>:"/\\|?*\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
-  const stem = `Audio overview - ${known ? code : courseTitle(code)}${topic ? ` - ${topic}` : ""} ${organizer.toIsoDate(new Date())}`;
-  for (let n = 1; n < 50; n++) {
-    const full = path.join(dir, `${stem}${n > 1 ? ` (${n})` : ""}.wav`);
+  stem = stem.replace(/[<>:"/\\|?*\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120).replace(/[. ]+$/, "") || "Made by DAJ";
+  if (/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(stem)) stem = `${stem} file`;
+  for (let n = 1; n < 100; n++) {
+    const full = path.join(dir, `${stem}${n > 1 ? ` (${n})` : ""}${ext}`);
     try {
-      await fsp.writeFile(full, Buffer.concat([head, pcm]), { flag: "wx" }); // never overwrites
-      return { path: path.relative(root, full).split(path.sep).join("/"), name: path.basename(full), seconds: Math.round(pcm.length / head.readUInt32LE(28)) };
+      await fsp.writeFile(full, data, { flag: "wx" });
+      return { path: path.relative(root, full).split(path.sep).join("/"), name: path.basename(full), place, size: data.length };
     } catch (err) {
       if (err.code !== "EEXIST") throw err;
     }
   }
-  throw new Error("There are too many audio overviews with that name today.");
+  throw Object.assign(new Error("There are too many files with that name. Delete or rename some."), { status: 400 });
 }
 const courseTitle = (code) => (code === "@*" ? "General inquiries" : String(code).replace(/^@/, "")).replace(/[<>:"/\\|?*]/g, " ");
 
@@ -843,6 +865,54 @@ async function handleApi(req, res, url) {
     planners?.run().catch(() => {});
     return send(res, 200, await calendars.view(String(body.code || "")));
   }
+  // Make a file from an answer or a Studio item: Word, PowerPoint, Excel, PDF, MATLAB and so on (makers.js), saved with the class.
+  if (p === "/api/make" && req.method === "GET") return send(res, 200, { formats: [...makers.FORMATS].filter((f) => f !== ".pdf" || printPdf) });
+  if (p === "/api/make" && req.method === "POST") {
+    const body = await readBody(req, 4 * 1024 * 1024);
+    const item = body.item ? await studio.get(body.item) : null;
+    const text = item ? asMarkdown(item) : String(body.text || "");
+    const ext = String(body.format || "").toLowerCase();
+    const course = item ? item.course : String(body.course || "");
+    const title = String(item?.title || makers.titled(text, "").title || body.title || "From DAJ").slice(0, 120);
+    const subtitle = [course && courseTitle(course), new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })].filter(Boolean).join(" · ");
+    const data = await makers.make(ext, text, title, { subtitle, printPdf });
+    const saved = await saveMade(course, ext === ".m" ? matlabName(title) : title, ext, data);
+    if (item) await studio.savedAs(item.id, saved);
+    return send(res, 200, saved);
+  }
+  // A picture or video the page drew itself (mind map, infographic, video overview).
+  if (p === "/api/make/raw" && req.method === "POST") {
+    const name = fileNameOf(req);
+    const ext = path.extname(name).toLowerCase();
+    if (![".png", ".mp4", ".webm"].includes(ext)) return send(res, 415, { error: "DAJ can't save that kind of file." });
+    const item = await studio.get(url.searchParams.get("item"));
+    const saved = await saveMade(item.course, path.basename(name, path.extname(name)), ext, await readRaw(req, 600 * 1024 * 1024));
+    await studio.savedAs(item.id, saved);
+    return send(res, 200, saved);
+  }
+  // The Studio (studio.js): flashcards, quiz, mind map, slides, infographic, table, report and video, made from a class's files.
+  if (p === "/api/studio" && req.method === "GET") {
+    return send(res, 200, { items: await studio.list(String(url.searchParams.get("course") || "")), kinds: Object.fromEntries(Object.entries(STUDIO_KINDS).map(([k, v]) => [k, v.label])), reports: Object.fromEntries(Object.entries(REPORTS).map(([k, v]) => [k, v[0]])) });
+  }
+  if (p === "/api/studio/make" && req.method === "POST") {
+    const body = await readBody(req);
+    const gone = new AbortController();
+    res.on("close", () => gone.abort()); // Stop on the page stops the AI too
+    res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" });
+    const line = (value) => { if (!gone.signal.aborted) res.write(JSON.stringify(value) + "\n"); };
+    try {
+      const cls = (await readOrganizer()).classes.find((c) => c.code === body.course);
+      line({ result: await studio.make({ ...body, course: String(body.course || ""), model: typeof body.model === "string" ? body.model : "", courseName: cls ? `${cls.code} ${cls.name}` : courseTitle(String(body.course || "")) }, { onProgress: line, signal: gone.signal }) });
+    } catch (err) {
+      line({ error: err.message });
+    }
+    return res.end();
+  }
+  if (p.startsWith("/api/studio/") && req.method === "GET") {
+    const item = await studio.get(p.slice("/api/studio/".length));
+    return send(res, 200, { ...item, markdown: asMarkdown(item) });
+  }
+  if (p === "/api/studio/remove" && req.method === "POST") { await studio.remove((await readBody(req)).id); return send(res, 200, { ok: true }); }
   // Audio overview (study tools): DAJ's voice reads the script, and the sound is saved in the class's "Study tools" folder.
   if (p === "/api/course/audio" && req.method === "POST") {
     let closed = false;
@@ -1176,6 +1246,7 @@ async function startServer(options) {
   catalog = engine?.dir ? createCatalog({ dir: engine.dir, onChange: () => engine.reload() }) : null;
   reveal = options.reveal || null;
   openFile = options.openFile || null;
+  printPdf = options.printPdf || null;
   onNewFiles = options.onNewFiles || null;
   updater = options.updater || null;
   restartNow = options.restartNow || null;

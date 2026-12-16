@@ -35,6 +35,22 @@ function setRecording(on) {
   if (!on && awake !== null) { powerSaveBlocker.stop(awake); awake = null; }
 }
 
+/** Turn a page DAJ made (makers.js) into a PDF, out of sight. Scripts are off and it can't reach the internet. */
+async function printPdf(html) {
+  const file = path.join(app.getPath("temp"), `daj-print-${Date.now()}-${Math.random().toString(36).slice(2)}.html`);
+  const printed = session.fromPartition("daj-print");
+  printed.webRequest.onBeforeRequest((d, done) => done({ cancel: !d.url.startsWith("file:") }));
+  const w = new BrowserWindow({ show: false, webPreferences: { session: printed, javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false } });
+  try {
+    fs.writeFileSync(file, html, { flag: "wx" });
+    await w.loadFile(file);
+    return await w.webContents.printToPDF({ pageSize: "Letter", printBackground: true, margins: { top: 0.8, bottom: 0.8, left: 0.85, right: 0.85 }, displayHeaderFooter: true, headerTemplate: "<span></span>", footerTemplate: '<div style="width:100%;text-align:center;font-size:8px;color:#777"><span class="pageNumber"></span></div>' });
+  } finally {
+    w.destroy();
+    fs.rmSync(file, { force: true });
+  }
+}
+
 function openWindow() {
   win = new BrowserWindow({
     width: 1320, height: 860, minWidth: 480, minHeight: 500, title: "DAJ", icon: path.join(__dirname, process.platform === "linux" ? "icon.png" : "icon.ico"),
@@ -89,6 +105,7 @@ async function start() {
   const port = await daj.startServer({
     updater, restartNow: () => { if (updater?.install({ restart: true })) app.quit(); },
     port: 0, engine, reveal: (file) => shell.showItemInFolder(file),
+    printPdf,
     openFile: async (file) => { const problem = await shell.openPath(file); if (problem) throw new Error(problem); },
     onNewFiles: () => { if (win && !win.isFocused()) win.flashFrame(true); }, // the taskbar button lights up
     speech: { exe: speech(process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli"), model: speech("ggml-small.en-q5_1.bin"), vad: speech("ggml-silero-v6.2.0.bin") },

@@ -1,0 +1,499 @@
+// The Studio on each class page: flashcards, quiz, mind map, slides, video, infographic, table and report, made from the class's files.
+// studio.js on this computer writes them. This file shows them, and draws the pictures and videos. Uses helpers from app.js.
+"use strict";
+
+(() => {
+  const TILES = [["audio", "🎧", "Audio overview"], ["video", "🎬", "Video overview"], ["guide", "📘", "Study guide"], ["cards", "🃏", "Flashcards"], ["quiz", "❓", "Quiz"], ["mindmap", "🧠", "Mind map"], ["slides", "📽️", "Slide deck"], ["infographic", "🖼️", "Infographic"], ["table", "📊", "Data table"], ["report", "📄", "Report"]];
+  const ICON = Object.fromEntries(TILES.map(([k, i]) => [k, i]));
+  const SAVES = { cards: [".csv", ".docx", ".pdf"], quiz: [".docx", ".pdf"], mindmap: [".png", ".docx"], slides: [".pptx", ".pdf"], video: ["video", ".pptx"], infographic: [".png", ".docx"], table: [".xlsx", ".csv", ".docx"], report: [".docx", ".pdf", ".md"] };
+  const s = { course: "", items: [], reports: {}, formats: new Set(), topic: "", size: "1", report: false, job: null, note: "", item: null, speak: false, film: null };
+  api("/api/make").then((r) => { s.formats = new Set([...r.formats, ".png", "video"]); }, () => {});
+  api("/api/voice").then((r) => { s.speak = !!r.speak; }, () => {});
+
+  // ---------- the class page ----------
+  function panelHtml() {
+    const busy = s.job || s.film;
+    return `<h3>Studio</h3>
+      <div class="studio-options"><input id="studyTopic" type="text" placeholder="Topic (optional), such as trusses" aria-label="Topic for the Studio" value="${esc(s.topic)}" /><select id="studioSize" aria-label="How long">${["Short", "Normal", "Long"].map((l, i) => `<option value="${i}" ${String(i) === s.size ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+      <div class="studio-tiles">${TILES.map(([k, icon, label]) => `<button type="button" data-studio="${k}" ${k === "report" ? `aria-expanded="${s.report}"` : ""} ${busy && k !== "report" ? "disabled" : ""}><span aria-hidden="true">${icon}</span>${label}</button>`).join("")}</div>
+      ${s.report ? `<div class="studio-report"><p class="hint">Which report?</p><div class="study-buttons">${Object.entries(s.reports).map(([k, l]) => `<button type="button" class="btn btn-outline sm" data-report="${k}" ${busy ? "disabled" : ""}>${esc(l)}</button>`).join("")}</div><div class="studio-options"><input id="studioAbout" type="text" maxlength="300" placeholder="Or describe your own" aria-label="Describe your own report" /><button type="button" class="btn btn-outline sm" data-report="own" ${busy ? "disabled" : ""}>Write it</button></div></div>` : ""}
+      ${s.job ? `<p class="studio-status" role="status"><span data-status="job">${esc(s.job.text)}</span><button type="button" class="btn btn-ghost sm" data-studio-stop>Stop</button></p>` : ""}
+      ${s.film ? `<p class="studio-status" role="status"><span data-status="film">${esc(s.film.text)}</span><button type="button" class="btn btn-ghost sm" data-film-stop>Stop</button></p>` : ""}
+      ${s.note ? `<p class="hint" role="alert">⚠️ ${esc(s.note)}</p>` : ""}
+      ${s.items.length ? `<ul class="file-list studio-items">${s.items.map((i) => `<li><button type="button" data-studio-open="${i.id}" title="${esc(i.label)}, made ${new Date(i.createdAt).toLocaleString()}"><span>${ICON[i.kind]} ${esc(i.title)}</span><span class="sz">${esc(i.label)}</span></button></li>`).join("")}</ul>` : `<p class="hint">Made from ${esc(courseLabel(s.course))}'s files by the AI on this computer. Leave the topic empty to cover everything.</p>`}`;
+  }
+  function draw() {
+    const box = $("studioPanel");
+    if (!box) return;
+    const typed = document.activeElement?.id === "studyTopic"; // keep the cursor when the list changes while you type
+    box.innerHTML = panelHtml();
+    if (typed) { $("studyTopic").focus(); $("studyTopic").setSelectionRange(s.topic.length, s.topic.length); }
+  }
+  /** Change only the progress line, so what you're typing stays put. */
+  function tick(kind) {
+    const line = $("studioPanel")?.querySelector(`[data-status="${kind}"]`);
+    if (line && s[kind]) line.textContent = s[kind].text; else draw();
+  }
+  async function render(course) {
+    if (course !== s.course) Object.assign(s, { course, items: [], topic: "", note: "", report: false });
+    draw();
+    const r = await api(`/api/studio?course=${encodeURIComponent(course)}`).catch(() => null);
+    if (!r || s.course !== course) return;
+    s.items = r.items;
+    s.reports = r.reports;
+    draw();
+  }
+  /** The Studio always uses an AI on this computer, even when chat is set to an online one. */
+  async function localModel() {
+    const t = targets()[0];
+    if (t && t !== AUTO && !isOnline(t)) return t;
+    return state.status.models?.includes(state.settings.model) ? state.settings.model : (t === AUTO ? (await autoPick("summarize my class files")).model : "") || state.status.models?.[0] || "";
+  }
+  async function make(kind, extra = {}) {
+    if (s.job) return;
+    if (state.busy) { s.note = "Wait for the answer in chat to finish, then try again."; return draw(); }
+    const course = s.course;
+    const model = await localModel();
+    if (!model) { s.note = "Pick a model at the top first."; return draw(); }
+    const label = TILES.find(([k]) => k === kind)[2].toLowerCase();
+    const stop = new AbortController();
+    s.job = { text: `Making ${/^(flash)/.test(label) ? "" : /^[aeiou]/.test(label) ? "an " : "a "}${label}: reading your files…`, stop };
+    s.note = "";
+    s.report = false;
+    draw();
+    const began = Date.now();
+    let writing = null;
+    try {
+      const item = await streamLines("/api/studio/make", { course, kind, topic: s.topic, size: Number(s.size), model, ...extra }, (v) => {
+        if (v.step === "files" && v.total) s.job.text = `Reading your files (${v.done} of ${v.total})…`;
+        if (v.step === "writing" && !writing) {
+          const tell = () => { if (s.job) { s.job.text = `Writing the ${label}… ${Math.round((Date.now() - began) / 1000)} s`; tick("job"); } };
+          writing = setInterval(tell, 1000);
+          tell();
+        }
+        tick("job");
+      }, stop.signal);
+      if (!item) throw new Error("The AI stopped.");
+      s.job = null;
+      if (s.course === course) await render(course);
+      open(item.id);
+      if (kind === "video" && s.speak) film(item).catch(() => {});
+    } catch (e) {
+      s.job = null;
+      s.note = e.name === "AbortError" ? "" : e.message;
+    } finally { clearInterval(writing); draw(); }
+  }
+  document.addEventListener("click", (e) => {
+    const at = (sel) => e.target.closest?.(sel);
+    if (!at("#studioPanel")) return;
+    const tile = at("[data-studio]")?.dataset.studio;
+    if (tile === "report") { s.report = !s.report; return draw(); }
+    if (tile === "audio" || tile === "guide") return window.startStudy(tile, s.topic);
+    if (tile) return make(tile);
+    const style = at("[data-report]")?.dataset.report;
+    if (style === "own") { const about = $("studioAbout").value.trim(); return about ? make("report", { about }) : $("studioAbout").focus(); }
+    if (style) return make("report", { style });
+    if (at("[data-studio-stop]")) return s.job?.stop.abort();
+    if (at("[data-film-stop]")) return s.film?.stop();
+    const id = at("[data-studio-open]")?.dataset.studioOpen;
+    if (id) open(id);
+  });
+  document.addEventListener("input", (e) => { if (e.target.id === "studyTopic") s.topic = e.target.value; });
+  document.addEventListener("change", (e) => { if (e.target.id === "studioSize") s.size = e.target.value; });
+
+  // ---------- drawing ----------
+  const COLORS = { ink: "#1f2328", soft: "#5b6169", deep: "#1f5f5b", gold: "#f2a541", pale: "#e3efed", line: "#c9d6d3", paper: "#ffffff" };
+  const FONT = 'Calibri, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+  const pen = document.createElement("canvas").getContext("2d");
+  /** Cut text into lines that fit a width. */
+  function wrap(text, width, font, most = 99) {
+    pen.font = font;
+    const lines = [];
+    let now = "";
+    for (const word of String(text).split(/\s+/)) {
+      const next = now ? `${now} ${word}` : word;
+      if (now && pen.measureText(next).width > width) { lines.push(now); now = word; } else now = next;
+    }
+    if (now) lines.push(now);
+    if (lines.length > most) { lines.length = most; lines[most - 1] = `${lines[most - 1].replace(/\W*\s*\S*$/, "")}…`; }
+    return lines;
+  }
+  const font = (size, weight = 400) => `${weight} ${size}px ${FONT}`;
+  const textSvg = (lines, x, y, size, { weight = 400, color = COLORS.ink, gap = 1.3, anchor = "start" } = {}) => `<text font-family='${FONT}' font-size="${size}" font-weight="${weight}" fill="${color}" text-anchor="${anchor}">${lines.map((l, i) => `<tspan x="${x}" y="${y + i * size * gap}">${esc(l)}</tspan>`).join("")}</text>`;
+
+  function infographicSvg(d) {
+    const W = 900;
+    const M = 40;
+    let y = 0;
+    let out = "";
+    const title = wrap(d.title, W - 2 * M, font(40, 700), 3);
+    const sub = wrap(d.subtitle || "", W - 2 * M, font(19), 2);
+    const top = 44 + title.length * 48 + (sub.length ? sub.length * 26 + 8 : 0) + 22;
+    out += `<rect width="${W}" height="${top}" fill="${COLORS.deep}"/><rect y="${top}" width="${W}" height="6" fill="${COLORS.gold}"/>${textSvg(title, M, 74, 40, { weight: 700, color: "#fff", gap: 1.18 })}${sub.length ? textSvg(sub, M, 74 + title.length * 48, 19, { color: "#dcebe8" }) : ""}`;
+    y = top + 34;
+    if (d.stats.length) {
+      const w = (W - 2 * M - (d.stats.length - 1) * 16) / d.stats.length;
+      const cells = d.stats.map((t) => { let size = 34; let value; do { value = wrap(t.value, w - 32, font(size, 700)); size -= 2; } while (value.length > 1 && size > 20); return { size: size + 2, value: value.slice(0, 2), label: wrap(t.label, w - 32, font(16), 3) }; });
+      const h = Math.max(...cells.map((c) => 30 + c.value.length * c.size * 1.15 + c.label.length * 21 + 18));
+      out += cells.map((c, i) => { const x = M + i * (w + 16); return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" fill="${COLORS.pale}"/>${textSvg(c.value, x + 16, y + 18 + c.size, c.size, { weight: 700, color: COLORS.deep, gap: 1.15 })}${textSvg(c.label, x + 16, y + 30 + c.value.length * c.size * 1.15 + 14, 16, { color: COLORS.soft })}`; }).join("");
+      y += h + 26;
+    }
+    const w = (W - 2 * M - 20) / 2;
+    for (let i = 0; i < d.sections.length; i += 2) {
+      const pair = d.sections.slice(i, i + 2).map((t) => ({ t, head: wrap(t.heading, (d.sections.length - i === 1 ? W - 2 * M : w) - 96, font(21, 700), 2), body: wrap(t.text, (d.sections.length - i === 1 ? W - 2 * M : w) - 96, font(17)) }));
+      const h = Math.max(...pair.map((p) => 28 + p.head.length * 26 + p.body.length * 23 + 18));
+      out += pair.map((p, n) => { const x = M + n * (w + 20); const wide = pair.length === 1 ? W - 2 * M : w; return `<rect x="${x}" y="${y}" width="${wide}" height="${h}" rx="14" fill="#fff" stroke="${COLORS.line}"/><text x="${x + 20}" y="${y + 50}" font-size="34">${p.t.icon}</text>${textSvg(p.head, x + 76, y + 36, 21, { weight: 700, color: COLORS.deep, gap: 1.24 })}${textSvg(p.body, x + 76, y + 36 + p.head.length * 26, 17, { gap: 1.35 })}`; }).join("");
+      y += h + 18;
+    }
+    if (d.takeaway) {
+      const lines = wrap(`Remember: ${d.takeaway}`, W - 2 * M - 48, font(20, 700));
+      const h = lines.length * 27 + 34;
+      out += `<rect x="${M}" y="${y + 6}" width="${W - 2 * M}" height="${h}" rx="14" fill="${COLORS.gold}" fill-opacity=".25"/>${textSvg(lines, M + 24, y + 37, 20, { weight: 700, gap: 1.35 })}`;
+      y += h + 24;
+    }
+    const H = Math.ceil(y + 26);
+    return { w: W, h: H, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(`Infographic: ${d.title}`)}"><rect width="${W}" height="${H}" fill="#fff"/>${out}</svg>` };
+  }
+
+  const BRANCH = ["#1f5f5b", "#b3541e", "#2370cd", "#7a4b8f", "#4a7c59", "#a8326a", "#8a6d1b", "#4b5d78"];
+  /** The mind map as a tree that grows to the right. `closed` holds the ids of folded branches. */
+  function mindmapSvg(d, closed = new Set(), picked = "") {
+    const tree = { id: "r", label: d.title, depth: 0, kids: d.branches.map((b, i) => ({ id: `${i}`, label: b.label, note: b.note, depth: 1, color: BRANCH[i % BRANCH.length], kids: b.items.map((p, j) => ({ id: `${i}.${j}`, label: p.label, note: p.note, depth: 2, color: BRANCH[i % BRANCH.length], kids: p.details.map((t, k) => ({ id: `${i}.${j}.${k}`, label: t, depth: 3, color: BRANCH[i % BRANCH.length], kids: [] })) })) })) };
+    const SIZE = [20, 17, 15, 14];
+    const MAX = [190, 200, 220, 240];
+    const widest = [0, 0, 0, 0];
+    const size = (n) => {
+      n.lines = wrap(n.label, MAX[n.depth], font(SIZE[n.depth], n.depth < 2 ? 700 : 400));
+      pen.font = font(SIZE[n.depth], n.depth < 2 ? 700 : 400);
+      n.w = Math.max(...n.lines.map((l) => pen.measureText(l).width)) + 28;
+      n.h = n.lines.length * SIZE[n.depth] * 1.25 + 16;
+      widest[n.depth] = Math.max(widest[n.depth], n.w);
+      n.open = n.kids.length && !closed.has(n.id);
+      if (n.open) n.kids.forEach(size);
+      n.tall = Math.max(n.h + 12, n.open ? n.kids.reduce((t, k) => t + k.tall, 0) : 0);
+    };
+    size(tree);
+    const left = [20];
+    for (let i = 1; i < 4; i++) left[i] = left[i - 1] + widest[i - 1] + 64;
+    let links = "";
+    let nodes = "";
+    const place = (n, top) => {
+      n.x = left[n.depth];
+      n.y = top + n.tall / 2;
+      if (n.open) {
+        let at = top + (n.tall - n.kids.reduce((t, k) => t + k.tall, 0)) / 2;
+        for (const k of n.kids) {
+          place(k, at);
+          at += k.tall;
+          const [x1, x2] = [n.x + n.w, k.x];
+          links += `<path d="M${x1} ${n.y}C${x1 + 34} ${n.y} ${x2 - 34} ${k.y} ${x2} ${k.y}" fill="none" stroke="${k.color}" stroke-width="2" stroke-opacity=".55"/>`;
+        }
+      }
+      const solid = n.depth === 0;
+      nodes += `<g class="mm-node" data-node="${n.id}" ${n.kids.length || n.note ? `tabindex="0" role="button" aria-label="${esc(n.label)}${n.kids.length ? (n.open ? ", open" : ", folded") : ""}"` : ""}><rect x="${n.x}" y="${n.y - n.h / 2}" width="${n.w}" height="${n.h}" rx="${n.depth < 2 ? 12 : 8}" fill="${solid ? COLORS.deep : n.depth === 1 ? n.color : "#fff"}" stroke="${n.id === picked ? COLORS.gold : n.color || COLORS.deep}" stroke-width="${n.id === picked ? 3 : 1.2}"/>${textSvg(n.lines, n.x + 14, n.y - n.h / 2 + 8 + SIZE[n.depth] * 0.95, SIZE[n.depth], { weight: n.depth < 2 ? 700 : 400, color: n.depth < 2 ? "#fff" : COLORS.ink, gap: 1.25 })}${n.kids.length && n.depth ? `<circle cx="${n.x + n.w}" cy="${n.y}" r="8" fill="#fff" stroke="${n.color}"/><text x="${n.x + n.w}" y="${n.y + 4}" font-size="12" font-weight="700" text-anchor="middle" fill="${n.color}" font-family="Arial">${n.open ? "−" : "+"}</text>` : ""}</g>`;
+    };
+    place(tree, 16);
+    const W = Math.ceil(Math.max(...[tree, ...tree.kids, ...tree.kids.filter((k) => k.open).flatMap((k) => k.kids), ...tree.kids.filter((k) => k.open).flatMap((k) => k.kids.filter((p) => p.open).flatMap((p) => p.kids))].map((n) => (n.x || 0) + (n.w || 0))) + 30);
+    const H = Math.ceil(tree.tall + 32);
+    return { w: W, h: H, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="${esc(`Mind map: ${d.title}`)}"><rect width="${W}" height="${H}" fill="#fff"/>${links}${nodes}</svg>` };
+  }
+  async function svgToPng({ svg, w, h }) {
+    const img = new Image();
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    try {
+      await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error("The picture couldn't be drawn.")); img.src = url; });
+      const scale = Math.min(2, 8000 / w, 8000 / h);
+      const c = document.createElement("canvas");
+      c.width = Math.round(w * scale);
+      c.height = Math.round(h * scale);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      return await new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("The picture couldn't be saved."))), "image/png"));
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  /** One slide on a canvas, for the viewer and the video. Slide 0 is the title. `done` (0 to 1) draws a thin progress line. */
+  function drawSlide(canvas, d, n, { done = -1, subtitle = "" } = {}) {
+    const c = canvas.getContext("2d");
+    const [W, H] = [1280, 720];
+    if (canvas.width !== W) { canvas.width = W; canvas.height = H; }
+    const put = (lines, x, y, size, color, weight = 400, gap = 1.25) => { c.font = font(size, weight); c.fillStyle = color; lines.forEach((l, i) => c.fillText(l, x, y + i * size * gap)); return lines.length * size * gap; };
+    if (n === 0) {
+      c.fillStyle = COLORS.deep; c.fillRect(0, 0, W, H);
+      const size = d.title.length > 60 ? 50 : 62;
+      const lines = wrap(d.title, W - 200, font(size, 700), 4);
+      const y = 400 - (lines.length - 1) * size * 1.2;
+      put(lines, 100, y, size, "#fff", 700, 1.2);
+      c.fillStyle = COLORS.gold; c.fillRect(100, 434, 120, 7);
+      put(wrap(d.subtitle || subtitle, W - 200, font(28), 2), 100, 494, 28, "#dcebe8");
+    } else {
+      const t = d.slides[n - 1];
+      c.fillStyle = COLORS.paper; c.fillRect(0, 0, W, H);
+      c.fillStyle = COLORS.gold; c.fillRect(0, 48, 18, 82);
+      const ts = t.title.length > 48 ? 36 : 44;
+      const head = wrap(t.title, W - 160, font(ts, 700), 2);
+      put(head, 74, head.length > 1 ? 78 : 104, ts, COLORS.deep, 700, 1.15);
+      let size = 36;
+      let blocks;
+      do { blocks = t.bullets.map((b) => wrap(b, W - 220, font(size))); size -= 2; } while (blocks.reduce((sum, l) => sum + l.length * (size + 2) * 1.25 + 20, 0) > 480 && size > 18);
+      size += 2;
+      let y = 206;
+      for (const lines of blocks) { c.fillStyle = COLORS.gold; c.beginPath(); c.arc(88, y - size * 0.32, 7, 0, 7); c.fill(); y += put(lines, 114, y, size, COLORS.ink) + 20; }
+      c.textAlign = "right"; put([String(n + 1)], W - 46, H - 34, 18, COLORS.soft); c.textAlign = "left";
+    }
+    if (done >= 0) { c.fillStyle = COLORS.gold; c.fillRect(0, H - 6, W * Math.min(1, done), 6); }
+  }
+
+  // ---------- video: the slides with DAJ's voice ----------
+  const clock = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
+  /** The spoken words of each slide as sounds ready to play. */
+  async function speakSlides(d, ctx, onPart, stopped) {
+    const words = [`${d.title}. ${d.subtitle || ""}`, ...d.slides.map((t) => t.notes || `${t.title}. ${t.bullets.join(". ")}`)];
+    const out = [];
+    for (const [i, w] of words.entries()) {
+      const { parts } = await api("/api/voice/read", { method: "POST", body: JSON.stringify({ text: w }) });
+      const sounds = [];
+      for (const text of parts) {
+        if (stopped()) throw new DOMException("Stopped", "AbortError");
+        const r = await fetch("/api/voice/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "DAJ's voice stopped.");
+        sounds.push(await ctx.decodeAudioData(await r.arrayBuffer()));
+      }
+      out.push(sounds);
+      onPart(i + 1, words.length);
+    }
+    return out;
+  }
+  /** Film the slides and save the video with the class. It records in real time, so it takes as long as the video. */
+  async function film(item) {
+    if (s.film) return;
+    const type = ["video/mp4;codecs=avc1.42E01F,mp4a.40.2", "video/mp4;codecs=avc1,opus", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t));
+    let stopped = false;
+    s.note = "";
+    s.film = { text: "Reading the script aloud…", stop: () => { stopped = true; } };
+    const tell = (t) => { if (s.film) { s.film.text = t; tick("film"); viewerNote(t); } };
+    tell(s.film.text);
+    const ctx = new AudioContext();
+    try {
+      await ctx.resume();
+      const d = item.data;
+      const sounds = await speakSlides(d, ctx, (n, total) => tell(`Reading the script aloud (${n} of ${total})…`), () => stopped);
+      const GAP = 0.7;
+      const plan = [];
+      let at = 0.4;
+      sounds.forEach((list, n) => { const start = at; at += 0.3; const play = list.map((b) => { const t = at; at += b.duration + 0.08; return [b, t]; }); at += GAP; plan.push({ n, start, play }); });
+      const total = at;
+      const out = ctx.createMediaStreamDestination();
+      const canvas = document.createElement("canvas");
+      drawSlide(canvas, d, 0, { done: 0, subtitle: courseLabel(item.course) });
+      const stream = canvas.captureStream(15);
+      stream.addTrack(out.stream.getAudioTracks()[0]);
+      const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 1500000, audioBitsPerSecond: 96000 });
+      const bits = [];
+      rec.ondataavailable = (e) => e.data.size && bits.push(e.data);
+      const ended = new Promise((ok) => { rec.onstop = ok; });
+      rec.start(1000);
+      const zero = ctx.currentTime;
+      for (const p of plan) for (const [b, t] of p.play) { const src = ctx.createBufferSource(); src.buffer = b; src.connect(out); src.start(zero + t); }
+      await new Promise((ok) => {
+        let last = -1;
+        const timer = setInterval(() => {
+          const now = ctx.currentTime - zero;
+          drawSlide(canvas, d, plan.findLast((p) => p.start <= now)?.n || 0, { done: now / total, subtitle: courseLabel(item.course) });
+          if (Math.floor(now) !== last) { last = Math.floor(now); tell(`Recording the video: ${clock(now)} of ${clock(total)}. You can keep using DAJ, just leave it open.`); }
+          if (now >= total || stopped) { clearInterval(timer); ok(); }
+        }, 66);
+      });
+      rec.stop();
+      await ended;
+      if (stopped) throw new DOMException("Stopped", "AbortError");
+      tell("Saving the video…");
+      const file = await saveRaw(item, new Blob(bits, { type }), type.startsWith("video/mp4") ? ".mp4" : ".webm");
+      s.film = null;
+      viewerSaved(item.id, file);
+    } catch (e) {
+      s.film = null;
+      if (e.name !== "AbortError") { s.note = `The video couldn't be made: ${e.message}`; viewerNote(s.note); } else viewerNote("Stopped. The slides and script are still here.");
+    } finally { ctx.close().catch(() => {}); draw(); }
+  }
+
+  // ---------- saving ----------
+  async function saveRaw(item, blob, ext) {
+    const r = await fetch(`/api/make/raw?item=${item.id}`, { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(`${item.title}${ext}`) }, body: blob });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || "It couldn't be saved.");
+    return j;
+  }
+  async function saveItem(format) {
+    const item = s.item;
+    if (format === "video") return film(item);
+    viewerNote("Saving…");
+    try {
+      const file = format === ".png" ? await saveRaw(item, await svgToPng(item.kind === "mindmap" ? mindmapSvg(item.data) : infographicSvg(item.data)), ".png")
+        : await api("/api/make", { method: "POST", body: JSON.stringify({ item: item.id, format }) });
+      viewerSaved(item.id, file);
+    } catch (e) { viewerNote(`⚠️ ${e.message}`); }
+  }
+  const withExt = (f) => ({ ...f, ext: extOf(f.name) });
+  function viewerSaved(id, file) {
+    if (s.item?.id === id) { s.item.saved = [...(s.item.saved || []).filter((f) => f.path !== file.path), file]; viewerNote(""); drawSaved(); }
+    if (s.course) window.reloadCourse?.();
+  }
+  const viewerNote = (t) => { if ($("studioDialog").open) $("studioNote").textContent = t; };
+  const drawSaved = () => { $("studioSaved").innerHTML = (s.item.saved || []).slice(-3).map((f) => window.dajMake.fileCard(withExt(f))).join(""); };
+
+  // ---------- the viewer ----------
+  let keys = null; // what the arrow keys and space do for the item on screen
+  let playing = null; // the spoken slideshow, while it runs
+  const stopPlaying = () => { playing?.(); playing = null; };
+  const ask = (text) => { $("studioDialog").close(); $("input").value = text; $("input").focus(); $("input").dispatchEvent(new Event("input", { bubbles: true })); };
+  async function open(id) {
+    stopPlaying();
+    let item;
+    try { item = await api(`/api/studio/${id}`); } catch (e) { s.note = e.message; return render(s.course); }
+    s.item = item;
+    $("studioTitle").textContent = item.title;
+    $("studioNote").textContent = s.film && item.kind === "video" ? s.film.text : "";
+    $("studioSaves").innerHTML = SAVES[item.kind].filter((f) => s.formats.has(f) && (f !== "video" || s.speak)).map((f) => `<button type="button" class="btn btn-outline sm" data-studio-save="${f}">${f === "video" ? "🎬 Make the video file" : `Save as ${f === ".png" ? "picture" : esc(window.dajMake.nameOf(f))}`}</button>`).join("");
+    $("studioSources").innerHTML = `Made from ${item.sources.map((f) => `<button type="button" class="lec-link" data-source="${esc(f.path)}" data-place="${esc(f.place)}">${esc(f.name)}</button>`).join(", ")}. The AI can be wrong, so check anything important against your files.`;
+    drawSaved();
+    keys = null;
+    $("studioBody").className = `studio-body ${item.kind}`;
+    VIEWS[item.kind]($("studioBody"), item.data, item);
+    if (!$("studioDialog").open) $("studioDialog").showModal();
+    $("studioBody").scrollTop = 0;
+  }
+  const VIEWS = {
+    report(box, d) { box.innerHTML = `<div class="answer-body">${renderMarkdown(d.text)}</div>`; },
+    table(box, d) { box.innerHTML = `<div class="answer-body"><div class="table-wrap"><table><thead><tr>${d.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${d.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>`; },
+    infographic(box, d) { box.innerHTML = infographicSvg(d).svg; },
+    cards(box, d) {
+      let deck = d.cards.map((_, i) => i);
+      let at = 0;
+      let back = false;
+      const missed = new Set();
+      const show = () => {
+        if (at >= deck.length) {
+          box.innerHTML = `<div class="card-done"><p><b>${deck.length - missed.size} of ${deck.length}</b> known.</p><div class="study-buttons">${missed.size ? `<button type="button" class="btn btn-primary" data-do="again">Practice the ${missed.size} you missed</button>` : ""}<button type="button" class="btn btn-outline" data-do="all">Start over</button></div></div>`;
+          return box.querySelector("button").focus();
+        }
+        const c = d.cards[deck[at]];
+        box.innerHTML = `<p class="hint">Card ${at + 1} of ${deck.length}. Click the card or press space to flip it.</p><button type="button" class="flip ${back ? "back" : ""}" data-do="flip" aria-live="polite"><span class="flip-side">${back ? "Answer" : "Question"}</span><span class="flip-text">${esc(back ? c.back : c.front)}</span></button>
+          <div class="study-buttons"><button type="button" class="btn btn-ghost" data-do="prev" ${at ? "" : "disabled"}>Back</button><button type="button" class="btn btn-outline" data-do="miss">Still learning</button><button type="button" class="btn btn-primary" data-do="know">I knew it</button><button type="button" class="btn btn-ghost" data-do="shuffle">Shuffle</button></div>`;
+        box.querySelector(".flip").focus();
+      };
+      const act = { flip: () => { back = !back; }, know: () => { missed.delete(deck[at]); at++; back = false; }, miss: () => { missed.add(deck[at]); at++; back = false; }, prev: () => { at = Math.max(0, at - 1); back = false; }, all: () => { deck = d.cards.map((_, i) => i); at = 0; missed.clear(); }, again: () => { deck = [...missed]; at = 0; missed.clear(); }, shuffle: () => { for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; } at = 0; back = false; missed.clear(); } };
+      box.onclick = (e) => { const a = e.target.closest("[data-do]")?.dataset.do; if (act[a]) { act[a](); show(); } };
+      keys = (k) => { if (at >= deck.length) return false; const a = { ArrowRight: "know", ArrowLeft: "prev" }[k]; if (!a) return false; act[a](); show(); return true; };
+      show();
+    },
+    quiz(box, d) {
+      let order = d.questions.map((_, i) => i);
+      let at = 0;
+      let chosen = -1;
+      let wrong = [];
+      const show = () => {
+        if (at >= order.length) {
+          const right = order.length - wrong.length;
+          box.innerHTML = `<div class="card-done"><p class="score">${right} of ${order.length} right</p>${wrong.length ? `<p>Worth another look:</p><ul>${wrong.map((i) => `<li>${esc(d.questions[i].question)} <b>${esc(d.questions[i].choices[d.questions[i].answer])}</b></li>`).join("")}</ul>` : "<p>All of them. Nice work.</p>"}<div class="study-buttons">${wrong.length ? `<button type="button" class="btn btn-primary" data-do="again">Try the missed ones again</button>` : ""}<button type="button" class="btn btn-outline" data-do="all">Start over</button></div></div>`;
+          return;
+        }
+        const q = d.questions[order[at]];
+        box.innerHTML = `<p class="hint">Question ${at + 1} of ${order.length}</p><p class="quiz-q">${esc(q.question)}</p><div class="quiz-choices">${q.choices.map((c, i) => `<button type="button" data-choice="${i}" ${chosen >= 0 ? "disabled" : ""} class="${chosen < 0 ? "" : i === q.answer ? "right" : i === chosen ? "wrong" : ""}"><b>${"ABCD"[i]}</b><span>${esc(c)}</span>${chosen >= 0 && i === q.answer ? "<em>✓ Right answer</em>" : chosen === i ? "<em>✗ Your answer</em>" : ""}</button>`).join("")}</div>
+          ${chosen >= 0 ? `<div class="quiz-why" role="status"><b>${chosen === q.answer ? "Right." : "Not quite."}</b> ${esc(q.why)}</div><div class="study-buttons"><button type="button" class="btn btn-primary" data-do="next">${at + 1 < order.length ? "Next question" : "See your score"}</button><button type="button" class="btn btn-ghost" data-do="explain">Explain this in chat</button></div>` : ""}`;
+        box.querySelector('[data-do="next"]')?.focus();
+      };
+      const choose = (i) => { const q = d.questions[order[at]]; if (chosen >= 0 || !q?.choices[i]) return; chosen = i; if (i !== q.answer) wrong.push(order[at]); show(); };
+      box.onclick = (e) => {
+        const c = e.target.closest("[data-choice]");
+        if (c) return choose(Number(c.dataset.choice));
+        const a = e.target.closest("[data-do]")?.dataset.do;
+        if (a === "next") { at++; chosen = -1; show(); }
+        if (a === "all" || a === "again") { order = a === "all" ? d.questions.map((_, i) => i) : wrong; wrong = []; at = 0; chosen = -1; show(); }
+        if (a === "explain") { const q = d.questions[order[at]]; ask(`Explain this quiz question step by step: "${q.question}" The answer given is "${q.choices[q.answer]}". Check that it's right, and say why the other choices are wrong: ${q.choices.filter((_, i) => i !== q.answer).join("; ")}.`); }
+      };
+      keys = (k) => { const i = "abcd".indexOf(k.toLowerCase()); if (k.length === 1 && i >= 0) { choose(i); return true; } return false; };
+      show();
+    },
+    mindmap(box, d) {
+      const closed = new Set(d.branches.flatMap((b) => b.items.flatMap((i) => i.details)).length > 8 ? d.branches.flatMap((b, i) => b.items.map((_, j) => `${i}.${j}`)) : []);
+      let picked = "";
+      const node = (id) => { const [i, j, k] = id.split(".").map(Number); const b = d.branches[i]; return k !== undefined ? { label: b.items[j].details[k] } : j !== undefined ? b.items[j] : b; };
+      const show = () => {
+        const scroll = box.querySelector(".mm-scroll");
+        const [x, y] = [scroll?.scrollLeft || 0, scroll?.scrollTop || 0];
+        const n = picked && node(picked);
+        box.innerHTML = `<div class="mm-scroll">${mindmapSvg(d, closed, picked).svg}</div><div class="mm-note">${n ? `<p><b>${esc(n.label)}</b>${n.note ? ` ${esc(n.note)}` : ""}</p><button type="button" class="btn btn-outline sm" data-do="ask">Ask about this</button>` : '<p class="hint">Click a box to read about it. Click again to fold or open its branch.</p>'}</div>`;
+        box.querySelector(".mm-scroll").scrollTo(x, y);
+      };
+      const pick = (id) => {
+        if (!id || id === "r") return;
+        const has = id.split(".").length < 3 && (node(id).items || node(id).details)?.length;
+        if (has && (picked === id || closed.has(id))) { if (closed.has(id)) closed.delete(id); else closed.add(id); }
+        picked = id;
+        show();
+        box.querySelector(`[data-node="${id}"]`)?.focus();
+      };
+      const middle = () => { const m = box.querySelector(".mm-scroll"); m.scrollTop = (m.scrollHeight - m.clientHeight) / 2; }; // start at the main subject
+      box.onclick = (e) => { if (e.target.closest('[data-do="ask"]')) return ask(`Explain "${node(picked).label}" in ${d.title}, using my class files, with a simple example.`); pick(e.target.closest("[data-node]")?.dataset.node); };
+      box.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { const id = e.target.closest?.("[data-node]")?.dataset.node; if (id) { e.preventDefault(); pick(id); } } };
+      show();
+      requestAnimationFrame(middle);
+    },
+    slides: (box, d, item) => slideshow(box, d, item),
+    video: (box, d, item) => slideshow(box, d, item),
+  };
+  function slideshow(box, d, item) {
+    let at = 0;
+    box.innerHTML = `<canvas class="slide" role="img" tabindex="0"></canvas><div class="slide-bar"><button type="button" class="btn btn-outline sm" data-do="prev">Back</button><span class="hint" data-count></span><button type="button" class="btn btn-outline sm" data-do="next">Next</button>${s.speak ? '<button type="button" class="btn btn-primary sm" data-do="play">▶ Play with voice</button>' : ""}</div><p class="slide-notes"></p>`;
+    const canvas = box.querySelector("canvas");
+    const last = d.slides.length;
+    const show = () => {
+      drawSlide(canvas, d, at, { subtitle: courseLabel(item.course) });
+      const t = d.slides[at - 1];
+      canvas.setAttribute("aria-label", t ? `${t.title}. ${t.bullets.join(". ")}` : d.title);
+      box.querySelector("[data-count]").textContent = `${at + 1} of ${last + 1}`;
+      box.querySelector(".slide-notes").textContent = t?.notes || "";
+      box.querySelector('[data-do="prev"]').disabled = at === 0;
+      box.querySelector('[data-do="next"]').disabled = at === last;
+    };
+    const go = (n) => { at = Math.max(0, Math.min(last, n)); show(); };
+    async function play() {
+      const b = box.querySelector('[data-do="play"]');
+      const ctx = new AudioContext();
+      let on = true;
+      playing = () => { on = false; ctx.close().catch(() => {}); if (b.isConnected) b.textContent = "▶ Play with voice"; };
+      b.textContent = "■ Stop";
+      try {
+        await ctx.resume();
+        for (let n = at === last ? 0 : at; n <= last && on; n++) {
+          go(n);
+          const one = n ? { title: "", subtitle: "", slides: [d.slides[n - 1]] } : { title: d.title, subtitle: d.subtitle, slides: [] };
+          const sounds = (await speakSlides(one, ctx, () => {}, () => !on)).flat();
+          for (const buffer of sounds) { if (!on) break; await new Promise((ok) => { const src = ctx.createBufferSource(); src.buffer = buffer; src.connect(ctx.destination); src.onended = ok; src.start(); const wait = setInterval(() => { if (!on) { clearInterval(wait); ok(); } }, 200); src.addEventListener("ended", () => clearInterval(wait)); }); }
+        }
+      } catch (e) { if (on && e.name !== "AbortError") viewerNote(`⚠️ ${e.message}`); }
+      if (on) stopPlaying();
+    }
+    box.onclick = (e) => {
+      const a = e.target.closest("[data-do]")?.dataset.do;
+      if (a === "play") { if (playing) stopPlaying(); else play(); return; }
+      if (a || e.target === canvas) { stopPlaying(); go(at + (a === "prev" ? -1 : 1)); }
+    };
+    keys = (k) => { const step = { ArrowRight: 1, ArrowLeft: -1 }[k]; if (!step) return false; stopPlaying(); go(at + step); return true; };
+    show();
+  }
+
+  $("studioDialog").addEventListener("keydown", (e) => { if (!e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && keys?.(e.key)) e.preventDefault(); });
+  $("studioDialog").addEventListener("close", () => { if ($("studioDialog").open) return; /* already showing the next one */ stopPlaying(); keys = null; const box = $("studioBody"); box.onclick = box.onkeydown = null; box.replaceChildren(); s.item = null; });
+  $("studioClose").addEventListener("click", () => $("studioDialog").close());
+  $("studioRemove").addEventListener("click", async () => {
+    if (!s.item || !confirm(`Delete "${s.item.title}" from the Studio? Files you saved from it stay where they are.`)) return;
+    await api("/api/studio/remove", { method: "POST", body: JSON.stringify({ id: s.item.id }) }).catch((e) => alert(e.message));
+    $("studioDialog").close();
+    render(s.course);
+  });
+  $("studioSaves").addEventListener("click", (e) => { const f = e.target.closest("[data-studio-save]")?.dataset.studioSave; if (f) saveItem(f); });
+  $("studioSources").addEventListener("click", (e) => { const b = e.target.closest("[data-source]"); if (b) { $("studioDialog").close(); previewFile(b.dataset.source, false, b.dataset.place); } });
+
+  window.dajStudio = { render, items: () => s.items };
+})();

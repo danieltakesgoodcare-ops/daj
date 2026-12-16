@@ -191,7 +191,7 @@ function tidy(netlist) {
 async function simulateText(netlist, options) {
   const { title, lines, left } = tidy(netlist);
   const result = await run([`* ${title.replace(/[^\x20-\x7e]/g, " ")}`, ...lines, ".end"].join("\n"), options);
-  const first = result.plots[0];
+  const first = result.plots.find((x) => x.vars.length);
   const problem = `DAJ couldn't run this netlist${result.errors.length ? ` (the simulator said: ${result.errors.slice(0, 3).join("; ").slice(0, 400)})` : ""}.${left.length ? ` It needs other files DAJ doesn't have: ${left.join(", ")}` : ""}`;
   if (!first) return { ok: false, text: problem, result };
   const nets = [...new Set(wiresOf(first))].map((n) => ({ node: n, label: n }));

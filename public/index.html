@@ -152,6 +152,15 @@
   </dialog>
 
   <!-- Dialog: rename or move a chat -->
+  <dialog id="studioDialog" aria-labelledby="studioTitle">
+    <div class="studio-head"><h2 id="studioTitle"></h2><button type="button" id="studioClose" class="btn btn-ghost sm">Close</button></div>
+    <div id="studioBody" class="studio-body"></div>
+    <div class="studio-foot"><span id="studioSaves" class="study-buttons"></span><button type="button" id="studioRemove" class="btn btn-ghost sm">Delete</button></div>
+    <p id="studioNote" class="hint" role="status"></p>
+    <div id="studioSaved"></div>
+    <p id="studioSources" class="hint"></p>
+  </dialog>
+
   <dialog id="chatDialog" aria-labelledby="chatTitle">
     <form id="chatForm">
       <h2 id="chatTitle">Rename or move chat</h2>
@@ -170,7 +179,7 @@
       <label>Pack name <input id="shareName" type="text" maxlength="120" /></label>
       <label>Your name (optional) <input id="shareFrom" type="text" maxlength="60" placeholder="Shown to people who open it" /></label>
       <label>A note (optional) <input id="shareNote" type="text" maxlength="600" placeholder="Such as: made for exam 2" /></label>
-      <h3>Chats</h3><div id="shareChats" class="share-list"></div>
+      <h3>Chats and Studio</h3><div id="shareChats" class="share-list"></div>
       <h3>Notes I wrote myself</h3><div id="shareNotes" class="share-list"></div>
       <label class="share-promise"><input id="sharePromise" type="checkbox" /> Everything I'm sharing is my own work or made by DAJ for me. No slides, answer keys, tests, or other people's notes or work.</label>
       <p id="shareStatus" class="hint" role="status"></p>
@@ -281,6 +290,8 @@
   <script src="/markdown.js"></script>
   <script src="/app.js"></script>
   <script src="/circuits.js"></script>
+  <script src="/make.js"></script>
+  <script src="/studio.js"></script>
   <script src="/voice.js"></script>
   <script src="/online.js"></script>
   <script src="/models.js"></script>

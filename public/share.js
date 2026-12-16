@@ -15,6 +15,8 @@
     const chats = state.chats.filter((c) => c.course === v.code);
     $("shareChats").innerHTML = chats.length ? chats.map((c) => `<label><input type="checkbox" data-chat="${esc(c.id)}" /> ${esc(c.title || "Untitled chat")}</label>`).join("")
       : `<p class="hint">No chats in this class yet. Try a study guide, flashcards or a practice quiz first.</p>`;
+    const made = window.dajStudio?.items() || [];
+    if (made.length) $("shareChats").insertAdjacentHTML("beforeend", made.map((i) => `<label><input type="checkbox" data-made-item="${esc(i.id)}" /> ${esc(i.title)} <span class="hint">${esc(i.label)}</span></label>`).join(""));
     // Only text files in a Notes folder are offered, and none are ticked: you choose the ones you wrote.
     const notes = (v.mine || []).filter((f) => /(^|\/)notes\//i.test(f.path) && /\.(txt|md|docx|rtf|odt)$/i.test(f.path));
     $("shareNotes").innerHTML = notes.length ? notes.map((f) => `<label><input type="checkbox" data-note="${esc(f.path)}" /> ${esc(f.name)}</label>`).join("")
@@ -38,12 +40,14 @@
     e.preventDefault();
     const chats = [...document.querySelectorAll("#shareChats [data-chat]:checked")].map((x) => x.dataset.chat);
     const notes = [...document.querySelectorAll("#shareNotes [data-note]:checked")].map((x) => x.dataset.note);
-    if (!chats.length && !notes.length) return status("Tick at least one chat or note.");
+    const made = [...document.querySelectorAll("#shareChats [data-made-item]:checked")].map((x) => x.dataset.madeItem);
+    if (!chats.length && !notes.length && !made.length) return status("Tick at least one chat or note.");
     if (!$("sharePromise").checked) return status("Tick the box to say it's all your own work or made by DAJ for you.");
     status("Making the pack…");
     try {
       const items = [];
       for (const id of chats) items.push(await chatText(id));
+      for (const id of made) { const i = await api(`/api/studio/${id}`); items.push({ kind: "chat", title: i.title, text: i.markdown }); }
       for (const p of notes) { const f = await api(`/api/file?path=${encodeURIComponent(p)}&place=organized`); items.push({ kind: "note", title: f.name.replace(/\.[^.]+$/, ""), text: f.text }); }
       localStorage.setItem("daj.shareFrom", $("shareFrom").value.trim());
       const pack = await api("/api/shared/make", { method: "POST", body: JSON.stringify({ title: $("shareName").value, from: $("shareFrom").value, note: $("shareNote").value, course: { code: info.code, name: info.name }, items }) });

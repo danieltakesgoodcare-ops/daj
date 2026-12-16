@@ -71,12 +71,7 @@
     const isProject = view.classes.find((c) => c.code === v.code)?.project;
     panel.innerHTML = `<div class="course-head"><b>${esc(courseLabel(v.code))} files</b><button class="btn btn-ghost sm" data-refresh>Refresh</button></div>
       ${isProject ? "" : `<div class="course-head"><h3>Due dates</h3><button class="btn btn-ghost sm" data-due-add>Add</button></div><div id="courseDue"></div>`}
-      <h3>Study tools</h3>
-      <div class="study-tools">
-        <input id="studyTopic" type="text" placeholder="Topic (optional), such as trusses" aria-label="Topic for the study tools" />
-        <div class="study-buttons"><button class="btn btn-outline sm" data-study="guide">📘 Study guide</button><button class="btn btn-outline sm" data-study="cards">🃏 Flashcards</button><button class="btn btn-outline sm" data-study="quiz">❓ Practice quiz</button><button class="btn btn-outline sm" data-study="audio">🎧 Audio overview</button></div>
-        <p class="hint">Made from ${esc(courseLabel(v.code))}'s files, in a new chat. Leave the topic empty to cover everything. The audio overview is read by DAJ's voice and saved in the class folder.</p>
-      </div>
+      <div id="studioPanel"></div>
       ${isProject ? "" : `<details class="other-ai"><summary>Use these files in other AI tools</summary>
         <p class="hint">Want ${esc(courseLabel(v.code))}'s files in NotebookLM, Perplexity, ChatGPT, Claude, Codex or Gemini too? Add this class's folder there yourself. It's optional; DAJ's own chats already read these files.</p>
         <div class="study-buttons"><button class="btn btn-outline sm" data-class-folder>📂 Show the class folder</button><a class="btn btn-ghost sm" href="https://danieltakesgoodcare-ops.github.io/daj/diy.html" target="_blank" rel="noopener">How to add it to each AI tool</a></div>
@@ -92,6 +87,7 @@
     renderLists();
     renderShared();
     renderDue();
+    window.dajStudio?.render(v.code);
   }
 
   // ---------- due dates (from Halo, Canvas or a calendar file; see calendar.js) ----------
@@ -253,8 +249,6 @@
   $("allChats").addEventListener("click", () => { if (state.current?.course) state.current = null; renderMessages(); window.setCourse(""); });
   panel.addEventListener("click", (e) => {
     if (e.target.closest("[data-refresh]")) return load(state.course);
-    const tool = e.target.closest("[data-study]");
-    if (tool) return window.startStudy(tool.dataset.study, $("studyTopic")?.value);
     if (e.target.closest("[data-class-folder]")) {
       api("/api/course/folder", { method: "POST", body: JSON.stringify({ code: state.course, show: true }) }).then((r) => {
         $("classFolderNote").textContent = !r.exists ? "This class has no folder yet. Sort some files for it first." : `It's here: ${r.folder}${r.driveCopy ? `. Its Google Drive copy is ${r.driveCopy}` : ""}`;

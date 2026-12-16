@@ -17,6 +17,7 @@ const SYSTEM_PROMPT = [
   "Use those parts when they help, and name the file you used. You have only read the files whose text is given; for the others you know only the name.",
   "If the files don't cover the question, say so, then help from general knowledge.",
 ].join(" ");
+const ENGINEERING_WORDS = /\b(op[- ]?amps?|transistors?|mosfets?|bjts?|diodes?|rectifiers?|capacitors?|inductors?|impedance|thevenin|norton|kirchhoff|kvl|kcl|bode|cutoff frequency|transfer function|laplace|fourier|convolution|duty cycle|pwm|flip[- ]flops?|karnaugh|k-map|multisim|ltspice|netlist|solidworks|simulink|matlab|mplab|atmega\w*|microcontrollers?|avr|assembly code)\b/i;
 // Added when a circuit, part, model or project is part of the question, or it reads like an engineering problem.
 const ENGINEERING_PROMPT = [
   "This is engineering work. Text from Multisim, SolidWorks, MATLAB, Simulink, MPLAB X and LabVIEW files is DAJ's own description of the file, made on this computer.",
@@ -117,12 +118,13 @@ function isEngineering(messages) {
   const last = messages.findLast((m) => m.role === "user");
   if (!last) return false;
   const files = messages.filter((m) => m.role === "user").flatMap((m) => [...(m.files || []), ...(m === last ? m.context?.files || [] : [])]);
-  return files.some((f) => types.engineering.includes(extOf(f.name)) || /^MPLAB X project|\[From the MPLAB X project/.test(f.text || "")) || ["engineering", "physics"].includes(window.dajAuto.kindOf(last.content));
+  return files.some((f) => types.engineering.includes(extOf(f.name)) || /^MPLAB X project|\[From the MPLAB X project/.test(f.text || "")) || ["engineering", "physics"].includes(window.dajAuto.kindOf(last.content)) || ENGINEERING_WORDS.test(last.content);
 }
 /** Build the exact messages array for one model, using that model's own earlier answers. */
 function wireFor(model, messages) {
   const base = isOnline(model) ? SYSTEM_PROMPT.replace(" a local research and project assistant running on the user's own computer.", " a research and project assistant.") : SYSTEM_PROMPT;
-  const wire = [{ role: "system", content: isEngineering(messages) ? `${base} ${ENGINEERING_PROMPT}` : base }];
+  const making = messages.findLast((m) => m.role === "user")?.make; // the newest message asks for a file (make.js)
+  const wire = [{ role: "system", content: [base, isEngineering(messages) && ENGINEERING_PROMPT, making && window.dajMake.PROMPTS[making]].filter(Boolean).join(" ") }];
   const last = messages.findLast((m) => m.role === "user");
   for (const m of messages) {
     if (m.role === "user") {
@@ -374,11 +376,9 @@ function contextHtml(m, mi) {
 }
 const courseLabel = (code) => (code === "@*" ? "General inquiries" : String(code).startsWith("@") ? String(code).slice(1) : String(code));
 
-// ---------- study tools (on each class page): study guide, flashcards, practice quiz, audio overview ----------
+// ---------- the study tools that write in chat: study guide and audio overview. studio.js has the others ----------
 const STUDY = {
   guide: (c, t) => `Make a study guide for ${c}${t ? `, on ${t}` : ""}, from my class files. Include the main ideas in order, key terms with short definitions, important formulas or steps, and one worked example if my files have one. Use headings and short lists. Only use what's in my files, and say which file each part comes from.`,
-  cards: (c, t) => `Make 15 flashcards for ${c}${t ? `, on ${t}` : ""}, from my class files. Write each one as two lines: "**Q:** question" then "A: answer". Keep answers short. Cover the most important ideas, terms and formulas in my files.`,
-  quiz: (c, t) => `Make a 10-question practice quiz for ${c}${t ? `, on ${t}` : ""}, from my class files. Use multiple choice with options A to D, and mix easy and hard questions. Don't show the answers next to the questions: put an "Answer key" at the very end, with one line explaining each answer, so I can test myself first.`,
   audio: (c, t) => `Write an audio overview of ${c}${t ? `, on ${t}` : ""}, from my class files: a friendly script for one narrator that takes about three minutes to read aloud. Write only the words to be spoken: no headings, lists, symbols, tables or links, and say formulas in words. Start with what it's about, explain the key ideas in a sensible order with a simple example, and end with a short recap.`,
 };
 /** A study tool button: start a new chat in this class with the tool's request. With no topic, DAJ reads a little of every file. */
@@ -460,8 +460,8 @@ function answerHtml(a, label, key, isComparison = false) {
   const stateLabel = { waiting: "waiting…", streaming: "writing…", done: "", stopped: "stopped", error: "error" }[a.state] || "";
   const body = a.state === "error" ? esc(a.error || "Something went wrong.") : a.content ? renderMarkdown(a.content) : `<span class="hint">${a.state === "waiting" ? "Waiting for its turn…" : a.state === "streaming" && a.thinking ? "Thinking it through first. This takes a little longer…" : ""}</span>`;
   return `<div class="answer ${a.state === "error" ? "error" : ""} ${isComparison ? "comparison" : ""}">
-    <div class="answer-head"><span>${esc(label)} · <b>${esc(modelName(a.model))}</b></span><span>${stateLabel}${a.state === "done" && a.content ? `<button class="lec-link" data-copy="${key}" title="Copy this answer. It keeps its headings and lists when you paste into Word or Google Docs.">Copy</button>` : ""}${window.voice?.button(a, key) || ""}</span></div>
-    <div class="answer-body">${body}</div>${window.dajCircuits?.html(a, key) || ""}${audioHtml(a)}${a.auto ? `<p class="hint">${esc(a.auto)}</p>` : ""}</div>`;
+    <div class="answer-head"><span>${esc(label)} · <b>${esc(modelName(a.model))}</b></span><span>${stateLabel}${a.state === "done" && a.content ? `<button class="lec-link" data-copy="${key}" title="Copy this answer. It keeps its headings and lists when you paste into Word or Google Docs.">Copy</button>${window.dajMake?.headButton(a, key) || ""}` : ""}${window.voice?.button(a, key) || ""}</span></div>
+    <div class="answer-body">${body}</div>${window.dajMake?.html(a, key) || ""}${window.dajCircuits?.html(a, key) || ""}${audioHtml(a)}${a.auto ? `<p class="hint">${esc(a.auto)}</p>` : ""}</div>`;
 }
 /** Copy an answer as formatted text (for Word and Docs) and as plain text (for everything else). */
 $("messages").addEventListener("click", async (e) => {
@@ -610,7 +610,8 @@ async function sendMessage(toAi = false) {
   const study = state.study; // a study tool started this message (see startStudy)
   state.study = null;
   const now = startChat(text);
-  const user = { id: uid(), role: "user", content: text, files: state.attachments, createdAt: now, ...(far ? { sentTo: far.id } : {}) };
+  const make = study ? "" : window.dajMake.wants(text);
+  const user = { id: uid(), role: "user", content: text, files: state.attachments, createdAt: now, ...(far ? { sentTo: far.id } : {}), ...(make ? { make } : {}) };
   const chat = state.answering = state.current;
   const history = [...chat.messages, user];
   const assistant = { id: uid(), role: "assistant", council: !!state.settings.councilOn && !far, answers: auto ? [{ model: auto.model, auto: auto.note, content: "", state: "waiting", error: null }] : t.map((m) => ({ model: m, content: "", state: "waiting", error: null })), comparison: null, createdAt: now };
@@ -649,6 +650,7 @@ async function sendMessage(toAi = false) {
   renderMessages();
   if (study?.kind === "audio" && assistant.answers[0]?.state === "done") makeAudio(chat, assistant.answers[0], study).catch(() => {});
   else window.voice?.answered(chat, assistant);
+  if (make) window.dajMake.after(chat, assistant, make, text).catch(() => {});
   const answered = assistant.answers.findLast((a) => a.state === "done");
   // Names always come from the local AI, so they never use up online messages.
   const namer = answered && (isOnline(answered.model) ? state.status.ok && state.settings.model : answered.model);
