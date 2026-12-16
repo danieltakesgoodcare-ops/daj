@@ -755,7 +755,7 @@ async function handleApi(req, res, url) {
   if (p === "/api/course" && req.method === "GET") return send(res, 200, await courses.view(url.searchParams.get("code")));
   if (p === "/api/course/examples" && req.method === "POST") {
     const body = await readBody(req);
-    const classes = await courses.withExamples(body.code, body.folder);
+    const classes = await courses.withExamples(body.code, body);
     await writeJsonAtomic(ORGANIZER_FILE, organizer.normalizeConfig({ classes }, await readOrganizer()));
     return send(res, 200, await courses.view(body.code));
   }

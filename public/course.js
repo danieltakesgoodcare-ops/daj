@@ -81,7 +81,9 @@
       <input id="courseFilter" type="search" placeholder="Filter by name" aria-label="Filter files by name" value="${esc(view.filter)}" />
       <h3>My files <span class="hint">${v.mineTotal}</span></h3><div id="courseMine"></div>
       <h3>Examples <span class="hint">${v.examplesTotal}</span></h3>
-      ${v.hasReference && !v.whole ? `<select id="courseFolder" aria-label="Where this course's examples are"><option value="">Match by course name</option>${[...new Set([...v.folders, v.examplesFolder])].filter(Boolean).map((f) => `<option value="${esc(f)}" ${f === v.examplesFolder ? "selected" : ""}>${esc(f)}</option>`).join("")}</select>` : ""}
+      ${v.hasReference && !v.whole ? `<select id="courseFolder" aria-label="Where this course's examples are"><option value="">Match by course name</option>${[...new Set([...v.folders, v.examplesFolder])].filter(Boolean).map((f) => `<option value="${esc(f)}" ${f === v.examplesFolder ? "selected" : ""}>${esc(f)}</option>`).join("")}</select>
+      <div class="also-use">${v.also.map((f) => `<span>📁 ${esc(f.split("/").slice(-2).join(" › "))}<button type="button" data-also-remove="${esc(f)}" aria-label="Stop using ${esc(f)}" title="Stop using this folder here">✕</button></span>`).join("")}
+        <select id="courseAlso" aria-label="Also use another reference folder for this class"><option value="">Also use another folder…</option>${v.folders.filter((f) => !v.also.includes(f)).map((f) => `<option value="${esc(f)}">${esc(f)}</option>`).join("")}</select></div>` : ""}
       <div id="courseExamples"></div>
       ${v.truncated || v.mineTotal > v.mine.length || v.examplesTotal > v.examples.length ? `<p class="hint">There are too many files to list them all. You can still ask for one by name in chat.</p>` : ""}`;
     renderLists();
@@ -255,6 +257,8 @@
       }).catch((err) => { $("classFolderNote").textContent = err.message; });
       return;
     }
+    const drop = e.target.closest("[data-also-remove]")?.dataset.alsoRemove;
+    if (drop) return setExamples({ also: view.info.also.filter((f) => f !== drop) });
     if (e.target.closest("[data-due-add]")) return openDue();
     if (e.target.closest("[data-share-make]")) return window.openShare?.(view.info);
     if (e.target.closest("[data-share-open]")) return window.openPack?.(state.course);
@@ -265,13 +269,16 @@
     if (f) previewFile(f.dataset.open, f.dataset.picture !== undefined, f.dataset.place);
   });
   panel.addEventListener("input", (e) => { if (e.target.id === "courseFilter") { view.filter = e.target.value; renderLists(); } });
-  panel.addEventListener("change", async (e) => {
-    if (e.target.id !== "courseFolder") return;
+  async function setExamples(change) {
     const code = state.course;
     try {
-      const info = await api("/api/course/examples", { method: "POST", body: JSON.stringify({ code, folder: e.target.value }) });
+      const info = await api("/api/course/examples", { method: "POST", body: JSON.stringify({ code, ...change }) });
       if (state.course === code) { view.info = info; renderPanel(); }
     } catch (err) { alert(err.message); renderPanel(); }
+  }
+  panel.addEventListener("change", (e) => {
+    if (e.target.id === "courseFolder") setExamples({ folder: e.target.value });
+    if (e.target.id === "courseAlso" && e.target.value) setExamples({ also: [...view.info.also, e.target.value] });
   });
   // Coming back to chat after organizing or recording: the course may have new files.
   document.addEventListener("daj-screen", (e) => { if (!e.detail && state.course) load(state.course); });

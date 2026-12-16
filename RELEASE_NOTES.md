@@ -8,6 +8,7 @@ Version 0.3.0 reads Multisim, SolidWorks, MATLAB and MPLAB X files and simulates
 - **Thinks first:** on engineering questions, the AI on your computer works the problem out before it answers. It takes longer.
 - **Studio:** each class page now has a video overview, flashcards that flip, a quiz that keeps score, a mind map, a slide deck, an infographic, a data table and reports, next to the study guide and audio overview. Save them as files, or put them in a study pack.
 - **Files from chat:** ask for a Word document, PowerPoint, Excel workbook, PDF, MATLAB script, SPICE circuit or other code, and DAJ saves it with the class. Every answer also has **Save as**.
+- **Use any folder for any class:** on a class page, under **Examples**, pick **Also use another folder**, such as your MATLAB or MPLAB X folder, and that class's chat reads it too.
 - **Your own folders inside a class:** DAJ sorts into the folders you already have in a class folder, and a week number in a filename beats the date.
 - DAJ can't draw a SolidWorks part or a finished Multisim schematic. The AI can be wrong, so check its work.
 

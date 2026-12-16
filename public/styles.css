@@ -474,3 +474,10 @@ body.dropping::after { content: "Drop files here"; position: fixed; inset: 12px;
 canvas.slide { display: block; width: 100%; max-width: 100%; max-height: 54vh; object-fit: contain; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
 .slide-bar { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0; }
 .slide-notes { margin: 0; white-space: pre-wrap; }
+
+/* Extra reference folders a class uses, such as your MATLAB folder */
+.also-use { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.also-use span { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; font-size: 12px; background: var(--accent); border-radius: 8px; padding: 3px 4px 3px 8px; }
+.also-use button { font: inherit; color: var(--muted); background: none; border: 0; padding: 2px 6px; cursor: pointer; }
+.also-use button:hover { color: var(--text); }
+.also-use select { width: 100%; }

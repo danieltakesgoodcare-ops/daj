@@ -56,7 +56,13 @@ function createCourses({ getConfig, shared = null }) {
 
   /** Examples are the files in the folder you picked for this class or, if you haven't, those with its code, name, or a nickname in their path or in the name of their reference folder. */
   function examplesFor(cls, files) {
-    if (cls.examples) return files.filter((f) => `${f.label ? `${f.label}/` : ""}${f.path}`.toLowerCase().startsWith(`${cls.examples.toLowerCase()}/`));
+    const inside = (folder) => (f) => `${f.label ? `${f.label}/` : ""}${f.path}`.toLowerCase().startsWith(`${folder.toLowerCase()}/`);
+    const more = (cls.also || []).map(inside); // such as your MATLAB folder, for a class whose name isn't on it
+    const named = new Set(namedFor(cls, files, inside));
+    return more.length ? files.filter((f) => named.has(f) || more.some((fits) => fits(f))) : [...named];
+  }
+  function namedFor(cls, files, inside) {
+    if (cls.examples) return files.filter(inside(cls.examples));
     const code = organizer.courseRegex(cls.code);
     const names = [cls.name, ...String(cls.aka || "").split(",")].map((n) => organizer.words(n)).filter((n, i) => n.trim().length >= (i ? 2 : 5));
     const fits = (text) => { const where = organizer.words(text); return !!code?.test(text) || names.some((n) => where.includes(n)); };
@@ -117,9 +123,10 @@ function createCourses({ getConfig, shared = null }) {
     const found = await gather(config, group);
     const show = (files, group) => files.slice(0, MAX_SHOWN).map((f) => ({ path: f.path, place: f.place || "organized", name: path.basename(f.full), group: group(f.path.split("/").slice(0, -1), f), size: f.size, picture: hasPicture(f.full) })).sort(byPath);
     const folders = new Set();
+    for (const r of found.roots) if (r.label && group.cls) folders.add(r.label);
     for (const f of found.all.files) { const parts = [f.label, ...f.path.split("/").slice(0, -1)].filter(Boolean); for (let i = f.label ? 2 : 1; i <= Math.min(parts.length, 4); i++) folders.add(parts.slice(0, i).join("/")); }
     return {
-      code, name: group.name, semester: group.semester, whole: !!group.whole, older: !!group.cls?.semester, hasReference: found.hasReference, examplesFolder: group.cls?.examples || "",
+      code, name: group.name, semester: group.semester, whole: !!group.whole, older: !!group.cls?.semester, hasReference: found.hasReference, examplesFolder: group.cls?.examples || "", also: group.cls?.also || [],
       folders: group.cls ? [...folders].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).slice(0, 500) : [],
       mine: show(found.own.files, (dirs, f) => dirs.slice(f.depth, f.depth + (group.whole ? 2 : 1)).join(" / ") || "Other"),
       examples: show(found.examples, (dirs, f) => [f.label, ...dirs].filter(Boolean).join(" / ") || "Examples"),
@@ -214,17 +221,21 @@ function createCourses({ getConfig, shared = null }) {
   }
 
   /** Check a folder picked for a class's examples, in any reference folder. Returns the changed class list. */
-  async function withExamples(code, folder) {
+  async function withExamples(code, what) {
+    const { folder, also } = typeof what === "string" ? { folder: what } : what || {};
     const config = await getConfig();
     groupOf(config, code);
-    const clean = String(folder || "").split(path.sep).join("/");
-    if (clean) {
-      const { roots } = await gather(config, null);
-      const root = roots.find((r) => r.label && clean.startsWith(`${r.label}/`)) || roots.find((r) => !r.label);
+    const tidy = (f) => String(f || "").split(path.sep).join("/").replace(/\/+$/, "");
+    const picked = Array.isArray(also) ? [...new Set(also.map(tidy).filter(Boolean))].slice(0, 12) : [tidy(folder)].filter(Boolean);
+    const { roots } = picked.length ? await gather(config, null) : { roots: [] };
+    const before = config.classes.find((c) => c.code === code).also || [];
+    for (const clean of picked) {
+      if (Array.isArray(also) && before.includes(clean)) continue; // one that was moved or is offline can stay
+      const root = roots.find((r) => r.label && `${clean}/`.startsWith(`${r.label}/`)) || roots.find((r) => !r.label);
       const dir = root && (await realDir(path.resolve(root.root, root.label ? clean.slice(root.label.length + 1) : clean)));
-      if (!dir || dir === root.root || !organizer.within(dir, root.root)) throw fail("Pick a folder inside one of your reference folders.");
+      if (!dir || !organizer.within(dir, root.root) || (dir === root.root && !(root.label && Array.isArray(also)))) throw fail("Pick a folder inside one of your reference folders.");
     }
-    return config.classes.map((c) => (c.code === code ? { ...c, examples: clean } : c));
+    return config.classes.map((c) => (c.code !== code ? c : Array.isArray(also) ? { ...c, also: picked } : { ...c, examples: picked[0] || "" }));
   }
 
   return { view, locate, context, copyExamples, withExamples, examplesFor, gather, placesOf, rootOf, groupOf };

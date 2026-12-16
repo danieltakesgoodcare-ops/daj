@@ -169,3 +169,28 @@ test("a class folder you made in the destination is read and used, next to DAJ's
   put("out/MAT-154", "x");
   assert.deepEqual(o.foldersFor(s.config, "MAT-154"), [["Fall", "MAT-154"]]);
 });
+
+test("a class can also use folders that aren't named after it", async (t) => {
+  const { at, put, s, courses } = setup(t);
+  put("tools/MATLAB/General/plot.m", "x");
+  put("tools/MATLAB/Linear/eig.m", "x");
+  put("ref/STG 242/lab.txt", "x");
+  put("ref/CAD/part.txt", "x");
+  s.config = o.normalizeConfig({ references: [at("tools", "MATLAB")] }, s.config);
+  const names = async (code) => (await courses.view(code)).examples.map((f) => f.name).sort();
+  const set = async (code, change) => { s.config = o.normalizeConfig({ classes: await courses.withExamples(code, change) }, s.config); };
+  assert.deepEqual(await names("STG-242"), ["lab.txt"]);
+  assert.ok((await courses.view("STG-242")).folders.includes("MATLAB")); // a whole reference folder can be picked
+  await set("STG-242", { also: ["MATLAB", "CAD"] });
+  assert.deepEqual(await names("STG-242"), ["eig.m", "lab.txt", "part.txt", "plot.m"]);
+  assert.deepEqual(await names("MAT-154"), []);
+  await set("MAT-154", { also: ["MATLAB/Linear"] });
+  assert.deepEqual(await names("MAT-154"), ["eig.m"]);
+  // Saving the class list elsewhere keeps them, and so does setting the main folder. An empty list clears them.
+  s.config = o.normalizeConfig({ classes: s.config.classes.map(({ also, ...c }) => c) }, s.config);
+  await set("STG-242", { folder: "STG 242" });
+  assert.deepEqual((await courses.view("STG-242")).also, ["MATLAB", "CAD"]);
+  await set("STG-242", { also: [] });
+  assert.deepEqual(await names("STG-242"), ["lab.txt"]);
+  for (const bad of ["..", "../out", ".", "MATLAB/../../out", "missing"]) await assert.rejects(courses.withExamples("MAT-154", { also: [bad] }), /inside one of your reference/, bad);
+});

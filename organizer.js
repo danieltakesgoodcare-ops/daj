@@ -185,7 +185,9 @@ function normalizeClass(c) {
   const aka = [...new Set(String((c && c.aka) || "").slice(0, 200).split(",").map((s) => s.trim()).filter((s) => words(s).trim().length > 1))].join(", "); // other names, such as a nickname
   const also = aka ? { aka } : {};
   const examples = typeof c.examples === "string" && c.examples ? { examples: c.examples.replace(/\\/g, "/").slice(0, 500) } : {}; // a folder inside the reference folder
-  if (c.project) return { code, name: String(c.name || "").trim().slice(0, 100), days: [], start: "", end: "", project: true, ...also, ...examples };
+  const folders = Array.isArray(c.also) ? c.also.filter((f) => typeof f === "string" && f.trim()).map((f) => f.trim().replace(/\\/g, "/").slice(0, 500)).slice(0, 12) : [];
+  const more = folders.length ? { also: folders } : {}; // more folders inside the reference folders, on top of those named after the class
+  if (c.project) return { code, name: String(c.name || "").trim().slice(0, 100), days: [], start: "", end: "", project: true, ...also, ...examples, ...more };
   const semester = cleanName(c.semester);
   return {
     code,
@@ -196,6 +198,7 @@ function normalizeClass(c) {
     ...(semester ? { semester } : {}),
     ...also,
     ...examples,
+    ...more,
   };
 }
 
@@ -206,7 +209,7 @@ function normalizeConfig(body, current = DEFAULT_CONFIG) {
   }
   const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
   const folders = (list, main) => list.filter((s) => typeof s === "string").map((s) => s.trim().replace(/^"(.*)"$/, "$1")).filter(Boolean)
-    .filter((s, i, all) => !same(s, main || ".") && all.findIndex((x) => same(x, s)) === i).slice(0, 20);
+    .filter((s, i, all) => !same(s, main || ".") && all.findIndex((x) => same(x, s)) === i).slice(0, 40);
   if (Array.isArray(body.sources)) next.sources = folders(body.sources, next.inbox);
   if (Array.isArray(body.references)) next.references = folders(body.references, next.reference);
   // A reference folder is only read, so it can't also be a folder to organize.
@@ -232,6 +235,7 @@ function normalizeConfig(body, current = DEFAULT_CONFIG) {
     for (const c of next.classes) {
       const old = (current.classes || []).find((x) => x.code === c.code);
       if (old?.examples && !body.classes.some((x) => x && "examples" in x && normalizeClass(x)?.code === c.code)) c.examples = old.examples;
+      if (old?.also && !body.classes.some((x) => x && "also" in x && normalizeClass(x)?.code === c.code)) c.also = old.also;
     }
     const seen = new Set();
     for (const c of next.classes) {
