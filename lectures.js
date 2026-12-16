@@ -129,6 +129,7 @@ async function textOf(f) {
     if (texts.size > 4000) { texts.clear(); emptyAt.clear(); }
     const saved = cacheDir && path.join(cacheDir, crypto.createHash("sha1").update(key).digest("hex") + ".txt");
     let text = saved ? await fsp.readFile(saved, "utf8").catch(() => null) : null;
+    if (text === "" && ext === ".pdf") text = null; // 0.3.0 kept "" for scans: read again, so a scan read since shows up
     if (text === null) {
       const read = isDoc ? extractFile(f.full, { maxPages: 60, maxChars: 80000 }).then((r) => r.text) : readPlain(f.full).then((t) => t.slice(0, 80000));
       text = await read.catch(() => "");

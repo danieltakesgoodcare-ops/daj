@@ -68,6 +68,10 @@ test("once a scan is read, attaching it, Find files and class chats get its text
 
   await assert.rejects(reader.extractText(bytes, file), (err) => err.scanned === true && /probably a scan/.test(err.message));
   const f = { full: file, size: bytes.length, mtime: fs.statSync(file).mtime };
+  // DAJ 0.3.0 kept "" on disk for a scan; that mustn't hide a scan read later
+  const key = `${f.full}|${f.size}|${f.mtime.getTime()}`;
+  fs.mkdirSync(path.join(dir, "text-cache"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "text-cache", require("crypto").createHash("sha1").update(key).digest("hex") + ".txt"), "");
   assert.equal(await textOf(f), "", "nothing yet");
   await scans.read({ hash: sha256(bytes), page: 1, pages: 1, image: IMAGE }, "qwen3.5-4b", async () => "6.1 #3: Evaluate \\lim_{x\\to 0} \\frac{\\sin x}{x}");
 
