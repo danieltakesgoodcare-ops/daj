@@ -6,7 +6,7 @@ A free, open-source assistant for your class files. DAJ sorts them into class fo
 
 **[▶ Watch what's new in 0.2.5, and the full tour](https://danieltakesgoodcare-ops.github.io/daj/)** · **[Download for Windows](https://github.com/danieltakesgoodcare-ops/daj/releases/latest)** · **[Join the Discord](https://discord.gg/xYjCWYP59t)** · **[Report a problem or ask for a feature](https://github.com/danieltakesgoodcare-ops/daj/issues)**
 
-This is version 0.2, an early version. It has been tested mostly with made-up files, so check its suggestions.
+This is version 0.3, an early version. It has been tested mostly with made-up files, so check its suggestions.
 
 See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it uses](#credits).
 
@@ -14,7 +14,7 @@ See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it use
 
 1. **Files in:** DAJ watches your Downloads and notes folders and sorts each new file into a folder for its class, named the same way every time.
 2. **Ask your own notes:** every class has a chat that reads that class's files. **🗂 All classes** reads a whole semester, and **🌐 General inquiries** reads everything.
-3. **Study tools:** each class makes study guides, flashcards, practice quizzes and audio overviews from its own files.
+3. **Studio:** each class makes study guides, flashcards, quizzes, mind maps, slide decks, infographics, tables, reports, and audio and video overviews from its own files.
 4. **Due dates:** DAJ reads them from Halo or Canvas and sends them to iCloud Calendar, with Apple Reminders on your iPhone through a Shortcut, and alerts 1 week and 1 day before.
 5. **Share the tools, not the files:** send classmates a study pack, or share your NotebookLM notebooks and Perplexity projects, instead of slides and other people's work.
 6. **Examples from older students:** put an upperclassman's notes in a folder, sort it by year and class, and add it in **Organize files** as a reference folder. Then add a project, such as "EE upper division examples", and pick that folder for its examples. Its chat reads every file in it, DAJ never changes them, and the files stay private.
@@ -23,9 +23,9 @@ All of it runs on your computer for free. Online AI models are optional.
 
 ## Get DAJ (Windows)
 
-You need 64-bit Windows 10 or 11 and about 6 GB of free space. A graphics card makes the AI much faster.
+You need 64-bit Windows 10 or 11 and about 6 GB of free space. A graphics card makes the AI much faster, but you don't need one.
 
-1. Download `DAJ-0.2.12-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
+1. Download `DAJ-0.3.0-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
 2. In the `DAJ` folder, double-click **Get the AI model**. It downloads the AI once, about 3.3 GB. After that, DAJ works offline.
 3. Double-click **DAJ**.
 
@@ -184,7 +184,21 @@ Click a file to see it beside the chat, or press **Open in app** to open it in W
 
 **General inquiries:** the **🌐 General inquiries** chat at the very top reads everything: every class from every semester, your projects, your reference folders, and all your due dates. Use it for questions that cross classes, such as "where did I learn Fourier series?"
 
-**Study tools:** each class page has **📘 Study guide**, **🃏 Flashcards**, **❓ Practice quiz** and **🎧 Audio overview**. They're made from that class's files in a new chat, with whatever model you picked. Type a topic, such as "trusses", or leave it empty and DAJ reads a little of every file in the class. The audio overview is a spoken summary: DAJ's voice reads it (on your computer, about 3 minutes) and saves it as a sound file in the class's `Study tools` folder, with a player in the chat.
+**Studio:** each class page has a **Studio** with **🎧 Audio overview**, **🎬 Video overview**, **📘 Study guide**, **🃏 Flashcards**, **❓ Quiz**, **🧠 Mind map**, **📽️ Slide deck**, **🖼️ Infographic**, **📊 Data table** and **📄 Report**. They're made from that class's files by the AI on your computer. Type a topic, such as "trusses", or leave it empty and DAJ reads a little of every file in the class. Flashcards flip, the quiz keeps score and explains each answer, and mind map branches fold. Each one can be saved as a file (Word, PowerPoint, Excel, PDF, a picture or a video) in the class's `Study tools` folder. A video is the slides with DAJ's voice. It's recorded as it plays, so a 3-minute video takes about 3 minutes.
+
+**Make files from chat:** ask for one, such as "make me a Word doc about op amps", "turn that into slides" or "write a MATLAB script that plots this", and DAJ writes it and saves it with the class. It makes Word, PowerPoint, Excel, CSV, PDF, MATLAB, SPICE circuit, assembly, Python, Arduino, C, Verilog and VHDL files. Every answer also has **Save as**. Check the work before you use it: the AI can be wrong, and your class's AI rules apply.
+
+**Engineering files:** DAJ reads files that most AI tools can't. Attach one, or keep it in a class folder:
+
+| Files | What DAJ reads |
+|---|---|
+| Multisim (`.ms14` and others back to Multisim 11) | Every part, its value and what each pin connects to. DAJ also simulates the circuit with ngspice, so voltages, currents and waveforms are calculated, not guessed. |
+| SolidWorks (`.sldprt`, `.sldasm`, `.slddrw`) | Features in order, dimensions, material, mass, the parts in an assembly, and the preview picture. Not the exact 3D shape. |
+| MATLAB (`.m`, `.mlx`, `.slx`, `.mlapp`, `.mat`, `.fig`) | Code, Simulink blocks, variables and their values, and the curves in saved figures. Not `.mat` files saved as v7.3. |
+| MPLAB X projects | The chip, the compiler, the last build's result and every source file |
+| 3D prints (`.stl`) and LabVIEW (`.vi`) | Size and volume of a print. Only the labels of a LabVIEW program, not its wiring. |
+
+For engineering questions, the AI on your computer thinks first, which takes longer and gives better answers. **Copy for other AIs** turns an open file into text you can paste into ChatGPT, Gemini or Perplexity.
 
 **Perplexity's Sonar (optional, online):** with an OpenRouter key and **Also show paid models** ticked in Settings, pick a **Perplexity Sonar** model in chat. It searches the web as well as reading the parts of your class files that fit, and lists the web pages it used under its answer. Each question costs about a cent of your OpenRouter credit.
 
@@ -344,6 +358,7 @@ DAJ stands on other people's work. Thank you to everyone who made these projects
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) b5907 | Georgi Gerganov and the ggml authors | Turns lectures and spoken questions into text | MIT |
 | [Whisper](https://github.com/openai/whisper) small.en | OpenAI | The speech-to-text model | MIT |
 | [Silero VAD](https://github.com/snakers4/silero-vad) 6.2.0 | Silero Team | Finds the parts of a recording with speech | MIT |
+| [ngspice](https://ngspice.sourceforge.io/), compiled by [eecircuit-engine](https://github.com/eelab-dev/EEcircuit-engine) 1.9.0 | The ngspice team, and EElab.dev | Simulates circuits | Modified BSD, with parts under LGPL, MPL and MIT; MIT |
 | [PDF.js](https://github.com/mozilla/pdf.js) 6.5.438 | Mozilla and contributors | Reads PDFs | Apache 2.0 |
 | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) 82M v1.0 | hexgrad | The voice that reads answers aloud | Apache 2.0 |
 | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 2.0.4 | The k2-fsa team | Runs the voice | Apache 2.0 |

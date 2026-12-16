@@ -54,7 +54,7 @@ const ENGINEERING_EXT = new Set([
   ".vi", ".vit", ".ctl", ".lvproj", ".lvlib", ".lvclass", ".llb", ".vim", ".tdms", // LabVIEW
   ".dwg", ".dxf", ".dwt", // AutoCAD
   ".asc", ".asy", ".raw", ".cir", ".net", ".sp", ".lib", ".kicad_pro", ".kicad_sch", ".kicad_pcb", ".sch", ".brd", ".fzz", // circuits and boards
-  ".ino", ".py", ".ipynb", ".c", ".h", ".cpp", ".hpp", ".java", ".v", ".sv", ".vhd", ".xdc", ".qsf", ".qpf", ".s", ".asm", // code
+  ".ino", ".py", ".ipynb", ".c", ".h", ".cpp", ".hpp", ".java", ".v", ".sv", ".vhd", ".xdc", ".qsf", ".qpf", ".s", ".asm", ".inc", ".mc3", // code
   ".mcdx", ".xmcd", ".mw", ".nb", ".ees", ".ansys", ".wbpj", ".mph", ".inp", ".cdb", ".rvt", ".rfa", ".skp", // Mathcad, Maple, Mathematica, EES, ANSYS, COMSOL, Revit, SketchUp
 ]);
 const IMAGE_EXT = new Set([".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".gif", ".bmp", ".tif", ".tiff"]);
