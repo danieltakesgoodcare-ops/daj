@@ -310,6 +310,8 @@ function weekOf(config, code, iso) {
 // ---------- the folders already inside a class folder ----------
 
 const DAJ_FOLDERS = /^(Examples|Study tools|Lectures)$/i; // DAJ's own, so nothing is sorted into them
+const SQUID_FOLDER = /^(my )?squid notes$/i; // only for notes exported from Squid, when you've made this folder in a class folder
+const fromSquid = (full) => path.dirname(full).split(path.sep).some((part) => /^squid( notes)?$/i.test(part));
 const WEEK_FOLDER = /^(?:week|wk)[ _.-]*0*(\d{1,2})$/i;
 /** "CLCNotebook_Exam3" is "clc notebook exam 3", without words that say little and with homework under one name. */
 const PLAIN_WORDS = new Set(["the", "and", "of", "a", "for", "my", "to", "in", "stuff", "random", "class", "course", "file", "folder"]);
@@ -329,6 +331,7 @@ function fileKey(name, code) {
 async function readShelf(dir, code) {
   const folders = [];
   const files = new Map();
+  let squid = "";
   let count = 0;
   const visit = async (full, rel, depth) => {
     let names;
@@ -339,6 +342,7 @@ async function readShelf(dir, code) {
       if (e.name.startsWith(".") || e.name.startsWith("~$") || e.isSymbolicLink()) continue;
       if (e.isDirectory()) {
         if (DAJ_FOLDERS.test(e.name)) continue;
+        if (!rel && SQUID_FOLDER.test(e.name)) { squid = e.name; continue; }
         const next = rel ? `${rel}/${e.name}` : e.name;
         if (depth < 2) folders.push(next);
         if (depth < 4) await visit(path.join(full, e.name), depth < 2 ? next : rel, depth + 1);
@@ -349,7 +353,7 @@ async function readShelf(dir, code) {
     }
   };
   await visit(dir, "", 0);
-  return { folders, files };
+  return { folders, files, squid };
 }
 
 /** The week written in a filename, such as "Week 4 notes" or "WK5D2", or 0. */
@@ -381,11 +385,12 @@ function fitFolder(config, shelf, item, original) {
 }
 
 /** Where a file goes inside its class folder. Folders you set up yourself are used as they are, and no new set is made. */
-async function placeFile(config, destination, item, original, shelves = new Map()) {
+async function placeFile(config, destination, item, original, shelves = new Map(), source = "") {
   const home = folderFor(config, item.course);
   const dir = path.join(destination, ...home);
   if (!shelves.has(item.course)) shelves.set(item.course, await readShelf(dir, item.course));
   const shelf = shelves.get(item.course);
+  if (shelf.squid && fromSquid(source)) return { dir, shelf, folder: shelf.squid, why: "It's from Squid", keepName: true };
   const dated = weekFolder(config, item.course, item.date);
   const usual = (dated && writtenWeek(original) ? `Week ${writtenWeek(original)}` : dated) || kindFolder(config, item.course, item.kind); // a week in the filename beats the date
   const own = new Set([...Object.values(KINDS), "Photos"]);
@@ -783,7 +788,7 @@ async function makePlan(config, items) {
     const { full, st } = await inboxFile(roots, item.path);
     if (sources.has(full)) throw bad(`${item.path} is in the list twice.`);
     sources.add(full);
-    const place = await placeFile(config, roots.destination, item, path.basename(full), shelves);
+    const place = await placeFile(config, roots.destination, item, path.basename(full), shelves, full);
     const choices = folders[item.course] ||= ["", ...place.shelf.folders];
     if (!choices.includes(place.folder)) choices.push(place.folder);
     if (item.folder !== undefined && item.folder !== place.folder) {
@@ -791,7 +796,7 @@ async function makePlan(config, items) {
       Object.assign(place, { folder: item.folder, why: "You picked this" });
     }
     const dir = path.join(place.dir, ...place.folder.split("/"));
-    const wanted = buildName(config.templates[item.kind], item, path.basename(full));
+    const wanted = buildName(place.keepName && place.folder === place.shelf.squid ? "{name}" : config.templates[item.kind], item, path.basename(full));
     const ext = path.extname(wanted);
     const stem = wanted.slice(0, wanted.length - ext.length);
     let target = path.join(dir, wanted);

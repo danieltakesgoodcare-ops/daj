@@ -341,6 +341,25 @@ test("files go into the folders already inside a class folder, and no new ones a
   assert.equal(fs.existsSync(path.join(root, "out/Fall Semester - 2026")), false);
 });
 
+test("notes exported from Squid go in the class's Squid notes folder with their own names, and nothing else does", async (t) => {
+  const { root, config, plan, where } = await byHand(t);
+  const to = async (files) => (await plan(files)).entries.map((e) => e.to.split(path.sep).join("/"));
+  const note = [{ path: "Squid/PDFs/DOE/ESG374 Topic 3 Notes.pdf", course: "ESG-374" }];
+  assert.ok(!(await where(note))[0].includes("Squid"), "no such folder, so none is made");
+  fs.mkdirSync(path.join(root, "out/DOE/My Squid notes"), { recursive: true });
+  fs.mkdirSync(path.join(root, "out/UNV-115/Squid Notes"), { recursive: true });
+  fs.writeFileSync(path.join(root, "out/DOE/My Squid notes/Formulas.pdf"), "x");
+  assert.deepEqual(await to(note), ["DOE/My Squid notes/ESG374 Topic 3 Notes.pdf"]);
+  assert.deepEqual(await where([
+    { path: "Squid/PDFs/DOE/WK5D2 practice.pdf", course: "ESG-374" },
+    { path: "Topic 4 notes.pdf", course: "ESG-374" }, // notes, but not from Squid
+    { path: "Formulas.pdf", course: "ESG-374" }, // the same name as a Squid note
+  ]), ["DOE/My Squid notes", "DOE", "DOE"]);
+  const weeks = { ...config, layout: "weeks" };
+  const items = [{ path: "Squid/PDFs/DOE/WK5D2 practice.pdf", course: "UNV-115", kind: "other", date: "2026-10-14", dateSource: "photo" }, { path: "Topic 4 notes.pdf", course: "UNV-115", kind: "notes", date: "2026-10-14", dateSource: "photo" }];
+  assert.deepEqual((await o.makePlan(weeks, items)).entries.map((e) => path.posix.dirname(e.to.split(path.sep).join("/"))), ["UNV-115/Squid Notes", "UNV-115/Week 6"], "week folders still work for the rest");
+});
+
 test("a date written in the file picks the week, but the day a file was last saved doesn't", async (t) => {
   const { where } = await byHand(t);
   assert.deepEqual(await where([
