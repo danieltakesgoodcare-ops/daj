@@ -759,6 +759,14 @@ async function handleApi(req, res, url) {
     await writeJsonAtomic(ORGANIZER_FILE, organizer.normalizeConfig({ classes }, await readOrganizer()));
     return send(res, 200, await courses.view(body.code));
   }
+  if (p === "/api/course/pin" && req.method === "POST") {
+    const { code, pinned } = await readBody(req);
+    const config = await readOrganizer();
+    if (!config.classes.some((c) => c.code === code && !c.project)) return send(res, 404, { error: "That class isn't in your list any more." });
+    const next = organizer.normalizeConfig({ classes: config.classes.map((c) => (c.code === code ? { ...c, pinned: !!pinned } : c)) }, config);
+    await writeJsonAtomic(ORGANIZER_FILE, next);
+    return send(res, 200, { config: next });
+  }
   if (p === "/api/course/keep" && req.method === "POST") {
     let code = "";
     try { code = decodeURIComponent(String(req.headers["x-course"] || "")); } catch { /* not a class */ }

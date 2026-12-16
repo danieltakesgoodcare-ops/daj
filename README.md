@@ -198,7 +198,7 @@ Click a file to see it beside the chat, or press **Open in app** to open it in W
 | MPLAB X projects | The chip, the compiler, the last build's result and every source file |
 | 3D prints (`.stl`) and LabVIEW (`.vi`) | Size and volume of a print. Only the labels of a LabVIEW program, not its wiring. |
 
-Folders with other names can help any class: add your MATLAB, MPLAB X, Multisim or SolidWorks folder as a reference folder in **Organize files**, then pick it under **Also use another folder** on the class page. DAJ only reads those folders.
+Folders with other names can help any class: add your MATLAB, MPLAB X, Multisim or SolidWorks folder as a reference folder in **Organize files**, then pick it under **Also use another folder** on the class page. DAJ only reads those folders. To keep a class from another semester in your list, open it and tick **Always show this class in my list**.
 
 For engineering questions, the AI on your computer thinks first, which takes longer and gives better answers. **Copy for other AIs** turns an open file into text you can paste into ChatGPT, Gemini or Perplexity.
 

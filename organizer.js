@@ -187,6 +187,7 @@ function normalizeClass(c) {
   const examples = typeof c.examples === "string" && c.examples ? { examples: c.examples.replace(/\\/g, "/").slice(0, 500) } : {}; // a folder inside the reference folder
   const folders = Array.isArray(c.also) ? c.also.filter((f) => typeof f === "string" && f.trim()).map((f) => f.trim().replace(/\\/g, "/").slice(0, 500)).slice(0, 12) : [];
   const more = folders.length ? { also: folders } : {}; // more folders inside the reference folders, on top of those named after the class
+  const pinned = c.pinned === true ? { pinned: true } : {}; // always in the class list, even when another semester is showing
   if (c.project) return { code, name: String(c.name || "").trim().slice(0, 100), days: [], start: "", end: "", project: true, ...also, ...examples, ...more };
   const semester = cleanName(c.semester);
   return {
@@ -199,6 +200,7 @@ function normalizeClass(c) {
     ...also,
     ...examples,
     ...more,
+    ...pinned,
   };
 }
 
@@ -236,6 +238,7 @@ function normalizeConfig(body, current = DEFAULT_CONFIG) {
       const old = (current.classes || []).find((x) => x.code === c.code);
       if (old?.examples && !body.classes.some((x) => x && "examples" in x && normalizeClass(x)?.code === c.code)) c.examples = old.examples;
       if (old?.also && !body.classes.some((x) => x && "also" in x && normalizeClass(x)?.code === c.code)) c.also = old.also;
+      if (old?.pinned && !c.project && !body.classes.some((x) => x && "pinned" in x && normalizeClass(x)?.code === c.code)) c.pinned = true;
     }
     const seen = new Set();
     for (const c of next.classes) {

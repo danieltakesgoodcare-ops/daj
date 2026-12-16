@@ -22,12 +22,13 @@
     const all = semesters();
     // The menu shows the semester of the open class, or the one you picked, or this semester.
     const open = classOf(state.course);
-    const shown = open && !open.general && (open.semester || semesterOf(open)) ? (open.semester || semesterOf(open)) : all.includes(view.show) ? view.show : view.semester || all[0] || "";
+    const shown = open && !open.general && !open.pinned && (open.semester || semesterOf(open)) ? (open.semester || semesterOf(open)) : all.includes(view.show) ? view.show : view.semester || all[0] || "";
     const general = `<li class="semester-chat ${state.course === GENERAL ? "active" : ""}"><button class="open" data-course="${GENERAL}" aria-pressed="${state.course === GENERAL}" title="Questions about any of your files, every class and every semester">🌐 General inquiries <span class="hint">every file</span></button></li>`;
     const menu = all.length > 1 ? `<label class="semester-pick"><span class="hint">Semester</span><select id="semesterPick">${all.map((s) => `<option value="${esc(s)}" ${s === shown ? "selected" : ""}>${esc(s.replace(/\s*semester\s*-?\s*/i, " ").trim())}${s === view.semester ? " (now)" : ""}</option>`).join("")}</select></label>` : "";
     const classes = view.classes.filter((c) => !c.project && semesterOf(c) === shown);
     const projects = view.classes.filter((c) => c.project);
-    $("courseList").innerHTML = `<ul>${general}</ul>${menu}<ul>${classes.length && shown ? whole(shown) : ""}${classes.map(item).join("")}</ul>${projects.length ? `<p class="hint">Projects</p><ul>${projects.map(item).join("")}</ul>` : ""}`;
+    const kept = view.classes.filter((c) => c.pinned && !classes.includes(c)); // classes from other semesters you chose to always see
+    $("courseList").innerHTML = `<ul>${general}</ul>${kept.length ? `<p class="hint">Always shown</p><ul>${kept.map(item).join("")}</ul>` : ""}${menu}<ul>${classes.length && shown ? whole(shown) : ""}${classes.map(item).join("")}</ul>${projects.length ? `<p class="hint">Projects</p><ul>${projects.map(item).join("")}</ul>` : ""}`;
   }
   $("courseList").addEventListener("change", (e) => {
     if (e.target.id !== "semesterPick") return;
@@ -68,8 +69,10 @@
     if (!state.course) return;
     const v = view.info;
     if (!v) { panel.innerHTML = `<p class="hint" role="status">${esc(view.error || "Looking for files…")}</p>`; return; }
-    const isProject = view.classes.find((c) => c.code === v.code)?.project;
+    const listed = view.classes.find((c) => c.code === v.code);
+    const isProject = listed?.project;
     panel.innerHTML = `<div class="course-head"><b>${esc(courseLabel(v.code))} files</b><button class="btn btn-ghost sm" data-refresh>Refresh</button></div>
+      ${listed && !isProject && (listed.pinned || semesterOf(listed) !== view.semester) ? `<label class="keep-class"><input type="checkbox" id="courseKeep" ${listed.pinned ? "checked" : ""} /> Always show this class in my list</label>` : ""}
       ${isProject ? "" : `<div class="course-head"><h3>Due dates</h3><button class="btn btn-ghost sm" data-due-add>Add</button></div><div id="courseDue"></div>`}
       <div id="studioPanel"></div>
       ${isProject ? "" : `<details class="other-ai"><summary>Use these files in other AI tools</summary>
@@ -277,6 +280,7 @@
     } catch (err) { alert(err.message); renderPanel(); }
   }
   panel.addEventListener("change", (e) => {
+    if (e.target.id === "courseKeep") api("/api/course/pin", { method: "POST", body: JSON.stringify({ code: state.course, pinned: e.target.checked }) }).then((r) => window.showCourses(r.config)).catch((err) => { alert(err.message); renderPanel(); });
     if (e.target.id === "courseFolder") setExamples({ folder: e.target.value });
     if (e.target.id === "courseAlso" && e.target.value) setExamples({ also: [...view.info.also, e.target.value] });
   });

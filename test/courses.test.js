@@ -194,3 +194,14 @@ test("a class can also use folders that aren't named after it", async (t) => {
   assert.deepEqual(await names("STG-242"), ["lab.txt"]);
   for (const bad of ["..", "../out", ".", "MATLAB/../../out", "missing"]) await assert.rejects(courses.withExamples("MAT-154", { also: [bad] }), /inside one of your reference/, bad);
 });
+
+test("a class kept in the list stays kept when classes are saved or the semester changes", (t) => {
+  const { s } = setup(t);
+  const pin = (config, on) => o.normalizeConfig({ classes: config.classes.map((c) => (c.code === "MAT-154" ? { ...c, pinned: on } : c)) }, config);
+  let config = pin(s.config, true);
+  assert.deepEqual(config.classes.map((c) => !!c.pinned), [false, true, false]);
+  assert.equal(config.classes[1].semester, "Fall");
+  config = o.normalizeConfig({ semester: "Summer", classes: config.classes.map(({ pinned, ...c }) => c) }, config);
+  assert.equal(config.classes[1].pinned, true);
+  assert.equal(pin(config, false).classes[1].pinned, undefined);
+});

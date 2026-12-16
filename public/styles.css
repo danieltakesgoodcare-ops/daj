@@ -481,3 +481,5 @@ canvas.slide { display: block; width: 100%; max-width: 100%; max-height: 54vh; o
 .also-use button { font: inherit; color: var(--muted); background: none; border: 0; padding: 2px 6px; cursor: pointer; }
 .also-use button:hover { color: var(--text); }
 .also-use select { width: 100%; }
+.keep-class { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; font-size: 13px; }
+.keep-class input { flex: none; width: auto; margin: 0; }
