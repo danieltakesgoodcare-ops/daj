@@ -156,7 +156,7 @@ DAJ can organize any folder that syncs to this computer. It doesn't sign in to y
 1. Install your cloud's app, such as Google Drive for desktop, and let the files sync to this computer.
 2. In **Organize files**, step 1, press **Add another folder** and choose the folder with your notes.
 
-For [Squid](https://squidnotes.com), choose the folder where it exports PDFs. DAJ skips Squid's own `.squidnote` backups, because only Squid can open them. Handwritten notes have no text to search, so name the note or its folder after the class, or use **Ask AI**.
+For [Squid](https://squidnotes.com), choose the folder where it exports PDFs. DAJ skips Squid's own `.squidnote` backups, because only Squid can open them. Handwritten notes have no text to search, so name the note or its folder after the class, or use **Ask AI**. To keep these notes together, make a folder called `My Squid notes` inside a class folder. DAJ then puts that class's Squid notes there and keeps their names.
 
 **Keep a copy in Google Drive (for Perplexity and NotebookLM):** press **Connect Google Drive** in **Organize files**, step 1. You sign in on Google's own page in your browser, once, and DAJ uploads your organized files to a `DAJ School Folders` folder in your Drive by itself, with the same folders. DAJ can only see the files it put there. Or, if you have Google Drive for desktop, fill in **Also keep a copy in** with a folder inside Google Drive, such as `My Drive\DAJ School Folders`. DAJ copies every organized file there too, with the same semester and class folders, after each sort and every 30 minutes. Recordings and videos are left out, because their transcripts are copied. DAJ never deletes or overwrites anything there.
 
