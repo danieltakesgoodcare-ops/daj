@@ -25,7 +25,7 @@ All of it runs on your computer for free. Online AI models are optional.
 
 You need 64-bit Windows 10 or 11 and about 6 GB of free space. A graphics card makes the AI much faster, but you don't need one.
 
-1. Download `DAJ-0.3.0-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
+1. Download `DAJ-0.3.1-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
 2. In the `DAJ` folder, double-click **Get the AI model**. It downloads the AI once, about 3.3 GB. After that, DAJ works offline.
 3. Double-click **DAJ**.
 
@@ -156,7 +156,7 @@ DAJ can organize any folder that syncs to this computer. It doesn't sign in to y
 1. Install your cloud's app, such as Google Drive for desktop, and let the files sync to this computer.
 2. In **Organize files**, step 1, press **Add another folder** and choose the folder with your notes.
 
-For [Squid](https://squidnotes.com), choose the folder where it exports PDFs. DAJ skips Squid's own `.squidnote` backups, because only Squid can open them. Handwritten notes have no text to search, so name the note or its folder after the class, or use **Ask AI**. To keep these notes together, make a folder called `My Squid notes` inside a class folder. DAJ then puts that class's Squid notes there and keeps their names.
+For [Squid](https://squidnotes.com), choose the folder where it exports PDFs. DAJ skips Squid's own `.squidnote` backups, because only Squid can open them. Handwritten notes have no text inside, so name the note or its folder after the class, or use **Ask AI**. Attach a note in chat and DAJ reads the handwriting, and searches it from then on. To keep these notes together, make a folder called `My Squid notes` inside a class folder. DAJ then puts that class's Squid notes there and keeps their names.
 
 **Keep a copy in Google Drive (for Perplexity and NotebookLM):** press **Connect Google Drive** in **Organize files**, step 1. You sign in on Google's own page in your browser, once, and DAJ uploads your organized files to a `DAJ School Folders` folder in your Drive by itself, with the same folders. DAJ can only see the files it put there. Or, if you have Google Drive for desktop, fill in **Also keep a copy in** with a folder inside Google Drive, such as `My Drive\DAJ School Folders`. DAJ copies every organized file there too, with the same semester and class folders, after each sort and every 30 minutes. Recordings and videos are left out, because their transcripts are copied. DAJ never deletes or overwrites anything there.
 
@@ -176,7 +176,7 @@ Click a class or project on the left. Its chats show on the left, and its files 
 
 Click a file to see it beside the chat, or press **Open in app** to open it in Word or whatever you normally use. If it opens there, changes you save change that file.
 
-**Chats read the class's files:** when you ask something in a class chat, DAJ searches the text of that class's files on your computer and sends the parts that fit your question, plus the names of all its files, with your message. Under your question it lists the files it read; click one to see it. Photos, handwriting, and recordings have no text to search, so only their names are sent. The first question in a class takes longer while DAJ reads the files; after that it remembers them. Press **📚 Class files on** to turn this off.
+**Chats read the class's files:** when you ask something in a class chat, DAJ searches the text of that class's files on your computer and sends the parts that fit your question, plus the names of all its files, with your message. Under your question it lists the files it read; click one to see it. Photos and recordings have no text to search, so only their names are sent. A scanned or handwritten PDF is searched once you've attached it in any chat, because DAJ keeps what it read. The first question in a class takes longer while DAJ reads the files; after that it remembers them. Press **📚 Class files on** to turn this off.
 
 **Semester menu:** pick a semester in the **Semester** menu above your classes to see that semester's classes and its **🗂 All classes** chat. To add older classes, add them in **Organize files**, step 2, and type their semester.
 
@@ -251,7 +251,7 @@ DAJ's [privacy policy](https://danieltakesgoodcare-ops.github.io/daj/privacy.htm
 
 ## Find files for a chat
 
-Type your question and press **Find files**. DAJ searches the text of your organized files and workspace folder for matching words, and shows the best passages. Tick the ones you want and attach them. Your reference folder is searched only when it's ticked. Inside a class, its examples are ticked for you. Photos and scans aren't searched, and it reads up to the first 30 pages of each PDF. The first search takes longest.
+Type your question and press **Find files**. DAJ searches the text of your organized files and workspace folder for matching words, and shows the best passages. Tick the ones you want and attach them. Your reference folder is searched only when it's ticked. Inside a class, its examples are ticked for you. Photos aren't searched, and scans are searched once you've attached them in a chat. It reads up to the first 30 pages of each PDF. The first search takes longest.
 
 ## Review a draft
 

@@ -114,22 +114,27 @@ function rankRelated(lecture, files) {
 }
 
 const texts = new Map();
+const emptyAt = new Map(); // a PDF with no text: which scans.js generation it was last checked at
 let cacheDir = ""; // text already read from files, kept on disk so each file is read only once
-/** Keep the text DAJ reads from files in this folder. */
-const keepTexts = (dir) => { cacheDir = dir; };
+let scanGeneration = () => 0;
+/** Keep the text DAJ reads from files in this folder. `scans` (scans.js) supplies text read from scanned PDFs. */
+const keepTexts = (dir, scans) => { cacheDir = dir; if (scans) scanGeneration = scans.generation; };
 async function textOf(f) {
   const ext = path.extname(f.full).toLowerCase();
   const isDoc = DOC_EXT.has(ext);
   if (!isDoc && (!(TEXT_EXT.has(ext) || PLAIN_EXT.has(ext)) || f.size > 2e6)) return "";
   const key = `${f.full}|${f.size}|${f.mtime.getTime()}${ENGINEERING.has(ext) ? "|3" : ""}`; // the number goes up when DAJ reads these files better
-  if (!texts.has(key)) {
-    if (texts.size > 4000) texts.clear();
+  const rescan = ext === ".pdf" && texts.get(key) === "" && emptyAt.get(key) !== scanGeneration(); // a scan may have been read since
+  if (!texts.has(key) || rescan) {
+    if (texts.size > 4000) { texts.clear(); emptyAt.clear(); }
     const saved = cacheDir && path.join(cacheDir, crypto.createHash("sha1").update(key).digest("hex") + ".txt");
     let text = saved ? await fsp.readFile(saved, "utf8").catch(() => null) : null;
+    if (text === "" && ext === ".pdf") text = null; // 0.3.0 kept "" for scans: read again, so a scan read since shows up
     if (text === null) {
       const read = isDoc ? extractFile(f.full, { maxPages: 60, maxChars: 80000 }).then((r) => r.text) : readPlain(f.full).then((t) => t.slice(0, 80000));
       text = await read.catch(() => "");
-      if (saved) await fsp.mkdir(cacheDir, { recursive: true }).then(() => fsp.writeFile(saved, text, "utf8")).catch(() => {});
+      if (!text && ext === ".pdf") emptyAt.set(key, scanGeneration()); // not kept on disk, so a scan read later shows up
+      else if (saved) await fsp.mkdir(cacheDir, { recursive: true }).then(() => fsp.writeFile(saved, text, "utf8")).catch(() => {});
     }
     texts.set(key, text);
   }

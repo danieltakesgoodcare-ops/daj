@@ -29,6 +29,7 @@ const { createCalSync } = require("./calsync");
 const { createShared } = require("./shared");
 const makers = require("./makers");
 const { createStudio, KINDS: STUDIO_KINDS, REPORTS, asMarkdown } = require("./studio");
+const { createScans } = require("./scans");
 
 let PORT = Number(process.env.DAJ_PORT || 4747);
 let engine = null; // DAJ's built-in AI, when running as the desktop app
@@ -77,7 +78,9 @@ const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, "public");
 const PDFJS_DIR = path.join(ROOT, "vendor", "pdfjs"); // the page uses it to draw scanned PDFs
 const DATA_DIR = process.env.DAJ_DATA || path.join(ROOT, "data");
-keepTexts(path.join(DATA_DIR, "text-cache"));
+const scans = createScans({ dir: path.join(DATA_DIR, "scans") }); // text read from scanned PDFs, so each is read once
+reader.useScans(scans);
+keepTexts(path.join(DATA_DIR, "text-cache"), scans);
 const CONV_DIR = path.join(DATA_DIR, "conversations");
 const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
 const ORGANIZER_FILE = path.join(DATA_DIR, "organizer.json");
@@ -352,7 +355,7 @@ async function visionModels() {
 }
 
 /** Ask a local model for one JSON answer: the selected chat model unless another is named. */
-async function askLocalJson(request, model, { signal, temperature = 0, timeoutMs = 180000 } = {}) {
+async function askLocalJson(request, model, { signal, temperature = 0, timeoutMs = 180000, maxTokens = 0 } = {}) {
   const settings = await readSettings();
   const { base, headers } = await modelServer(settings).catch((err) => { throw Object.assign(err, { status: 502 }); });
   model ||= settings.model;
@@ -362,7 +365,7 @@ async function askLocalJson(request, model, { signal, temperature = 0, timeoutMs
   const call = (extra) => fetchWithTimeout(`${base}/v1/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify({ model, messages: request.messages, temperature, stream: false, ...extra }),
+    body: JSON.stringify({ model, messages: request.messages, temperature, stream: false, ...(maxTokens ? { max_tokens: maxTokens } : {}), ...extra }),
   }, timeoutMs, signal);
   const format = request.schema ? { response_format: { type: "json_schema", json_schema: { name: "suggestion", strict: true, schema: request.schema } } } : {};
   try {
@@ -1126,6 +1129,15 @@ async function handleApi(req, res, url) {
     return send(res, 200, await reader.extractText(await readRaw(req, reader.MAX_BYTES), fileNameOf(req), { maxChars: MAX_FILE_CHARS }));
   }
 
+  // One page of a scanned PDF, drawn by DAJ's page, read by a model on this computer that can look at pictures.
+  if (p === "/api/scan/page" && req.method === "POST") {
+    const body = await readBody(req);
+    const done = await scans.page(body.hash, Number(body.page));
+    if (done) return send(res, 200, { ...done, saved: true });
+    const { model } = await visionModels();
+    return send(res, 200, await scans.read(body, model, (request, m) => askLocalJson(request, m, { timeoutMs: 10 * 60000, maxTokens: 4000 }))); // a computer without a graphics card can take minutes a page
+  }
+
   // ----- workspace folder: read-only listing and preview of ONE user-chosen folder -----
   if (p === "/api/files" && req.method === "GET") {
     const settings = await readSettings();
@@ -1178,7 +1190,7 @@ async function handleApi(req, res, url) {
       try {
         return send(res, 200, { name: path.basename(file), ...(await reader.extractFile(file, { maxChars: MAX_FILE_CHARS })) });
       } catch (err) {
-        return send(res, err.status || 400, { error: err.status ? err.message : `DAJ could not read that file: ${err.code || err.message}` });
+        return send(res, err.status || 400, { error: err.status ? err.message : `DAJ could not read that file: ${err.code || err.message}`, ...(err.scanned ? { scanned: true } : {}) });
       }
     }
     if (!TEXT_EXTENSIONS.has(ext)) {
@@ -1244,7 +1256,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith("/api/")) return await handleApi(req, res, url);
     return await serveStatic(req, res, url);
   } catch (err) {
-    if (!res.headersSent) send(res, err.status || 500, { error: err.message || "Server error" });
+    if (!res.headersSent) send(res, err.status || 500, { error: err.message || "Server error", ...(err.scanned ? { scanned: true } : {}) });
     else res.end();
   }
 });
