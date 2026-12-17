@@ -13,7 +13,7 @@
   // ---------- the class page ----------
   function panelHtml() {
     const busy = s.job || s.film;
-    return `<h3>Studio</h3>
+    return `<h3>Studio</h3>${window.dajDue?.line(s.course) || ""}
       <div class="studio-options"><input id="studyTopic" type="text" placeholder="Topic (optional), such as trusses" aria-label="Topic for the Studio" value="${esc(s.topic)}" /><select id="studioSize" aria-label="How long">${["Short", "Normal", "Long"].map((l, i) => `<option value="${i}" ${String(i) === s.size ? "selected" : ""}>${l}</option>`).join("")}</select></div>
       <div class="studio-tiles">${TILES.map(([k, icon, label]) => `<button type="button" data-studio="${k}" ${k === "report" ? `aria-expanded="${s.report}"` : ""} ${busy && k !== "report" ? "disabled" : ""}><span aria-hidden="true">${icon}</span>${label}</button>`).join("")}</div>
       ${s.report ? `<div class="studio-report"><p class="hint">Which report?</p><div class="study-buttons">${Object.entries(s.reports).map(([k, l]) => `<button type="button" class="btn btn-outline sm" data-report="${k}" ${busy ? "disabled" : ""}>${esc(l)}</button>`).join("")}</div><div class="studio-options"><input id="studioAbout" type="text" maxlength="300" placeholder="Or describe your own" aria-label="Describe your own report" /><button type="button" class="btn btn-outline sm" data-report="own" ${busy ? "disabled" : ""}>Write it</button></div></div>` : ""}
@@ -366,27 +366,42 @@
     report(box, d) { box.innerHTML = `<div class="answer-body">${renderMarkdown(d.text)}</div>`; },
     table(box, d) { box.innerHTML = `<div class="answer-body"><div class="table-wrap"><table><thead><tr>${d.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${d.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>`; },
     infographic(box, d) { box.innerHTML = infographicSvg(d).svg; },
-    cards(box, d) {
+    cards(box, d, item) {
       let deck = d.cards.map((_, i) => i);
       let at = 0;
       let back = false;
+      let saving = false;
       const missed = new Set();
+      const next = {}; // when each card would come back after each answer (spaced.js)
+      window.dajDue && api(`/api/due/item?id=${item.id}`).then((r) => { for (const c of r.cards) next[c.n] = c.next; if (back && at < deck.length) show(); }, () => {});
       const show = () => {
         if (at >= deck.length) {
-          box.innerHTML = `<div class="card-done"><p><b>${deck.length - missed.size} of ${deck.length}</b> known.</p><div class="study-buttons">${missed.size ? `<button type="button" class="btn btn-primary" data-do="again">Practice the ${missed.size} you missed</button>` : ""}<button type="button" class="btn btn-outline" data-do="all">Start over</button></div></div>`;
+          box.innerHTML = `<div class="card-done"><p><b>${deck.length - missed.size} of ${deck.length}</b> known.</p><p class="hint">DAJ remembers your answers and brings each card back in <b>Flashcards due</b> just before you'd forget it.</p><div class="study-buttons">${missed.size ? `<button type="button" class="btn btn-primary" data-do="again">Practice the ${missed.size} you forgot</button>` : ""}<button type="button" class="btn btn-outline" data-do="all">Start over</button></div></div>`;
           return box.querySelector("button").focus();
         }
         const c = d.cards[deck[at]];
         box.innerHTML = `<p class="hint">Card ${at + 1} of ${deck.length}. Click the card or press space to flip it.</p><button type="button" class="flip ${back ? "back" : ""}" data-do="flip" aria-live="polite"><span class="flip-side">${back ? "Answer" : "Question"}</span><span class="flip-text">${esc(back ? c.back : c.front)}</span></button>
-          <div class="study-buttons"><button type="button" class="btn btn-ghost" data-do="prev" ${at ? "" : "disabled"}>Back</button><button type="button" class="btn btn-outline" data-do="miss">Still learning</button><button type="button" class="btn btn-primary" data-do="know">I knew it</button><button type="button" class="btn btn-ghost" data-do="shuffle">Shuffle</button></div>`;
+          <div class="study-buttons grades">${back && window.dajDue ? window.dajDue.buttons(next[deck[at]]) : `<button type="button" class="btn btn-ghost" data-do="prev" ${at ? "" : "disabled"}>Back</button><button type="button" class="btn btn-primary" data-do="flip">Show answer</button><button type="button" class="btn btn-ghost" data-do="shuffle">Shuffle</button>`}</div>
+          ${back ? '<p class="hint">How well did you know it? The card comes back after the time on the button. Keys 1 to 4 work too.</p>' : ""}`;
         box.querySelector(".flip").focus();
       };
-      const act = { flip: () => { back = !back; }, know: () => { missed.delete(deck[at]); at++; back = false; }, miss: () => { missed.add(deck[at]); at++; back = false; }, prev: () => { at = Math.max(0, at - 1); back = false; }, all: () => { deck = d.cards.map((_, i) => i); at = 0; missed.clear(); }, again: () => { deck = [...missed]; at = 0; missed.clear(); }, shuffle: () => { for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; } at = 0; back = false; missed.clear(); } };
-      box.onclick = (e) => { const a = e.target.closest("[data-do]")?.dataset.do; if (act[a]) { act[a](); show(); } };
-      keys = (k) => { if (at >= deck.length) return false; const a = { ArrowRight: "know", ArrowLeft: "prev" }[k]; if (!a) return false; act[a](); show(); return true; };
+      const grade = async (g) => {
+        if (!back || saving || at >= deck.length) return;
+        const n = deck[at];
+        saving = true;
+        try { const card = await window.dajDue.rate(item.id, n, g); if (card) next[n] = card.next; viewerNote(""); } catch (e) { viewerNote(`⚠️ ${e.message}`); }
+        saving = false;
+        if (g === 1) missed.add(n); else missed.delete(n);
+        at++;
+        back = false;
+        show();
+      };
+      const act = { flip: () => { back = !back; }, prev: () => { at = Math.max(0, at - 1); back = false; }, all: () => { deck = d.cards.map((_, i) => i); at = 0; missed.clear(); }, again: () => { deck = [...missed]; at = 0; missed.clear(); }, shuffle: () => { for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; } at = 0; back = false; missed.clear(); } };
+      box.onclick = (e) => { const g = e.target.closest("[data-grade]"); if (g) return grade(Number(g.dataset.grade)); const a = e.target.closest("[data-do]")?.dataset.do; if (act[a]) { act[a](); show(); } };
+      keys = (k) => { if (at >= deck.length) return false; if (/^[1-4]$/.test(k) && back) { grade(Number(k)); return true; } if (k === "ArrowLeft") { act.prev(); show(); return true; } if (k === "ArrowRight" && !back) { act.flip(); show(); return true; } return false; };
       show();
     },
-    quiz(box, d) {
+    quiz(box, d, item) {
       let order = d.questions.map((_, i) => i);
       let at = 0;
       let chosen = -1;
@@ -394,7 +409,7 @@
       const show = () => {
         if (at >= order.length) {
           const right = order.length - wrong.length;
-          box.innerHTML = `<div class="card-done"><p class="score">${right} of ${order.length} right</p>${wrong.length ? `<p>Worth another look:</p><ul>${wrong.map((i) => `<li>${esc(d.questions[i].question)} <b>${esc(d.questions[i].choices[d.questions[i].answer])}</b></li>`).join("")}</ul>` : "<p>All of them. Nice work.</p>"}<div class="study-buttons">${wrong.length ? `<button type="button" class="btn btn-primary" data-do="again">Try the missed ones again</button>` : ""}<button type="button" class="btn btn-outline" data-do="all">Start over</button></div></div>`;
+          box.innerHTML = `<div class="card-done"><p class="score">${right} of ${order.length} right</p>${wrong.length ? `<p>Worth another look. They're in <b>Flashcards due</b> from tomorrow:</p><ul>${wrong.map((i) => `<li>${esc(d.questions[i].question)} <b>${esc(d.questions[i].choices[d.questions[i].answer])}</b></li>`).join("")}</ul>` : "<p>All of them. Nice work.</p>"}<div class="study-buttons">${wrong.length ? `<button type="button" class="btn btn-primary" data-do="again">Try the missed ones again</button>` : ""}<button type="button" class="btn btn-outline" data-do="all">Start over</button></div></div>`;
           return;
         }
         const q = d.questions[order[at]];
@@ -402,7 +417,7 @@
           ${chosen >= 0 ? `<div class="quiz-why" role="status"><b>${chosen === q.answer ? "Right." : "Not quite."}</b> ${esc(q.why)}</div><div class="study-buttons"><button type="button" class="btn btn-primary" data-do="next">${at + 1 < order.length ? "Next question" : "See your score"}</button><button type="button" class="btn btn-ghost" data-do="explain">Explain this in chat</button></div>` : ""}`;
         box.querySelector('[data-do="next"]')?.focus();
       };
-      const choose = (i) => { const q = d.questions[order[at]]; if (chosen >= 0 || !q?.choices[i]) return; chosen = i; if (i !== q.answer) wrong.push(order[at]); show(); };
+      const choose = (i) => { const q = d.questions[order[at]]; if (chosen >= 0 || !q?.choices[i]) return; chosen = i; if (i !== q.answer) wrong.push(order[at]); show(); window.dajDue?.rate(item.id, order[at], i === q.answer ? 3 : 1).catch(() => {}); };
       box.onclick = (e) => {
         const c = e.target.closest("[data-choice]");
         if (c) return choose(Number(c.dataset.choice));
@@ -487,13 +502,14 @@
   $("studioDialog").addEventListener("close", () => { if ($("studioDialog").open) return; /* already showing the next one */ stopPlaying(); keys = null; const box = $("studioBody"); box.onclick = box.onkeydown = null; box.replaceChildren(); s.item = null; });
   $("studioClose").addEventListener("click", () => $("studioDialog").close());
   $("studioRemove").addEventListener("click", async () => {
-    if (!s.item || !confirm(`Delete "${s.item.title}" from the Studio? Files you saved from it stay where they are.`)) return;
+    if (!s.item || !confirm(`Delete "${s.item.title}" from the Studio? Files you saved from it stay where they are${/^(cards|quiz)$/.test(s.item.kind) ? ", and its cards leave Flashcards due" : ""}.`)) return;
     await api("/api/studio/remove", { method: "POST", body: JSON.stringify({ id: s.item.id }) }).catch((e) => alert(e.message));
     $("studioDialog").close();
     render(s.course);
+    window.dajDue?.refresh();
   });
   $("studioSaves").addEventListener("click", (e) => { const f = e.target.closest("[data-studio-save]")?.dataset.studioSave; if (f) saveItem(f); });
   $("studioSources").addEventListener("click", (e) => { const b = e.target.closest("[data-source]"); if (b) { $("studioDialog").close(); previewFile(b.dataset.source, false, b.dataset.place); } });
 
-  window.dajStudio = { render, items: () => s.items };
+  window.dajStudio = { render, items: () => s.items, redraw: () => draw() };
 })();

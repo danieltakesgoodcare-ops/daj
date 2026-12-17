@@ -15,6 +15,7 @@ See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it use
 1. **Files in:** DAJ watches your Downloads and notes folders and sorts each new file into a folder for its class, named the same way every time.
 2. **Ask your own notes:** every class has a chat that reads that class's files. **🗂 All classes** reads a whole semester, and **🌐 General inquiries** reads everything.
 3. **Studio:** each class makes study guides, flashcards, quizzes, mind maps, slide decks, infographics, tables, reports, and audio and video overviews from its own files.
+   **🃏 Flashcards due** brings each card, and each quiz question you missed, back just before you'd forget it.
 4. **Due dates:** DAJ reads them from Halo or Canvas and sends them to iCloud Calendar, with Apple Reminders on your iPhone through a Shortcut, and alerts 1 week and 1 day before.
 5. **Share the tools, not the files:** send classmates a study pack, or share your NotebookLM notebooks and Perplexity projects, instead of slides and other people's work.
 6. **Examples from older students:** put an upperclassman's notes in a folder, sort it by year and class, and add it in **Organize files** as a reference folder. Then add a project, such as "EE upper division examples", and pick that folder for its examples. Its chat reads every file in it, DAJ never changes them, and the files stay private.
@@ -185,6 +186,8 @@ Click a file to see it beside the chat, or press **Open in app** to open it in W
 **General inquiries:** the **🌐 General inquiries** chat at the very top reads everything: every class from every semester, your projects, your reference folders, and all your due dates. Use it for questions that cross classes, such as "where did I learn Fourier series?"
 
 **Studio:** each class page has a **Studio** with **🎧 Audio overview**, **🎬 Video overview**, **📘 Study guide**, **🃏 Flashcards**, **❓ Quiz**, **🧠 Mind map**, **📽️ Slide deck**, **🖼️ Infographic**, **📊 Data table** and **📄 Report**. They're made from that class's files by the AI on your computer. Type a topic, such as "trusses", or leave it empty and DAJ reads a little of every file in the class. Flashcards flip, the quiz keeps score and explains each answer, and mind map branches fold. Each one can be saved as a file (Word, PowerPoint, Excel, PDF, a picture or a video) in the class's `Study tools` folder. A video is the slides with DAJ's voice. It's recorded as it plays, so a 3-minute video takes about 3 minutes.
+
+**Flashcards due:** when you flip a Studio flashcard, answer **Forgot**, **Hard**, **Got it** or **Easy** (or press 1 to 4). Each button says when the card comes back: a card you forgot comes back in 10 minutes, and one you knew waits a few days, then longer each time you know it. Quiz questions you miss become cards too, from the next day. **🃏 Flashcards due** on the left shows how many are ready across all your classes, and a class's Studio shows its own. Press it, say or write the answer, press space to check, and answer honestly. A few minutes a day is enough. The timing is [FSRS](https://github.com/open-spaced-repetition/fsrs4anki), the free scheduler Anki also offers, with its standard settings, aiming for 9 in 10 cards remembered. No AI runs during a review, so it's quick on any computer. Your answers stay in DAJ's `data` folder. Deleting a flashcard set or quiz in the Studio takes its cards out too.
 
 **Make files from chat:** ask for one, such as "make me a Word doc about op amps", "turn that into slides" or "write a MATLAB script that plots this", and DAJ writes it and saves it with the class. It makes Word, PowerPoint, Excel, CSV, PDF, MATLAB, SPICE circuit, assembly, Python, Arduino, C, Verilog and VHDL files. Every answer also has **Save as**. Check the work before you use it: the AI can be wrong, and your class's AI rules apply.
 
@@ -365,6 +368,7 @@ DAJ stands on other people's work. Thank you to everyone who made these projects
 | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) 82M v1.0 | hexgrad | The voice that reads answers aloud | Apache 2.0 |
 | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 2.0.4 | The k2-fsa team | Runs the voice | Apache 2.0 |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Microsoft | Used by sherpa-onnx | MIT |
+| [FSRS](https://github.com/open-spaced-repetition/fsrs4anki) 5 | Jarrett Ye and the open-spaced-repetition contributors | Decides when each flashcard comes back. DAJ uses its published formulas and standard settings. | MIT |
 
 **AI models**
 

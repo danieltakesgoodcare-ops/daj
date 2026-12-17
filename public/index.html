@@ -22,6 +22,7 @@
       <button id="openOrganizer" class="btn btn-outline full" aria-pressed="false">Organize files</button>
       <button id="openLectures" class="btn btn-outline full" aria-pressed="false">Lectures</button>
       <button id="openReview" class="btn btn-outline full" aria-pressed="false">Review a draft</button>
+      <button id="openDue" class="btn btn-outline full hidden">🃏 Flashcards due</button>
       <div class="section-label">Classes and projects</div>
       <div id="courseList" class="chat-list course-list"></div>
       <div class="section-label chats-label"><span id="chatsLabel">Chats</span><button id="allChats" class="lec-link hidden">All chats</button></div>
@@ -161,6 +162,11 @@
     <p id="studioSources" class="hint"></p>
   </dialog>
 
+  <dialog id="dueDialog" aria-labelledby="dueTitle">
+    <div class="studio-head"><h2 id="dueTitle">Flashcards due</h2><button type="button" id="dueClose" class="btn btn-ghost sm">Close</button></div>
+    <div id="dueBody" class="studio-body cards"></div>
+  </dialog>
+
   <dialog id="chatDialog" aria-labelledby="chatTitle">
     <form id="chatForm">
       <h2 id="chatTitle">Rename or move chat</h2>
@@ -292,6 +298,7 @@
   <script src="/circuits.js"></script>
   <script src="/make.js"></script>
   <script src="/studio.js"></script>
+  <script src="/due.js"></script>
   <script src="/voice.js"></script>
   <script src="/online.js"></script>
   <script src="/models.js"></script>
