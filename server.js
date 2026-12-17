@@ -29,6 +29,7 @@ const { createCalSync } = require("./calsync");
 const { createShared } = require("./shared");
 const makers = require("./makers");
 const { createStudio, KINDS: STUDIO_KINDS, REPORTS, asMarkdown } = require("./studio");
+const { createSpaced } = require("./spaced");
 const { createScans } = require("./scans");
 
 let PORT = Number(process.env.DAJ_PORT || 4747);
@@ -332,6 +333,7 @@ async function readOrganizer() {
 const shared = createShared({ dir: path.join(DATA_DIR, "shared") });
 const courses = createCourses({ getConfig: readOrganizer, shared });
 const studio = createStudio({ dir: path.join(DATA_DIR, "studio"), context: courses.context, ask: (request, model, options) => askLocalJson(request, model, { ...options, timeoutMs: 15 * 60000 }) }); // a computer without a graphics card needs minutes for the long ones
+const spaced = createSpaced({ file: path.join(DATA_DIR, "review.json"), item: studio.get }); // Flashcards due
 organizer.setLogDir(DATA_DIR); // DAJ_Copy_Log.csv: a record of every copy, kept out of your folders
 // Due dates from Halo (pasted), Canvas (its private calendar link) or .ics files. Kept only in DAJ's data folder.
 const calendars = createCalendars({ file: path.join(DATA_DIR, "calendars.json"), getConfig: readOrganizer });
@@ -924,7 +926,11 @@ async function handleApi(req, res, url) {
     const item = await studio.get(p.slice("/api/studio/".length));
     return send(res, 200, { ...item, markdown: asMarkdown(item) });
   }
-  if (p === "/api/studio/remove" && req.method === "POST") { await studio.remove((await readBody(req)).id); return send(res, 200, { ok: true }); }
+  if (p === "/api/studio/remove" && req.method === "POST") { const { id } = await readBody(req); await studio.remove(id); await spaced.forget(String(id)); return send(res, 200, { ok: true }); }
+  // Flashcards due (spaced.js): Studio cards and missed quiz questions come back just before you'd forget them.
+  if (p === "/api/due" && req.method === "GET") return send(res, 200, await spaced.due(String(url.searchParams.get("course") || "")));
+  if (p === "/api/due/item" && req.method === "GET") return send(res, 200, { cards: await spaced.forItem(String(url.searchParams.get("id") || "")) });
+  if (p === "/api/due/rate" && req.method === "POST") return send(res, 200, { card: await spaced.rate(await readBody(req)) });
   // Audio overview (study tools): DAJ's voice reads the script, and the sound is saved in the class's "Study tools" folder.
   if (p === "/api/course/audio" && req.method === "POST") {
     let closed = false;
