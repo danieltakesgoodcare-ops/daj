@@ -80,17 +80,24 @@ const keyOf = (item, n) => `${item}:${n}`;
  */
 function createSpaced({ file, item, now = Date.now }) {
   let cache = null;
+  let loading = null;
   let queue = Promise.resolve();
-  async function load() {
-    if (cache) return cache;
-    try {
-      const v = JSON.parse(await fsp.readFile(file, "utf8"));
-      cache = v && typeof v.cards === "object" && v.cards ? v : { version: 1, cards: {} };
-    } catch (err) {
-      if (err.code !== "ENOENT") await fsp.rename(file, `${file}.unreadable-${Date.now()}`).catch(() => {}); // keep it, never write over it
-      cache = { version: 1, cards: {} };
-    }
-    return cache;
+  const fresh = () => ({ version: 1, cards: {} });
+  function load() {
+    if (cache) return Promise.resolve(cache);
+    loading ??= (async () => {
+      let raw;
+      try { raw = await fsp.readFile(file, "utf8"); } catch (err) {
+        if (err.code === "ENOENT") return (cache = fresh());
+        throw err; // busy for a moment (antivirus, a sync app): try again next time, and never start over
+      }
+      let v = null;
+      try { v = JSON.parse(raw); } catch { /* broken */ }
+      if (v && v.cards && typeof v.cards === "object" && !Array.isArray(v.cards)) return (cache = v);
+      await fsp.rename(file, `${file}.unreadable-${Date.now()}`); // keep the broken one; if this fails, nothing is written over it
+      return (cache = fresh());
+    })().finally(() => { loading = null; });
+    return loading;
   }
   async function store() {
     await fsp.mkdir(path.dirname(file), { recursive: true });
@@ -101,6 +108,16 @@ function createSpaced({ file, item, now = Date.now }) {
   /** One change at a time, so two quick answers can't undo each other. */
   const change = (fn) => { const run = queue.then(async () => { await load(); const out = await fn(cache.cards); await store(); return out; }); queue = run.catch(() => {}); return run; };
   const view = (id, c, at) => ({ id, item: c.item, n: c.n, from: c.from, course: c.course, title: c.title, front: c.front, back: c.back, due: c.due, reps: c.reps, next: schedule(c, at).map((o) => ({ days: o.days, minutes: o.days ? 0 : STEP / 60000 })) });
+
+  /** Cards whose flashcard set or quiz was deleted some other way go, so they can't block a review. */
+  async function prune() {
+    const { cards } = await load();
+    const gone = [];
+    for (const id of new Set(Object.values(cards).map((c) => c.item))) {
+      try { await item(id); } catch (err) { if (err.status === 404) gone.push(id); }
+    }
+    if (gone.length) await change((all) => { for (const k of Object.keys(all)) if (gone.includes(all[k].item)) delete all[k]; });
+  }
 
   /** The front and back of card n of a Studio flashcard deck or quiz, read from the item itself. */
   async function content(id, n) {
@@ -113,6 +130,7 @@ function createSpaced({ file, item, now = Date.now }) {
   return {
     /** Cards due now (optionally in one class), soonest first, and how many are due in each class. */
     async due(course = "") {
+      await prune();
       const at = now();
       const { cards } = await load();
       const list = [];
@@ -142,7 +160,11 @@ function createSpaced({ file, item, now = Date.now }) {
       n = Number(n);
       grade = Number(grade);
       if (!/^[0-9a-f-]{36}$/.test(String(id)) || !Number.isInteger(n) || n < 0 || ![1, 2, 3, 4].includes(grade)) throw bad("That answer couldn't be saved.");
-      const info = await content(id, n);
+      let info;
+      try { info = await content(id, n); } catch (err) {
+        if (err.status === 404) await change((cards) => { delete cards[keyOf(id, n)]; });
+        throw err;
+      }
       return change((cards) => {
         const key = keyOf(id, n);
         const old = cards[key];

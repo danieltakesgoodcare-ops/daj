@@ -31,12 +31,13 @@
   async function refresh() {
     const r = await api("/api/due").catch(() => null);
     if (!r) return;
+    const changed = JSON.stringify(r.byCourse) !== JSON.stringify(d.byCourse);
     Object.assign(d, { total: r.total, byCourse: r.byCourse, next: r.next });
     const due = Object.values(r.byCourse).reduce((a, b) => a + b, 0);
     const b = $("openDue");
     b.classList.toggle("hidden", !r.total);
     b.innerHTML = due ? `🃏 Flashcards due <span class="due-count">${due}</span>` : "🃏 Flashcards: done for now";
-    window.dajStudio?.redraw?.();
+    if (changed) window.dajStudio?.redraw?.(); // only then, so a box you're typing in isn't redrawn
   }
   /** The line on a class page's Studio. */
   function line(course) {
@@ -54,17 +55,19 @@
   function show() {
     const box = $("dueBody");
     $("dueTitle").textContent = d.course ? `Flashcards due in ${courseLabel(d.course)}` : "Flashcards due";
-    if (d.error) { box.innerHTML = `<p class="hint" role="alert">⚠️ ${esc(d.error)}</p>`; return; }
     const c = d.queue[0];
+    const warn = d.error ? `<p class="hint" role="alert">⚠️ ${esc(d.error)}</p>` : "";
+    d.error = "";
+    if (warn && !c) { box.innerHTML = warn; return; }
     if (!c) {
       box.innerHTML = `<div class="card-done"><p><b>${d.done ? `Done for now: ${d.done} answer${d.done === 1 ? "" : "s"}.` : "Nothing is due right now."}</b></p><p class="hint">${d.next ? `The next card comes back ${esc(when(d.next))}.` : "Make flashcards or a quiz in a class's Studio. Cards you study there, and quiz questions you miss, come back here just before you'd forget them."}</p><div class="study-buttons"><button type="button" class="btn btn-primary" data-due="close">Close</button></div></div>`;
       return box.querySelector("button").focus();
     }
-    box.innerHTML = `<p class="hint">${d.queue.length} to go · ${esc(courseLabel(c.course))} · ${esc(c.title)}${c.from === "quiz" ? " (a quiz question you missed)" : ""}</p>
+    box.innerHTML = `${warn}<p class="hint">${d.queue.length} to go · ${esc(courseLabel(c.course))} · ${esc(c.title)}${c.from === "quiz" ? " (a quiz question you missed)" : ""}</p>
       <button type="button" class="flip ${d.back ? "back" : ""}" data-due="flip" aria-live="polite"><span class="flip-side">${d.back ? "Answer" : "Question"}</span><span class="flip-text">${esc(d.back ? c.back : c.front)}</span></button>
       <div class="study-buttons grades">${d.back ? buttons(c.next) : `<button type="button" class="btn btn-primary" data-due="flip">Show answer</button>`}</div>
       ${d.back ? `<p class="hint">How well did you know it? DAJ brings the card back after the time on the button.</p>` : `<p class="hint">Say or write the answer first, then press space to check.</p>`}`;
-    box.querySelector(d.back ? '[data-grade="3"]' : ".flip").focus();
+    box.querySelector(".flip").focus(); // not a grade button: a second space must not answer for you
   }
   async function answer(grade) {
     const c = d.queue[0];
@@ -88,7 +91,8 @@
   });
   $("dueDialog").addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || !d.queue.length) return;
-    if (e.key === " " && e.target.tagName !== "BUTTON") { d.back = !d.back; show(); e.preventDefault(); }
+    if (e.key === " " && e.target.closest?.("[data-grade]")) e.preventDefault(); // space never answers for you
+    else if (e.key === " " && e.target.tagName !== "BUTTON") { d.back = !d.back; show(); e.preventDefault(); } // a button's own space press flips it
     else if (d.back && /^[1-4]$/.test(e.key)) { answer(Number(e.key)); e.preventDefault(); }
   });
   $("dueClose").addEventListener("click", () => $("dueDialog").close());

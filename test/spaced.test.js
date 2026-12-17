@@ -115,3 +115,40 @@ test("bad answers are refused, deleted items take their cards along, and a broke
     assert.ok(fs.readdirSync(t.dir).some((f) => f.startsWith("review.json.unreadable-")));
   } finally { fs.rmSync(t.dir, { recursive: true, force: true }); }
 });
+
+test("a card whose set was deleted some other way leaves the review instead of blocking it", async () => {
+  const t = setup();
+  try {
+    const sp = t.make();
+    await sp.rate({ item: t.deck, n: 0, grade: 1 });
+    await sp.rate({ item: t.quiz, n: 0, grade: 1 });
+    const file = path.join(t.dir, "review.json");
+    const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+    saved.cards["33333333-3333-3333-3333-333333333333:0"] = { ...saved.cards[`${t.deck}:0`], item: "33333333-3333-3333-3333-333333333333", due: 0 };
+    fs.writeFileSync(file, JSON.stringify(saved));
+    const fresh = t.make();
+    await assert.rejects(fresh.rate({ item: "33333333-3333-3333-3333-333333333333", n: 0, grade: 3 }), /gone/);
+    t.set(at(2));
+    const due = await fresh.due();
+    assert.equal(due.total, 2);
+    assert.ok(due.cards.every((c) => c.item !== "33333333-3333-3333-3333-333333333333"));
+  } finally { fs.rmSync(t.dir, { recursive: true, force: true }); }
+});
+
+test("a review file that's busy for a moment is never started over", async () => {
+  const t = setup();
+  try {
+    await t.make().rate({ item: t.deck, n: 0, grade: 3 });
+    const file = path.join(t.dir, "review.json");
+    const before = fs.readFileSync(file, "utf8");
+    fs.renameSync(file, `${file}.hold`);
+    fs.mkdirSync(file); // reading a folder fails like a locked file does
+    const sp = t.make();
+    await assert.rejects(sp.due());
+    fs.rmdirSync(file);
+    fs.renameSync(`${file}.hold`, file);
+    assert.equal((await sp.due()).total, 1);
+    assert.equal(fs.readFileSync(file, "utf8"), before);
+    assert.ok(!fs.readdirSync(t.dir).some((f) => f.includes("unreadable")));
+  } finally { fs.rmSync(t.dir, { recursive: true, force: true }); }
+});
