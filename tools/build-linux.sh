@@ -21,7 +21,7 @@ rm -f "$RES/default_app.asar"
 
 # DAJ itself
 mkdir -p "$RES/app"
-for item in main.js preload.js engine.js server.js organizer.js reader.js reader-worker.js photo.js lectures.js inbox.js search.js overlap.js courses.js calendar.js halo.js voice.js speakable.js pronounce.json online.js catalog.js updater.js google.js gdrive.js calsync.js shared.js engineering.js multisim.js circuit.js logic.js simulate.js simulate-worker.js zip.js mplab.js makers.js studio.js scans.js spaced.js google-client.json package.json icon.ico icon.png LICENSE README.md public vendor; do
+for item in main.js preload.js engine.js server.js organizer.js reader.js reader-worker.js photo.js lectures.js inbox.js search.js overlap.js courses.js calendar.js halo.js voice.js speakable.js pronounce.json online.js catalog.js updater.js google.js gdrive.js calsync.js shared.js engineering.js multisim.js circuit.js logic.js simulate.js simulate-worker.js zip.js mplab.js makers.js studio.js scans.js spaced.js spaces.js google-client.json package.json icon.ico icon.png LICENSE README.md public vendor; do
   cp -R "$PROJECT/$item" "$RES/app/"
 done
 

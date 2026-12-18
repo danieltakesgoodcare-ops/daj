@@ -27,6 +27,7 @@ const { createGoogle } = require("./google");
 const { createDrive } = require("./gdrive");
 const { createCalSync } = require("./calsync");
 const { createShared } = require("./shared");
+const { createSpaces } = require("./spaces");
 const makers = require("./makers");
 const { createStudio, KINDS: STUDIO_KINDS, REPORTS, asMarkdown } = require("./studio");
 const { createSpaced } = require("./spaced");
@@ -332,6 +333,20 @@ async function readOrganizer() {
 
 const shared = createShared({ dir: path.join(DATA_DIR, "shared") });
 const courses = createCourses({ getConfig: readOrganizer, shared });
+const spaces = createSpaces({
+  file: path.join(DATA_DIR, "spaces.json"), shared,
+  chats: async (code) => {
+    const out = [];
+    for (const n of (await fsp.readdir(CONV_DIR).catch(() => [])).filter((x) => x.endsWith(".json"))) {
+      const c = await fsp.readFile(path.join(CONV_DIR, n), "utf8").then(JSON.parse).catch(() => null);
+      if (c && c.course === code) out.push(c);
+    }
+    return out.sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0));
+  },
+  studio: async (code) => { const out = []; for (const b of await studio.list(code)) { const i = await studio.get(b.id).catch(() => null); if (i) out.push({ title: i.title, markdown: asMarkdown(i) }); } return out; },
+  className: async (code) => ((await readOrganizer()).classes.find((c) => c.code === code)?.name || ""),
+});
+setInterval(() => spaces.sync().catch(() => {}), 10 * 60000).unref(); // classmates' chats come in, and yours go out, every 10 minutes
 const studio = createStudio({ dir: path.join(DATA_DIR, "studio"), context: courses.context, ask: (request, model, options) => askLocalJson(request, model, { ...options, timeoutMs: 15 * 60000 }) }); // a computer without a graphics card needs minutes for the long ones
 const spaced = createSpaced({ file: path.join(DATA_DIR, "review.json"), item: studio.get }); // Flashcards due
 organizer.setLogDir(DATA_DIR); // DAJ_Copy_Log.csv: a record of every copy, kept out of your folders
@@ -719,6 +734,12 @@ async function handleApi(req, res, url) {
   }
   // Shared packs (shared.js): make one from your own chats and notes, or open one someone sent you.
   if (p === "/api/shared" && req.method === "GET") return send(res, 200, await shared.list());
+  // Shared spaces (spaces.js): one folder you and classmates share; everyone's chats for the class, read-only to the others.
+  if (p === "/api/spaces" && req.method === "GET") return send(res, 200, await spaces.list(url.searchParams.get("code") || null));
+  if (p === "/api/spaces/join" && req.method === "POST") return send(res, 200, await spaces.join(await readBody(req)));
+  if (p === "/api/spaces/leave" && req.method === "POST") return send(res, 200, await spaces.leave(String((await readBody(req)).id || "")));
+  if (p === "/api/spaces/sharing" && req.method === "POST") { const b = await readBody(req); return send(res, 200, await spaces.setSharing(String(b.id || ""), b.on !== false)); }
+  if (p === "/api/spaces/sync" && req.method === "POST") { const b = await readBody(req); await spaces.sync(b.id ? String(b.id) : null); return send(res, 200, await spaces.list(b.code ? String(b.code) : null)); }
   if (p === "/api/shared/make" && req.method === "POST") return send(res, 200, shared.make(await readBody(req)));
   if (p === "/api/shared/open" && req.method === "POST") { const b = await readBody(req); return send(res, 200, await shared.open(b.pack, b.code)); }
   if (p === "/api/shared/remove" && req.method === "POST") return send(res, 200, await shared.remove((await readBody(req)).id));

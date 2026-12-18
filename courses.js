@@ -130,7 +130,7 @@ function createCourses({ getConfig, shared = null }) {
       folders: group.cls ? [...folders].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).slice(0, 500) : [],
       mine: show(found.own.files, (dirs, f) => dirs.slice(f.depth, f.depth + (group.whole ? 2 : 1)).join(" / ") || "Other"),
       examples: show(found.examples, (dirs, f) => [f.label, ...dirs].filter(Boolean).join(" / ") || "Examples"),
-      shared: [...new Map(found.packs.map((f) => [f.pack.id, { id: f.pack.id, title: f.pack.title, from: f.pack.from, made: f.pack.made, note: f.pack.note, files: found.packs.filter((x) => x.pack.id === f.pack.id).map((x) => ({ path: x.path, name: x.path.split("/").pop().replace(/\.md$/, "") })) }])).values()],
+      shared: [...new Map(found.packs.map((f) => [f.pack.id, { id: f.pack.id, title: f.pack.title, from: f.pack.from, made: f.pack.made, note: f.pack.note, space: !!f.pack.space, files: found.packs.filter((x) => x.pack.id === f.pack.id).map((x) => ({ path: x.path, name: x.path.split("/").pop().replace(/\.md$/, "") })) }])).values()],
       mineTotal: found.own.files.length, examplesTotal: found.examples.length, truncated: found.own.truncated || found.all.truncated,
     };
   }

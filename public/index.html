@@ -194,6 +194,16 @@
   </dialog>
   <input id="packFile" type="file" accept=".dajpack" hidden />
 
+  <!-- Dialog: a shared space for a class (space.js) -->
+  <dialog id="spaceDialog" aria-labelledby="spaceTitle">
+    <form id="spaceForm">
+      <h2 id="spaceTitle">Shared space</h2>
+      <div id="spaceBody"></div>
+      <p id="spaceStatus" class="hint" role="status"></p>
+      <div class="dialog-row"><button type="button" id="spaceClose" class="btn btn-outline">Close</button></div>
+    </form>
+  </dialog>
+
   <dialog id="dueDialog" aria-labelledby="dueTitle">
     <form id="dueForm">
       <h2 id="dueTitle">Add due dates</h2>
@@ -305,6 +315,7 @@
   <script src="/update.js"></script>
   <script src="/planners.js"></script>
   <script src="/share.js"></script>
+  <script src="/space.js"></script>
   <script src="/course.js"></script>
   <script src="/organizer.js"></script>
   <script src="/lectures.js"></script>

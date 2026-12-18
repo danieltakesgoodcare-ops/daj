@@ -369,6 +369,13 @@ body.dropping::after { content: "Drop files here"; position: fixed; inset: 12px;
 .other-ai { margin: 10px 0; }
 .other-ai summary { cursor: pointer; font-weight: 600; }
 .shared-pack { padding: 6px 0; border-top: 1px solid var(--border, #30343a); }
+#spaceDialog { width: min(640px, 94vw); overflow-x: hidden; }
+#spaceBody p { overflow-wrap: anywhere; }
+#spaceBody .space { border-top: 1px solid var(--border, #30343a); padding: 8px 0; }
+#spaceBody label { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+#spaceBody input[type="checkbox"] { width: auto; }
+#spaceBody .folder-row { display: flex; gap: 8px; align-items: center; }
+#spaceBody .folder-row input { flex: 1; min-width: 0; max-width: none; }
 .share-list { display: grid; gap: 4px; max-height: 180px; overflow: auto; }
 .share-promise { display: block; margin-top: 12px; }
 #shareForm label:not(.share-promise) { display: grid; gap: 3px; margin: 6px 0; }
