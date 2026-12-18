@@ -57,6 +57,17 @@ test("two classmates in one space each see the other's chats, read-only, and onl
   await ben.spaces.sync();
   assert.ok((await ben.shared.list()).find((p) => p.from === "Ana").files.some((f) => f.includes("Filters")));
 
+  // Ana's file is half-downloaded for a moment: Ben keeps what he had instead of losing her chats.
+  const good = fs.readFileSync(path.join(folder, "Ana.dajpack"));
+  fs.writeFileSync(path.join(folder, "Ana.dajpack"), "{\"format\": \"daj-pa");
+  const later2 = new Date(Date.now() + 9000); fs.utimesSync(path.join(folder, "Ana.dajpack"), later2, later2);
+  await ben.spaces.sync();
+  assert.ok((await ben.shared.list()).find((p) => p.from === "Ana"), "still there");
+  fs.writeFileSync(path.join(folder, "Ana.dajpack"), good);
+
+  // Two checks at once run one after the other.
+  await Promise.all([ben.spaces.sync(), ben.spaces.sync(), ana.spaces.sync()]);
+
   // A broken or foreign file in the folder is skipped, not fatal.
   fs.writeFileSync(path.join(folder, "Mallory.dajpack"), "not a pack");
   await ben.spaces.sync();
