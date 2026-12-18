@@ -53,13 +53,15 @@ function pretend(t) {
       let m = /^\/cal\/calendars\/(\w+)(\/events(?:\/(\w+))?)?$/.exec(u.pathname);
       if (m && (seen.dead.has(m[1]) || +m[1].slice(3) > seen.calendars.length)) return json(404, { error: { message: "Not Found" } });
       if (m && !m[2]) return json(200, { id: m[1] });
+      if (m && req.method === "DELETE") { if (!seen.events.delete(m[3])) return json(404, { error: { message: "Not Found" } }); res.writeHead(204); return res.end(); }
       if (m) { const b = JSON.parse(body); const id = m[3] || b.id; if (req.method === "POST" && seen.events.has(id)) return json(409, { error: { message: "exists" } }); seen.events.set(id, b); return json(200, b); }
       if (u.pathname === "/tasks/users/@me/lists") { seen.lists.push(JSON.parse(body)); return json(200, { id: `list${seen.lists.length}` }); }
       m = /^\/tasks\/(?:users\/@me\/)?lists\/(\w+)(\/tasks(?:\/(\w+))?)?$/.exec(u.pathname);
       if (m && seen.dead.has(m[1])) return json(404, { error: { message: "Not Found" } });
       if (m && !m[2]) return json(200, { id: m[1] });
       if (m) m[1] = m[3];
-      if (m) { const id = m[1] || `T${seen.tasks.size + 1}`; seen.tasks.set(id, JSON.parse(body)); return json(200, { id }); }
+      if (m && req.method === "DELETE") { seen.tasks.delete(m[1]); res.writeHead(204); return res.end(); }
+      if (m) { const id = m[1] || `T${seen.tasks.size + 1}`; seen.tasks.set(id, req.method === "PATCH" ? { ...seen.tasks.get(id), ...JSON.parse(body) } : JSON.parse(body)); return json(200, { id }); }
       // iCloud (CalDAV)
       if (u.pathname.startsWith("/ical")) {
         if (req.headers.authorization !== `Basic ${Buffer.from("me@icloud.com:abcd-efgh-ijkl-mnop").toString("base64")}`) { res.writeHead(401); return res.end(); }
@@ -215,6 +217,51 @@ test("due dates go to Google Calendar, Google Tasks and iCloud with 1-week and 1
   assert.equal(v.google.problem, "");
   assert.equal(v.icloud.problem, "");
   assert.equal(v.icloud.connected, true);
+});
+
+test("a checked-off assignment leaves Google Calendar and iCloud and is ticked in Google Tasks; un-checking brings it back", async (t) => {
+  const { base, seen } = await pretend(t);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-plan-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, "google.json"), JSON.stringify({ refresh: "locked:R1", scopes: ["https://www.googleapis.com/auth/calendar.app.created", "https://www.googleapis.com/auth/tasks"], email: "s@example.com" }));
+  const google = createGoogle({ file: path.join(dir, "google.json"), lock, client: { id: "client1" }, openBrowser: () => {}, urls: { token: `${base}/token` } });
+  const soon = (n) => new Date(Date.now() + n * 86400000).toLocaleDateString("en-CA");
+  let items = [
+    { title: "Lab 2", date: `${soon(5)}T23:59`, code: "STG-242", source: "Halo" },
+    { title: "Quiz 2", date: soon(4), code: "BIO-181", source: "Halo" },
+    { title: "Week 14 Participation", date: soon(3), code: "BIO-181", source: "Halo" },
+  ];
+  const plan = createCalSync({ file: path.join(dir, "planners.json"), google, lock, items: async () => items, urls: { calendar: `${base}/cal`, tasks: `${base}/tasks`, icloud: `${base}/ical` } });
+  await plan.connectIcloud("me@icloud.com", "abcd efgh ijkl mnop");
+  await plan.setGoogle(true);
+  await plan.run();
+  assert.equal(seen.events.size, 3);
+  assert.equal(seen.ical.size, 3);
+  const lab = idOf(items[0]);
+  const labTask = () => [...seen.tasks.values()].find((x) => x.title === "STG-242: Lab 2");
+
+  // Checked off in DAJ (or submitted on Halo).
+  items = items.map((e) => (e.title === "Lab 2" ? { ...e, done: true } : e));
+  await plan.run();
+  assert.ok(!seen.events.has(`daj${lab}`), "off Google Calendar");
+  assert.equal(labTask().status, "completed", "ticked in Google Tasks");
+  assert.equal(seen.ical.size, 2, "off iCloud");
+  await plan.run(); // nothing more to do
+  assert.equal(seen.events.size, 2);
+
+  // The per-class participation item becomes one for all classes: the old one comes off.
+  items = items.filter((e) => !/participation/i.test(e.title)).concat({ title: "Week 14 participation in all classes", date: soon(3), code: "", source: "Halo" });
+  await plan.run();
+  assert.deepEqual([...seen.events.values()].map((e) => e.summary).sort(), ["BIO-181: Quiz 2", "Week 14 participation in all classes"]);
+  assert.ok(![...seen.tasks.values()].some((x) => x.title === "BIO-181: Week 14 Participation"));
+
+  // Un-checked: back on the calendar, and the task opens again.
+  items = items.map((e) => (e.title === "Lab 2" ? { ...e, done: false } : e));
+  await plan.run();
+  assert.equal(seen.events.get(`daj${lab}`).status, "confirmed");
+  assert.equal(labTask().status, "needsAction");
+  assert.equal(seen.ical.size, 3);
+  assert.equal((await plan.view()).google.problem, "");
 });
 
 test("iCloud reading discovers calendars, skips DAJ's calendar, ignores a missing calendar, and reads VTODOs", async (t) => {

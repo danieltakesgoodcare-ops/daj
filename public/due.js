@@ -50,11 +50,11 @@
     const r = await api(`/api/due${course ? `?course=${encodeURIComponent(course)}` : ""}`).catch((e) => ({ error: e.message }));
     Object.assign(d, { queue: r.cards || [], done: 0, back: false, course, error: r.error || "" });
     show();
-    if (!$("dueDialog").open) $("dueDialog").showModal();
+    if (!$("reviewDialog").open) $("reviewDialog").showModal();
   }
   function show() {
-    const box = $("dueBody");
-    $("dueTitle").textContent = d.course ? `Flashcards due in ${courseLabel(d.course)}` : "Flashcards due";
+    const box = $("reviewBody");
+    $("reviewTitle").textContent = d.course ? `Flashcards due in ${courseLabel(d.course)}` : "Flashcards due";
     const c = d.queue[0];
     const warn = d.error ? `<p class="hint" role="alert">⚠️ ${esc(d.error)}</p>` : "";
     d.error = "";
@@ -82,20 +82,20 @@
     if (!d.queue.length) d.next = (await api("/api/due").catch(() => ({}))).next || 0;
     show();
   }
-  $("dueBody").addEventListener("click", (e) => {
+  $("reviewBody").addEventListener("click", (e) => {
     const g = e.target.closest("[data-grade]");
     if (g) return answer(Number(g.dataset.grade));
     const a = e.target.closest("[data-due]")?.dataset.due;
     if (a === "flip") { d.back = !d.back; show(); }
-    if (a === "close") $("dueDialog").close();
+    if (a === "close") $("reviewDialog").close();
   });
-  $("dueDialog").addEventListener("keydown", (e) => {
+  $("reviewDialog").addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || !d.queue.length) return;
     if (e.key === " " && e.target.closest?.("[data-grade]")) e.preventDefault(); // space never answers for you
     else if (e.key === " " && e.target.tagName !== "BUTTON") { d.back = !d.back; show(); e.preventDefault(); } // a button's own space press flips it
     else if (d.back && /^[1-4]$/.test(e.key)) { answer(Number(e.key)); e.preventDefault(); }
   });
-  $("dueClose").addEventListener("click", () => $("dueDialog").close());
+  $("reviewClose").addEventListener("click", () => $("reviewDialog").close());
   $("openDue").addEventListener("click", () => start());
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-due-course]"); if (b) start(b.dataset.dueCourse); });
   window.addEventListener("focus", refresh);

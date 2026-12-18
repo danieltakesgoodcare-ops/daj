@@ -854,6 +854,12 @@ async function handleApi(req, res, url) {
     }
     return res.end();
   }
+  if (p === "/api/calendar/done" && req.method === "POST") {
+    const body = await readBody(req);
+    await calendars.setDone(String(body.key || ""), body.done !== false);
+    planners?.run().catch(() => {}); // off (or back on) your Google and iCloud planners too
+    return send(res, 200, await calendars.view(String(body.code || "")));
+  }
   if (p === "/api/calendar" && req.method === "GET") return send(res, 200, await calendars.view(url.searchParams.get("code") || ""));
   if (p === "/api/calendar" && req.method === "POST") {
     const body = await readBody(req, 4 * 1024 * 1024);

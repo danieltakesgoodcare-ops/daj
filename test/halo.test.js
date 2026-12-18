@@ -47,6 +47,11 @@ test("turns what was read into due dates, leaving out items with no due date", (
     { id: "y", label: "(0 pts) | ESG-384-M1200A", course: "ESG-384-M1200A", title: "0pts", due: "Dec 20, 2026, 11:59 PM" },
   ] });
   assert.deepEqual(named.map((e) => e.title), ["Final Exam: Stochastic"], "a name that shows only as points comes from the label, or the item is left out");
+  const runTogether = haloEvents({ items: [
+    { id: "z", label: "0ptsDue in 23 Days(0 pts)ESG-384-M1200A", course: "ESG-384-M1200A", title: "0pts", due: "Dec 20, 2026, 11:59 PM" },
+    { id: "w", label: "Lab 3 writeup (20 pts)ESG-384-M1200A", course: "ESG-384-M1200A", title: "0pts", due: "Dec 20, 2026, 11:59 PM" },
+  ] });
+  assert.deepEqual(runTogether.map((e) => e.title), ["Lab 3 writeup"], "a label with no name in it is left out instead of shown as \"0ptsDue in 23 Days…\"");
 });
 
 function setup(t, halo) {
@@ -110,4 +115,47 @@ test("the page reader is plain code that can run inside Halo's page", () => {
   const text = readCalendarPage.toString();
   assert.match(text, /^async function readCalendarPage\(weeks\)/);
   assert.doesNotMatch(text, /require\(|process\.|submit/i, "it only reads; it never presses Submit");
+});
+
+test("Done: check an assignment off and it leaves the list; Halo's Submitted checks it by itself; participation is one item for all classes", async (t) => {
+  const halo = { connect: async () => true, read: async () => READ, disconnect: async () => {} };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-done-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "calendars.json");
+  const two = { ...READ, items: [...READ.items, { id: "g", label: "Week 14 Participation | (10 pts) | STG-242-TR1145A | Active", course: "STG-242-TR1145A", title: "Week 14 Participation", start: "Dec 7, 2026, 12:00 AM", due: "Dec 13, 2026, 11:59 PM", status: "Active" }] };
+  const cal = createCalendars({ file, getConfig: async () => config, now: () => NOW, halo: { ...halo, read: async () => two } });
+  await cal.connectHalo();
+
+  // One class: its own participation shows, as before.
+  let v = await cal.view("ESG-374");
+  assert.deepEqual(v.upcoming.map((e) => e.title), ["Week 14 Participation", "Final Exam"]);
+  // All classes: the two "Week 14 Participation" items are one, listing both classes.
+  const all = await cal.itemsFor("@*");
+  const group = all.filter((e) => /participation/i.test(e.title));
+  assert.equal(group.length, 1);
+  assert.equal(group[0].title, "Week 14 participation in all classes");
+  assert.deepEqual(group[0].codes.sort(), ["ESG-374", "STG-242"]);
+  assert.equal(group[0].code, "");
+  // Halo says the prelab was submitted: done by itself.
+  const prelab = all.find((e) => e.title.startsWith("AFM"));
+  assert.equal(prelab.done, true);
+  assert.equal(prelab.doneBy, "halo");
+
+  // Check the final off: gone from upcoming, in the done list, and kept after DAJ restarts.
+  const final = v.upcoming.find((e) => e.title === "Final Exam");
+  await cal.setDone(final.key, true);
+  v = await cal.view("ESG-374");
+  assert.deepEqual(v.upcoming.map((e) => e.title), ["Week 14 Participation"]);
+  assert.deepEqual(v.done.map((e) => e.title), ["Final Exam"]);
+  const again = createCalendars({ file, getConfig: async () => config, now: () => NOW, halo });
+  assert.equal((await again.itemsFor("ESG-374")).find((e) => e.title === "Final Exam").done, true);
+  assert.match(await again.forChat("ESG-374"), /Final Exam \(150 pts\) \[done\]/);
+  // Un-check it: back on the list.
+  await again.setDone(final.key, false);
+  assert.deepEqual((await again.view("ESG-374")).upcoming.map((e) => e.title), ["Week 14 Participation", "Final Exam"]);
+
+  // Checking the group off checks off participation for all classes at once.
+  await again.setDone(group[0].key, true);
+  assert.equal((await again.itemsFor("@*")).find((e) => e.group).done, true);
+  await assert.rejects(again.setDone("nonsense", true), /Which assignment/);
 });

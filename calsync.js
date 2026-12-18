@@ -77,13 +77,30 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
       await save();
     }
     let sent = 0;
+    g.dates ||= {};
+    const active = new Set(), finished = new Set();
+    const events = `${CAL}/calendars/${encodeURIComponent(g.calendarId)}/events`;
+    const tasks = `${TASK}/lists/${encodeURIComponent(g.listId)}/tasks`;
+    const gone404 = (err) => { if (err.upstream !== 404 && err.upstream !== 410) throw err; }; // already deleted by hand: fine
     for (const e of list) {
       const id = idOf(e), v = versionOf(e);
-      if (g.events[id] === v && g.tasks[id]?.v === v) continue;
+      if (e.done) {
+        // Checked off in DAJ, or handed in on Halo: off the calendar, and ticked in Google Tasks.
+        finished.add(id);
+        if (!g.events[id] && (!g.tasks[id] || g.tasks[id].done)) continue;
+        if (g.events[id]) { await google.json(`${events}/daj${id}`, { method: "DELETE" }).catch(gone404); delete g.events[id]; }
+        if (g.tasks[id] && !g.tasks[id].done) { await google.json(`${tasks}/${encodeURIComponent(g.tasks[id].id)}`, { method: "PATCH", body: JSON.stringify({ status: "completed" }) }).catch(gone404); g.tasks[id].done = true; }
+        sent++;
+        await save();
+        continue;
+      }
+      active.add(id);
+      g.dates[id] = e.date;
+      if (g.events[id] === v && g.tasks[id]?.v === v && !g.tasks[id].done) continue;
       const timed = e.date.length > 10;
       const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const body = {
-        id: `daj${id}`, summary: titleOf(e), description: `Due ${e.date.replace("T", " ")}. From ${e.source || "your school calendar"}, sent by DAJ.`,
+        id: `daj${id}`, status: "confirmed", summary: titleOf(e), description: `Due ${e.date.replace("T", " ")}. From ${e.source || "your school calendar"}, sent by DAJ.`,
         start: timed ? { dateTime: `${e.date}:00`, timeZone: zone } : { date: e.date },
         end: timed ? { dateTime: `${addMinutes(e.date, 30)}:00`, timeZone: zone } : { date: addDays(e.date, 1) },
         reminders: { useDefault: false, overrides: [{ method: "popup", minutes: WEEK }, { method: "popup", minutes: DAY }] },
@@ -104,9 +121,9 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
         }
         g.events[id] = v;
       }
-      if (g.tasks[id]?.v !== v) {
-        // Google Tasks keep only the day, not the time.
-        const task = { title: titleOf(e), notes: body.description, due: `${e.date.slice(0, 10)}T00:00:00.000Z` };
+      if (g.tasks[id]?.v !== v || g.tasks[id].done) {
+        // Google Tasks keep only the day, not the time. A task you un-check in DAJ opens again.
+        const task = { title: titleOf(e), notes: body.description, due: `${e.date.slice(0, 10)}T00:00:00.000Z`, status: "needsAction" };
         const at = `${TASK}/lists/${encodeURIComponent(g.listId)}/tasks`;
         const old = g.tasks[id]?.id;
         const post = () => google.json(at, { method: "POST", body: JSON.stringify(task) }).catch((err) => { throw err.upstream === 404 || err.upstream === 410 ? gone("list") : err; });
@@ -115,6 +132,17 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
         g.tasks[id] = { id: made.id, v };
       }
       sent++;
+      await save();
+    }
+    // Assignments no longer on the list (removed, renamed, or now part of one "participation in all classes" item) come off too.
+    // As with iCloud: never on an empty list, and never for past ones or ones whose date DAJ didn't keep.
+    const yesterday = new Date(Date.now() - 86400000).toLocaleDateString("en-CA");
+    for (const id of Object.keys(g.events)) {
+      if (!list.length || active.has(id) || finished.has(id) || !g.dates[id] || g.dates[id].slice(0, 10) < yesterday) continue;
+      await google.json(`${events}/daj${id}`, { method: "DELETE" }).catch(gone404);
+      delete g.events[id];
+      if (g.tasks[id]) { await google.json(`${tasks}/${encodeURIComponent(g.tasks[id].id)}`, { method: "DELETE" }).catch(gone404); delete g.tasks[id]; }
+      delete g.dates[id];
       await save();
     }
     return sent;
@@ -254,7 +282,7 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
     if (!r.ok) throw fail(`iCloud said ${r.status} for ${titleOf(event)}.`, 502);
     return href;
   }
-  async function icloudSync(list) {
+  async function icloudSync(list, all = list) {
     const s = await load();
     const c = s.icloud;
     c.events ||= {};
@@ -307,7 +335,7 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
       const yesterday = new Date(Date.now() - 86400000).toLocaleDateString("en-CA");
       // Empty/partial imports, past-due records, and legacy records without a
       // stored date are not evidence that a DAJ event should be deleted.
-      if (!list.length || !previous.date || previous.date.slice(0, 10) < yesterday) continue;
+      if (!all.length || !previous.date || previous.date.slice(0, 10) < yesterday) continue;
       await deleteOwnedIcloudEvent(c, previous);
       delete c.events[id];
       await save();
@@ -371,7 +399,7 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
         try { out.google = await again(() => googleSync(list), (what) => { if (what === "calendar") { delete s.google.calendarId; s.google.events = {}; } else { delete s.google.listId; s.google.tasks = {}; } }); s.google.problem = ""; s.google.last = new Date().toISOString(); } catch (err) { s.google.problem = err.message; }
       }
       if (s.icloud?.password) {
-        try { out.icloud = await again(() => icloudSync(list), () => { delete s.icloud.calendar; s.icloud.events = {}; }); s.icloud.problem = ""; s.icloud.last = new Date().toISOString(); } catch (err) { s.icloud.problem = err.message; }
+        try { out.icloud = await again(() => icloudSync(list.filter((e) => !e.done), list), () => { delete s.icloud.calendar; s.icloud.events = {}; }); s.icloud.problem = ""; s.icloud.last = new Date().toISOString(); } catch (err) { s.icloud.problem = err.message; }
       }
       await save();
       return out;
