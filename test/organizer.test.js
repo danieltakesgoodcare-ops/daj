@@ -409,3 +409,16 @@ test("in week folders, a week written in the filename beats the date", async (t)
   const plan = await o.makePlan(config, files.map(([path, course]) => ({ path, course, kind: o.guessKind(path), date: "2027-01-06", dateSource: "modified" })));
   assert.deepEqual(plan.entries.map((e) => path.posix.dirname(e.to.split(path.sep).join("/"))), ["EEE-302/Week 4", "EEE-302/Week 1", "EEE-315/Week 5", "EEE-315/Week 1"]);
 });
+
+test("a Squid note that is already filed is never copied again as a -2 duplicate", async (t) => {
+  const { root, config, put, plan } = await byHand(t);
+  const stamped = (date, id) => `%PDF-1.4\n1 0 obj << /Title (Topic 3) /ModDate (D:${date}) >> endobj\ntrailer << /ID [<${id}> <${id}>] >>\nthe same notes\n%%EOF`;
+  put("out/DOE/My Squid notes/ESG374 Topic 3 Notes.pdf", stamped("20261216090000", "AAAA1111"));
+  put("in/Squid/PDFs/DOE/ESG374 Topic 3 Notes.pdf", stamped("20261216134300", "BBBB2222")); // exported again: new date and ID, same notes
+  const scan = await o.scan(config);
+  const again = scan.files.find((f) => f.shown.endsWith("ESG374 Topic 3 Notes.pdf"));
+  assert.ok(again.alreadyOrganized, "the export stamps are ignored, so it counts as already organized");
+  assert.deepEqual((await plan([{ path: "Squid/PDFs/DOE/ESG374 Topic 3 Notes.pdf", course: "ESG-374" }])).entries, [], "and even if picked, no -2 copy is planned");
+  const other = await plan([{ path: "Topic 3 Notes.pdf", course: "ESG-374" }]); // not from Squid: the usual -2 rule still applies elsewhere
+  assert.equal(other.entries.length, 1);
+});

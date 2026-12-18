@@ -1,12 +1,10 @@
-**DAJ 0.3.2: flashcards that come back.** [▶ Watch the 1-minute video](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
+**DAJ 0.3.3: no more duplicate Squid notes.** [▶ Watch the 1-minute video](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
 
-**New in 0.3.2**
-- **Flashcards due:** Studio flashcards now remember how you did. Flip a card, then answer **Forgot**, **Hard**, **Got it** or **Easy** (keys 1 to 4). Each button says when the card comes back: 10 minutes if you forgot it, a few days if you knew it, and longer each time after that.
-- **Quiz questions you miss become cards**, from the next day, with the right answer and why.
-- **🃏 Flashcards due** on the left shows how many cards are ready across all your classes. Each class's Studio shows its own, with **Study them**.
-- This is spaced repetition, the study method that apps like Anki are built on: a few minutes a day, right before you'd forget, beats rereading. DAJ times it with FSRS, the free scheduler Anki also offers, aiming for 9 in 10 cards remembered.
-- It all runs on your computer with no AI needed during a review, so it's quick even without a graphics card.
+**New in 0.3.3**
+- **No more "-2" copies of Squid notes.** Squid writes a new date into a PDF every time it exports it, so DAJ thought notes it had already filed were new, and saved a second copy named like `Homework 1-2.pdf`. DAJ now ignores that date when it checks, and never puts a second copy of a note in your Squid notes folder. If you already have "-2" copies, they are safe to delete once you've checked they match.
 - If you have 0.2.10 or newer, this update installs itself when you close DAJ.
+
+**Still new from 0.3.2: flashcards that come back.** Studio flashcards and missed quiz questions come back right before you'd forget them. Open **🃏 Flashcards due** on the left.
 
 **To install (64-bit Windows 10 or 11, about 6 GB free)**
 1. Download the `DAJ` zip that ends in `windows.zip` below, right-click it, and choose **Extract All**.
