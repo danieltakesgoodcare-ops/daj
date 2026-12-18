@@ -2,6 +2,14 @@
 
 The newest version is on the [Releases page](https://github.com/danieltakesgoodcare-ops/daj/releases/latest).
 
+**New in 0.3.2**
+- **Flashcards due:** Studio flashcards now remember how you did. Flip a card, then answer **Forgot**, **Hard**, **Got it** or **Easy** (keys 1 to 4). Each button says when the card comes back: 10 minutes if you forgot it, a few days if you knew it, and longer each time after that.
+- **Quiz questions you miss become cards**, from the next day, with the right answer and why.
+- **🃏 Flashcards due** on the left shows how many cards are ready across all your classes. Each class's Studio shows its own, with **Study them**.
+- This is spaced repetition, the study method that apps like Anki are built on: a few minutes a day, right before you'd forget, beats rereading. DAJ times it with FSRS, the free scheduler Anki also offers, aiming for 9 in 10 cards remembered.
+- It all runs on your computer with no AI needed during a review, so it's quick even without a graphics card.
+- If you have 0.2.10 or newer, this update installs itself when you close DAJ.
+
 **New in 0.3.1**
 - **Scans and handwriting:** attach a PDF that's a scan, a phone photo or handwritten notes, and DAJ reads it instead of saying "No text found". Qwen 3.5 4B, the model that comes with DAJ, looks at each page on your computer and writes out what's on it, math included. Nothing goes online.
 - It reads up to 20 pages, about 10 to 30 seconds a page with a graphics card. Each scan is read once: DAJ keeps the text, so class chats and **Find files** search it from then on.

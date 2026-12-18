@@ -609,6 +609,16 @@ async function hashFile(file) {
   return hash.digest("hex");
 }
 
+// Apps like Squid write a new date and ID into a PDF every time they export it, so the same notes
+// would look like a new file. For the "already organized?" check, those stamps are left out.
+const PDF_STAMP = /\/ModDate\s*(?:<[0-9A-Fa-f]*>|\([^)]*\))|\/ID\s*\[[^\]]*\]/g;
+const MAX_STAMP_READ = 300 * 1024 * 1024;
+async function contentKey(file, size) {
+  if (path.extname(file).toLowerCase() !== ".pdf" || size > MAX_STAMP_READ) return hashFile(file);
+  const text = (await fsp.readFile(file)).toString("latin1").replace(PDF_STAMP, "");
+  return "pdf:" + crypto.createHash("sha256").update(text, "latin1").digest("hex");
+}
+
 /** OneDrive/iCloud files that aren't downloaded take no disk space. Reading them would trigger a download. */
 const isCloudOnly = (st) => st.blocks === 0 && st.size > 4096;
 
@@ -707,7 +717,7 @@ async function scan(config, { protect = [], only = null } = {}) {
   for (const f of [...organized, ...found.files]) bySize.set(f.size, (bySize.get(f.size) || 0) + 1);
   const hashOf = async (f) => {
     if (f.size === 0 || bySize.get(f.size) < 2) return null;
-    try { return await hashFile(f.full); } catch { return null; }
+    try { return await contentKey(f.full, f.size); } catch { return null; }
   };
   const seen = new Map();
   for (const f of organized) {
@@ -820,6 +830,9 @@ async function makePlan(config, items) {
     const ext = path.extname(wanted);
     const stem = wanted.slice(0, wanted.length - ext.length);
     let target = path.join(dir, wanted);
+    // A Squid note already in its folder is kept up to date by the Squid job, which also saves the older version.
+    // A second copy named "...-2" would only be a duplicate, so it is left out.
+    if (place.keepName && place.folder === place.shelf.squid && (taken.has(target.toLowerCase()) || fs.existsSync(target))) continue;
     for (let n = 2; taken.has(target.toLowerCase()) || fs.existsSync(target); n++) target = path.join(dir, `${stem}-${n}${ext}`);
     taken.add(target.toLowerCase());
     entries.push({ source: full, from: item.path, course: item.course, folder: place.folder, why: place.why, shown: shownAs(roots, full), target, to: path.relative(roots.destination, target), size: st.size, mtimeMs: st.mtimeMs, sha256: await hashFile(full) });
