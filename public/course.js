@@ -56,10 +56,10 @@
     const box = $("courseShared");
     if (!box) return;
     const packs = view.info.shared || [];
-    box.innerHTML = packs.length ? packs.map((p) => `<div class="shared-pack"><b>${esc(p.title)}</b> <span class="hint">from ${esc(p.from || "a DAJ user")}, ${esc(p.made)}</span>
+    box.innerHTML = packs.length ? packs.map((p) => `<div class="shared-pack"><b>${esc(p.title)}</b> <span class="hint">${p.space ? "👥 shared space, " : ""}from ${esc(p.from || "a DAJ user")}, ${esc(p.made)}</span>
         ${p.note ? `<p class="hint">${esc(p.note)}</p>` : ""}
         <ul class="file-list">${p.files.map((f) => `<li><button data-open="${esc(f.path)}" data-place="shared"><span>📘 ${esc(f.name)}</span></button></li>`).join("")}</ul>
-        <button class="btn btn-ghost sm" data-pack-remove="${esc(p.id)}">Remove</button></div>`).join("")
+        ${p.space ? `<p class="hint">Read-only: only ${esc(p.from || "they")} can change these. They update by themselves.</p>` : `<button class="btn btn-ghost sm" data-pack-remove="${esc(p.id)}">Remove</button>`}</div>`).join("")
       : `<p class="hint">Study packs other DAJ users made: their study guides, flashcards, quizzes and notes, not their class files. This class's chats read them too. To share yours, press Share.</p>`;
   }
   window.reloadCourse = () => state.course && load(state.course);
@@ -79,7 +79,7 @@
         <p class="hint">Want ${esc(courseLabel(v.code))}'s files in NotebookLM, Perplexity, ChatGPT, Claude, Codex or Gemini too? Add this class's folder there yourself. It's optional; DAJ's own chats already read these files.</p>
         <div class="study-buttons"><button class="btn btn-outline sm" data-class-folder>📂 Show the class folder</button><a class="btn btn-ghost sm" href="https://danieltakesgoodcare-ops.github.io/daj/diy.html" target="_blank" rel="noopener">How to add it to each AI tool</a></div>
         <p class="hint" id="classFolderNote"></p></details>`}
-      ${isProject || v.code.startsWith("@") ? "" : `<div class="course-head"><h3>Shared with you <span class="hint">${(v.shared || []).length}</span></h3><span><button class="btn btn-ghost sm" data-share-make>Share</button><button class="btn btn-ghost sm" data-share-open>Open a pack</button></span></div>
+      ${isProject || v.code.startsWith("@") ? "" : `<div class="course-head"><h3>Shared with you <span class="hint">${(v.shared || []).length}</span></h3><span><button class="btn btn-ghost sm" data-share-make>Share</button><button class="btn btn-ghost sm" data-share-open>Open a pack</button><button class="btn btn-ghost sm" data-space-open>👥 Shared space</button></span></div>
       <div id="courseShared"></div>`}
       <input id="courseFilter" type="search" placeholder="Filter by name" aria-label="Filter files by name" value="${esc(view.filter)}" />
       <h3>My files <span class="hint">${v.mineTotal}</span></h3><div id="courseMine"></div>
@@ -281,6 +281,7 @@
     if (e.target.closest("[data-due-add]")) return openDue();
     if (e.target.closest("[data-share-make]")) return window.openShare?.(view.info);
     if (e.target.closest("[data-share-open]")) return window.openPack?.(state.course);
+    if (e.target.closest("[data-space-open]")) return window.openSpace?.(view.info);
     const gone = e.target.closest("[data-pack-remove]");
     if (gone) { if (confirm("Remove this shared pack from DAJ?")) api("/api/shared/remove", { method: "POST", body: JSON.stringify({ id: gone.dataset.packRemove }) }).then(() => load(state.course)); return; }
     if (e.target.closest("[data-due-more]")) { view.dueAll = true; return renderDue(); }

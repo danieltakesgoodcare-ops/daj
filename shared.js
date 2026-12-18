@@ -42,7 +42,7 @@ function createShared({ dir }) {
     const packs = [];
     for (const id of names) {
       const info = await fsp.readFile(path.join(dir, id, "pack.json"), "utf8").then(JSON.parse).catch(() => null);
-      if (info) packs.push({ id, title: info.title, from: info.from, course: info.course, made: info.made, note: info.note, code: info.code, files: info.files });
+      if (info) packs.push({ id, title: info.title, from: info.from, course: info.course, made: info.made, note: info.note, code: info.code, files: info.files, space: info.space || null });
     }
     return packs.sort((a, b) => a.title.localeCompare(b.title));
   }
@@ -55,7 +55,11 @@ function createShared({ dir }) {
     let pack;
     try { pack = typeof raw === "string" ? JSON.parse(raw) : raw; } catch { throw fail("That file isn't a DAJ shared pack."); }
     pack = tidy(pack);
-    const id = crypto.createHash("sha1").update(JSON.stringify(pack)).digest("hex").slice(0, 12);
+    return put(crypto.createHash("sha1").update(JSON.stringify(pack)).digest("hex").slice(0, 12), pack, code);
+  }
+
+  /** Keep a tidy pack under a 12-letter id, replacing what was there. `space` marks one read from a shared space (spaces.js). */
+  async function put(id, pack, code, space = null) {
     const at = path.join(dir, id);
     await fsp.rm(at, { recursive: true, force: true });
     await fsp.mkdir(at, { recursive: true });
@@ -65,7 +69,7 @@ function createShared({ dir }) {
       await fsp.writeFile(path.join(at, name), `# ${item.title}\n\n_Shared by ${pack.from || "a DAJ user"}, in "${pack.title}"._\n\n${item.text}\n`, { flag: "wx" });
       files.push(name);
     }
-    await fsp.writeFile(path.join(at, "pack.json"), JSON.stringify({ ...pack, items: undefined, code: clean(code, 40) || pack.course.code, files }, null, 2));
+    await fsp.writeFile(path.join(at, "pack.json"), JSON.stringify({ ...pack, items: undefined, code: clean(code, 40) || pack.course.code, files, ...(space ? { space } : {}) }, null, 2));
     return list();
   }
 
@@ -89,7 +93,7 @@ function createShared({ dir }) {
     return out;
   }
 
-  return { list, make, open, remove, filesFor, dir };
+  return { list, make, open, put, remove, filesFor, dir };
 }
 
-module.exports = { createShared, tidy, FORMAT };
+module.exports = { createShared, tidy, FORMAT, fileName };
