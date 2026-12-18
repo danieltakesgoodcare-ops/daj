@@ -285,6 +285,7 @@
   $("introAlways").addEventListener("change", (e) => saveSettings({ introAlways: e.target.checked }).catch((err) => { e.target.checked = !e.target.checked; alert(err.message); }));
   $("introReplay").addEventListener("click", () => { $("settingsDialog").close(); play(); });
 
+  if (new URLSearchParams(location.search).has("examples")) return; // the Examples window shows only examples
   api("/api/settings").then((s) => {
     state.settings ||= s;
     if (!s.introSeen || s.introAlways) play({ opening: true });

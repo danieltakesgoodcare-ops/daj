@@ -583,6 +583,7 @@ const examplesIn = (r) => (r?.files || []).filter((x) => x.place !== "organized"
 /** An example, to read only: no opening it in another app, attaching, copying or saving it from DAJ. */
 async function showExample(f) {
   await openFound(f);
+  if (state.previewPath !== f.path) return; // you opened something else meanwhile
   const app = document.querySelector(".app");
   app.classList.add("example-view");
   $("previewName").textContent = `Example: ${f.name}`;
