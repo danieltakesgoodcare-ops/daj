@@ -16,7 +16,7 @@ See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it use
 2. **Ask your own notes:** every class has a chat that reads that class's files. **🗂 All classes** reads a whole semester, and **🌐 General inquiries** reads everything.
 3. **Studio:** each class makes study guides, flashcards, quizzes, mind maps, slide decks, infographics, tables, reports, and audio and video overviews from its own files.
    **🃏 Flashcards due** brings each card, and each quiz question you missed, back just before you'd forget it.
-4. **Due dates:** DAJ reads them from Halo or Canvas and sends them to iCloud Calendar, with Apple Reminders on your iPhone through a Shortcut, and alerts 1 week and 1 day before.
+4. **Due dates:** DAJ reads them from Halo or Canvas and sends them to iCloud Calendar, with Apple Reminders on your iPhone through a Shortcut, and alerts 1 week and 1 day before. Check one off when you hand it in (Halo's "Submitted" does it for you) and it comes off your planners too. Participation is one item for all classes.
 5. **Share the tools, not the files:** send classmates a study pack, or share your NotebookLM notebooks and Perplexity projects, instead of slides and other people's work.
 6. **Examples from older students:** put an upperclassman's notes in a folder, sort it by year and class, and add it in **Organize files** as a reference folder. Then add a project, such as "EE upper division examples", and pick that folder for its examples. Its chat reads every file in it, DAJ never changes them, and the files stay private.
 

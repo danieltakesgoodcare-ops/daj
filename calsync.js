@@ -13,7 +13,7 @@ const TASKS = "DAJ assignments";
 const WEEK = 7 * 24 * 60, DAY = 24 * 60; // alert times, in minutes before
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const gone = (what) => Object.assign(new Error(`${what} is gone`), { gone: what }); // the person deleted DAJ's calendar or list: make it again
-const idOf = (e) => crypto.createHash("sha1").update(`${e.code}|${e.title}`.toLowerCase()).digest("hex"); // the same assignment keeps its id when its date moves
+const idOf = (e) => crypto.createHash("sha1").update((e.key || `${e.code}|${e.title}`).toLowerCase()).digest("hex"); // the same assignment keeps its id when its date moves; e.key is the same text, or one per day for "participation in all classes"
 const versionOf = (e) => crypto.createHash("sha1").update(`${e.code}|${e.title}|${e.date}|${e.end || ""}`).digest("hex").slice(0, 16);
 const titleOf = (e) => `${e.code ? `${e.code}: ` : ""}${e.title}`.slice(0, 250);
 const pad = (n) => String(n).padStart(2, "0");

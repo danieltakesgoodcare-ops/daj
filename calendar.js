@@ -17,7 +17,7 @@ const fail = (message, status = 400) => Object.assign(new Error(message), { stat
 const MAX_DONE = 3000; // checked-off assignments kept; the oldest go first
 
 /** What makes an assignment the same one when its date moves: its class and name. A Done check is kept by this. */
-const keyOf = (e) => `${e.code || ""}|${e.title}`.toLowerCase();
+const keyOf = (e) => `${e.code || ""}|${e.title}`.toLowerCase().slice(0, 400);
 /** Halo says it's handed in. */
 const submitted = (e) => /submitted|completed|graded|turned in/i.test(e.status || "");
 /** Weekly participation and attendance often need no hand-in, so they're one item for all classes instead of one per class. */
@@ -443,7 +443,7 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
         const title = weeks.size === 1 && [...weeks][0] ? `Week ${[...weeks][0]} participation in all classes` : "Participation in all classes";
         const g = { title, date: list.map((e) => e.date).sort().pop(), code: "", codes: [...new Set(list.map((e) => e.code))], parts: list.map((e) => `${e.code}: ${e.title}`), source: list[0].source, sourceKind: list[0].sourceKind, group: "participation" };
         const key = `participation|${day}`;
-        out.push({ ...g, key, done: !!done[key] || list.every((e) => e.done), ...(done[key] ? { doneBy: "you" } : list.every((e) => e.done) ? { doneBy: list.every((e) => e.doneBy === "halo") ? "halo" : "you" } : {}) });
+        out.push({ ...g, key, done: !!done[key] || list.every((e) => e.done), ...(done[key] ? { doneBy: "you" } : list.every((e) => e.done) ? { doneBy: list.every((e) => e.doneBy === "halo") ? "halo" : "classes" } : {}) });
       }
     }
     return out.sort((a, b) => a.date.localeCompare(b.date));

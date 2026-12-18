@@ -111,7 +111,7 @@
     const whole = state.course.startsWith("@");
     const soon = Date.now() + 3 * 86400000;
     // A checkbox on each one: check it when you've handed it in, and it leaves this list and your planners. Halo's "Submitted" checks it by itself.
-    const check = (e) => e.key ? `<input type="checkbox" class="due-check" data-due-done="${esc(e.key)}"${e.done ? " checked" : ""}${e.doneBy === "halo" ? ` disabled title="Halo shows it handed in"` : ""} aria-label="${e.done ? "Done" : "Mark done"}: ${esc(e.title)}" />` : "";
+    const check = (e) => e.key ? `<input type="checkbox" class="due-check" data-due-done="${esc(e.key)}"${e.done ? " checked" : ""}${e.doneBy === "halo" ? ` disabled title="Halo shows it handed in"` : e.doneBy === "classes" ? ` disabled title="Checked off in each class"` : ""} aria-label="${e.done ? "Done" : "Mark done"}: ${esc(e.title)}" />` : "";
     const who = (e) => e.codes ? `<b>All classes</b> ` : whole && e.code ? `<b>${esc(e.code)}</b> ` : "";
     const item = (e, past) => `<li class="${e.done ? "done" : past ? "past" : toDate(e.end || e.date) < soon ? "soon" : ""}"${e.parts ? ` title="${esc(e.parts.join("\n"))}"` : ""}>${check(e)}<span class="when">${esc(e.from ? `${whenText(e.from)} –` : "")} ${esc(whenText(e.date))}${e.end ? ` – ${esc(whenText(e.end))}` : ""}</span><span>${who(e)}${esc(e.title)}</span></li>`;
     const shown = view.dueAll ? due.upcoming : due.upcoming.slice(0, 8);

@@ -255,6 +255,13 @@ test("a checked-off assignment leaves Google Calendar and iCloud and is ticked i
   assert.deepEqual([...seen.events.values()].map((e) => e.summary).sort(), ["BIO-181: Quiz 2", "Week 14 participation in all classes"]);
   assert.ok(![...seen.tasks.values()].some((x) => x.title === "BIO-181: Week 14 Participation"));
 
+  // Two days of "Participation in all classes" are two events, not one overwriting the other.
+  items = items.concat({ title: "Participation in all classes", date: soon(6), code: "", key: `participation|${soon(6)}`, source: "Halo" }, { title: "Participation in all classes", date: soon(13), code: "", key: `participation|${soon(13)}`, source: "Halo" });
+  await plan.run();
+  assert.equal([...seen.events.values()].filter((e) => e.summary === "Participation in all classes").length, 2);
+  items = items.filter((e) => e.title !== "Participation in all classes");
+  await plan.run();
+
   // Un-checked: back on the calendar, and the task opens again.
   items = items.map((e) => (e.title === "Lab 2" ? { ...e, done: false } : e));
   await plan.run();
