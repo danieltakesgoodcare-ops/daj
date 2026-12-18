@@ -14,6 +14,14 @@ const MAX_EVENTS = 3000; // in one source
 const MAX_SOURCES = 40;
 const STALE_MS = 3 * 60 * 60 * 1000; // links are read again after 3 hours
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
+const MAX_DONE = 3000; // checked-off assignments kept; the oldest go first
+
+/** What makes an assignment the same one when its date moves: its class and name. A Done check is kept by this. */
+const keyOf = (e) => `${e.code || ""}|${e.title}`.toLowerCase().slice(0, 400);
+/** Halo says it's handed in. */
+const submitted = (e) => /submitted|completed|graded|turned in/i.test(e.status || "");
+/** Weekly participation and attendance often need no hand-in, so they're one item for all classes instead of one per class. */
+const participation = (e) => /\b(participation|attendance)\b/i.test(e.title || "");
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -218,8 +226,8 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
     if (cache) return cache;
     try {
       const v = JSON.parse(await fsp.readFile(file, "utf8"));
-      cache = { sources: Array.isArray(v.sources) ? v.sources : [] };
-    } catch { cache = { sources: [] }; }
+      cache = { sources: Array.isArray(v.sources) ? v.sources : [], done: v.done && typeof v.done === "object" && !Array.isArray(v.done) ? v.done : {} };
+    } catch { cache = { sources: [], done: {} }; }
     return cache;
   };
   const save = async () => {
@@ -409,11 +417,49 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
     const items = [];
     for (const s of data.sources) {
       for (const e of s.events || []) {
+        if (s.kind === "halo" && /^\(?\d+(?:\.\d+)?\s*pts?\)?\s*due\s+in\b/i.test(e.title)) continue; // a nameless item saved before 0.3.4
         const cls = classFor(e, config.classes) || s.code;
         if (codes.includes(cls) || (whole && current && !cls)) items.push({ ...e, code: cls, source: s.name, sourceKind: s.kind });
       }
     }
-    return items.sort((a, b) => a.date.localeCompare(b.date));
+    const done = data.done || {};
+    const mark = (e) => {
+      const key = keyOf(e);
+      return { ...e, key, done: !!done[key] || submitted(e), ...(submitted(e) ? { doneBy: "halo" } : done[key] ? { doneBy: "you" } : {}) };
+    };
+    let out = items.map(mark);
+    if (whole) {
+      // One "participation in all classes" item a day, in place of one per class. It's done once every class's is.
+      const groups = new Map();
+      out = out.filter((e) => {
+        if (!participation(e) || !e.code) return true;
+        const day = e.date.slice(0, 10);
+        if (!groups.has(day)) groups.set(day, []);
+        groups.get(day).push(e);
+        return false;
+      });
+      for (const [day, list] of groups) {
+        const weeks = new Set(list.map((e) => (/\bweek\s*(\d+)/i.exec(e.title) || [])[1] || ""));
+        const title = weeks.size === 1 && [...weeks][0] ? `Week ${[...weeks][0]} participation in all classes` : "Participation in all classes";
+        const g = { title, date: list.map((e) => e.date).sort().pop(), code: "", codes: [...new Set(list.map((e) => e.code))], parts: list.map((e) => `${e.code}: ${e.title}`), source: list[0].source, sourceKind: list[0].sourceKind, group: "participation" };
+        const key = `participation|${day}`;
+        out.push({ ...g, key, done: !!done[key] || list.every((e) => e.done), ...(done[key] ? { doneBy: "you" } : list.every((e) => e.done) ? { doneBy: list.every((e) => e.doneBy === "halo") ? "halo" : "classes" } : {}) });
+      }
+    }
+    return out.sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  /** Check an assignment off, or back on. It leaves the due-date lists, and DAJ takes it off your planners (calsync.js). */
+  async function setDone(key, on = true) {
+    key = String(key || "").toLowerCase().slice(0, 400);
+    if (!key.includes("|")) throw fail("Which assignment? Click its checkbox again.");
+    const data = await load();
+    data.done ||= {};
+    if (on) data.done[key] = now().toISOString();
+    else delete data.done[key];
+    const keys = Object.keys(data.done);
+    if (keys.length > MAX_DONE) for (const k of keys.sort((a, b) => data.done[a].localeCompare(data.done[b])).slice(0, keys.length - MAX_DONE)) delete data.done[k];
+    await save();
   }
 
   /** What a class page shows: what's coming up, what was due lately, and where the dates came from. */
@@ -423,10 +469,12 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
     const items = await itemsFor(code);
     const today = dayKey(now());
     const lately = dayKey(new Date(now().getTime() - 7 * 86400000));
+    const ahead = items.filter((e) => (e.end || e.date).slice(0, 10) >= today);
     return {
       code,
-      upcoming: items.filter((e) => (e.end || e.date).slice(0, 10) >= today).slice(0, 200),
-      recent: items.filter((e) => (e.end || e.date).slice(0, 10) < today && e.date.slice(0, 10) >= lately).slice(-20),
+      upcoming: ahead.filter((e) => !e.done).slice(0, 200),
+      done: items.filter((e) => e.done && e.date.slice(0, 10) >= lately).slice(-50),
+      recent: items.filter((e) => !e.done && (e.end || e.date).slice(0, 10) < today && e.date.slice(0, 10) >= lately).slice(-20),
       sources: data.sources.map((s) => ({ id: s.id, kind: s.kind, name: s.name, code: s.code, count: (s.events || []).length, read: s.read || s.added, error: s.error || "", host: s.url ? hostOf(s.url) : "" })),
       halo: { available: !!haloReader, connected: data.sources.some((s) => s.kind === "halo" && !s.signedOut) },
       google: await googleState(),
@@ -449,7 +497,7 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
       return `${short(d)}${time}`;
     };
     const many = new Set(items.map((e) => e.code)).size > 1 || code.startsWith(SEMESTER);
-    const line = (e) => `- ${e.from ? `${when(e.from)} to ` : ""}${e.end ? `${when(e.date)} to ${when(e.end)}` : when(e.date)}: ${many ? `${e.code || "No class matched"}: ` : ""}${e.title}${e.points ? ` (${e.points} pts)` : ""}${/submitted|completed|graded/i.test(e.status || "") ? ` [${e.status.toLowerCase()}]` : ""}`;
+    const line = (e) => `- ${e.from ? `${when(e.from)} to ` : ""}${e.end ? `${when(e.date)} to ${when(e.end)}` : when(e.date)}: ${many ? `${e.code || "No class matched"}: ` : ""}${e.title}${e.points ? ` (${e.points} pts)` : ""}${e.done ? (e.doneBy === "halo" && e.status ? ` [${e.status.toLowerCase()}]` : " [done]") : ""}`;
     const weeks = [
       { name: "Last week", from: at(-7), to: at(0) },
       { name: `This week (${short(at(0))} to ${short(at(6))})`, from: at(0), to: at(7) },
@@ -469,7 +517,7 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
     return `Today is ${DAY_NAMES[today.getDay()]}, ${MONTH_NAMES[today.getMonth()]} ${today.getDate()}, ${today.getFullYear()}. Due dates and events from my school calendars:\n\n${parts.join("\n\n")}`;
   }
 
-  return { add, remove, refresh, view, itemsFor, forChat, connectHalo, connectGoogle, disableGoogle, googleState, connectIcloud, disableIcloud, icloudState, setHalo: (h) => { haloReader = h || null; }, setGoogle: (g) => { googleReader = g || null; }, setIcloud: (p) => { icloudReader = p || null; } };
+  return { add, remove, refresh, view, itemsFor, setDone, forChat, connectHalo, connectGoogle, disableGoogle, googleState, connectIcloud, disableIcloud, icloudState, setHalo: (h) => { haloReader = h || null; }, setGoogle: (g) => { googleReader = g || null; }, setIcloud: (p) => { icloudReader = p || null; } };
 }
 
 /** Download a calendar link: https only, at most 3 MB, given up after 20 seconds. */
@@ -490,4 +538,4 @@ async function defaultFetch(url) {
   return Buffer.concat(parts).toString("utf8");
 }
 
-module.exports = { createCalendars, parseIcs, parsePasted, classFor, feedUrl };
+module.exports = { createCalendars, parseIcs, parsePasted, classFor, feedUrl, keyOf };

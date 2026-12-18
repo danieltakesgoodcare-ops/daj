@@ -110,14 +110,30 @@
     if (!due) { box.innerHTML = `<p class="hint">Looking for due dates…</p>`; return; }
     const whole = state.course.startsWith("@");
     const soon = Date.now() + 3 * 86400000;
-    const item = (e, past) => `<li class="${past ? "past" : toDate(e.end || e.date) < soon ? "soon" : ""}"><span class="when">${esc(e.from ? `${whenText(e.from)} –` : "")} ${esc(whenText(e.date))}${e.end ? ` – ${esc(whenText(e.end))}` : ""}</span><span>${whole && e.code ? `<b>${esc(e.code)}</b> ` : ""}${esc(e.title)}</span></li>`;
+    // A checkbox on each one: check it when you've handed it in, and it leaves this list and your planners. Halo's "Submitted" checks it by itself.
+    const check = (e) => e.key ? `<input type="checkbox" class="due-check" data-due-done="${esc(e.key)}"${e.done ? " checked" : ""}${e.doneBy === "halo" ? ` disabled title="Halo shows it handed in"` : e.doneBy === "classes" ? ` disabled title="Checked off in each class"` : ""} aria-label="${e.done ? "Done" : "Mark done"}: ${esc(e.title)}" />` : "";
+    const who = (e) => e.codes ? `<b>All classes</b> ` : whole && e.code ? `<b>${esc(e.code)}</b> ` : "";
+    const item = (e, past) => `<li class="${e.done ? "done" : past ? "past" : toDate(e.end || e.date) < soon ? "soon" : ""}"${e.parts ? ` title="${esc(e.parts.join("\n"))}"` : ""}>${check(e)}<span class="when">${esc(e.from ? `${whenText(e.from)} –` : "")} ${esc(whenText(e.date))}${e.end ? ` – ${esc(whenText(e.end))}` : ""}</span><span>${who(e)}${esc(e.title)}</span></li>`;
     const shown = view.dueAll ? due.upcoming : due.upcoming.slice(0, 8);
     const broken = due.sources.filter((s) => s.error);
-    box.innerHTML = (due.upcoming.length || due.recent.length
+    const done = due.done || [];
+    box.innerHTML = (due.upcoming.length || due.recent.length || done.length
       ? `<ul class="due-list">${due.recent.slice(-3).map((e) => item(e, true)).join("")}${shown.map((e) => item(e, false)).join("")}</ul>${due.upcoming.length > shown.length ? `<button class="btn btn-ghost sm" data-due-more>Show all ${due.upcoming.length}</button>` : ""}`
+        + (done.length ? `<details class="due-done"><summary>✓ ${done.length} done</summary><ul class="due-list">${done.map((e) => item(e, false)).join("")}</ul></details>` : "")
       : `<p class="hint">${due.sources.length ? "Nothing due for this one. Ask \"what's due this week\" in chat any time." : "Click Add to bring in due dates from Halo or Canvas. Then ask \"what's due this week\" in chat."}</p>`)
       + broken.map((s) => `<p class="hint">⚠️ ${esc(s.name)}: ${esc(s.error)}</p>`).join("");
   }
+  async function markDone(key, on) {
+    const code = state.course;
+    try {
+      const due = await api("/api/calendar/done", { method: "POST", body: JSON.stringify({ key, done: on, code }) });
+      if (state.course === code) { view.due = due; renderDue(); }
+    } catch (e) { alert(e.message); loadDue(code); }
+  }
+  document.addEventListener("change", (e) => { // the list is drawn again on every class page, so listen above it
+    const box = e.target.closest?.("#courseDue [data-due-done]");
+    if (box) markDone(box.dataset.dueDone, box.checked);
+  });
   async function loadDue(code) {
     if (code.startsWith("@") ? false : view.classes.find((c) => c.code === code)?.project) return;
     try {

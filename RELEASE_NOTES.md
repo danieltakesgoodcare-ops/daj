@@ -1,10 +1,12 @@
-**DAJ 0.3.3: no more duplicate Squid notes.** [▶ Watch the 1-minute video](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
+**DAJ 0.3.4: check off what you've handed in.** [▶ Watch the 1-minute video](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
 
-**New in 0.3.3**
-- **No more "-2" copies of Squid notes.** Squid writes a new date into a PDF every time it exports it, so DAJ thought notes it had already filed were new, and saved a second copy named like `Homework 1-2.pdf`. DAJ now ignores that date when it checks, and never puts a second copy of a note in your Squid notes folder. If you already have "-2" copies, they are safe to delete once you've checked they match.
+**New in 0.3.4**
+- **A checkbox on every due date.** Check an assignment off when you've handed it in: it leaves the class page and comes off the Google Calendar, Google Tasks and iCloud Calendar that DAJ sends due dates to. Un-check it to bring it back. Done ones are under **✓ done** at the bottom of the list.
+- **Halo's "Submitted" checks it off by itself.**
+- **Less clutter:** weekly participation and attendance, which usually need no hand-in, are one item for all your classes on the **All classes** page and in your planners, instead of one per class.
+- **Fixed:** **Add** under Due dates opened an empty box since 0.3.2. It shows Connect Halo again.
+- **Fixed:** Halo items with no name (shown as "0ptsDue in 23 Days…") are left out.
 - If you have 0.2.10 or newer, this update installs itself when you close DAJ.
-
-**Still new from 0.3.2: flashcards that come back.** Studio flashcards and missed quiz questions come back right before you'd forget them. Open **🃏 Flashcards due** on the left.
 
 **To install (64-bit Windows 10 or 11, about 6 GB free)**
 1. Download the `DAJ` zip that ends in `windows.zip` below, right-click it, and choose **Extract All**.

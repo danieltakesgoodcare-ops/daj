@@ -77,7 +77,11 @@ function haloEvents(read) {
     const date = haloDate(it.due);
     // Halo's details box sometimes shows only the points, such as "0pts", where the name goes. The item's label starts with its name.
     const notName = (s) => !s || /^\(?\d+(?:\.\d+)?\s*pts?\)?$/i.test(s) || /^due\b/i.test(s);
-    const fromLabel = String(it.label || "").split("|")[0].trim();
+    // Some labels run together with no name at all, such as "0ptsDue in 23 Days(0 pts)ESG-384-M1200A". Take out the
+    // points, the "Due in" and the class section; if nothing is left, the item has no name and is left out.
+    const fromLabel = String(it.label || "").split("|")[0]
+      .replace(/\(?\d+(?:\.\d+)?\s*pts?\)?/gi, " ").replace(/due\s+(?:in\s+\d+\s+days?|today|tomorrow)/gi, " ")
+      .replace(/\b[A-Z]{2,4}-\d{3}[A-Z]?-[A-Z0-9]+\b/g, " ").replace(/\s+/g, " ").trim();
     const title = !notName(String(it.title || "").trim()) ? String(it.title).trim() : !notName(fromLabel) ? fromLabel : "";
     if (!date || !title) continue;
     const points = /\((\d+(?:\.\d+)?)\s*pts?\)/i.exec(it.label || "");

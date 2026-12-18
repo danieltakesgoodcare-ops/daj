@@ -252,6 +252,10 @@ body.dropping::after { content: "Drop files here"; position: fixed; inset: 12px;
 .due-list .when { color: var(--muted); flex: 0 0 84px; }
 .due-list .soon .when { color: var(--text); font-weight: 600; }
 .due-list .past { opacity: .6; }
+.due-list .due-check { margin: 2px 0 0; flex: 0 0 16px; width: 16px; height: 16px; min-width: 0; padding: 0; appearance: auto; accent-color: var(--accent, #3a9d8f); cursor: pointer; }
+.due-list .done span { text-decoration: line-through; opacity: .6; }
+.due-done { margin: 0 0 8px; font-size: 13px; }
+.due-done summary { cursor: pointer; color: var(--muted); padding: 2px 0; }
 #dueText { height: 160px; }
 .due-sources { list-style: none; padding: 0; margin: 0; }
 .due-sources li { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; padding: 4px 0; }
@@ -491,7 +495,7 @@ canvas.slide { display: block; width: 100%; max-width: 100%; max-height: 54vh; o
 .own-row input { width: 170px; }
 .rev-seat .rev-own { flex: 1 1 100%; width: 100%; max-width: 620px; margin-left: 22px; }
 /* Flashcards due */
-#dueDialog { width: min(760px, 94vw); max-height: 94vh; padding: 16px 20px; }
+#reviewDialog { width: min(760px, 94vw); max-height: 94vh; padding: 16px 20px; }
 .due-count { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 10px; background: var(--primary); color: #fff; font-size: 12px; line-height: 18px; text-align: center; }
 .due-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 8px; font-size: 13px; }
 .study-buttons.grades { justify-content: center; }

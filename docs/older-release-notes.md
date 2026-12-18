@@ -2,6 +2,9 @@
 
 The newest version is on the [Releases page](https://github.com/danieltakesgoodcare-ops/daj/releases/latest).
 
+**New in 0.3.3**
+- **No more "-2" copies of Squid notes.** Squid writes a new date into a PDF every time it exports it, so DAJ thought notes it had already filed were new, and saved a second copy named like `Homework 1-2.pdf`. DAJ now ignores that date when it checks, and never puts a second copy of a note in your Squid notes folder. If you already have "-2" copies, they are safe to delete once you've checked they match.
+
 **New in 0.3.2**
 - **Flashcards due:** Studio flashcards now remember how you did. Flip a card, then answer **Forgot**, **Hard**, **Got it** or **Easy** (keys 1 to 4). Each button says when the card comes back: 10 minutes if you forgot it, a few days if you knew it, and longer each time after that.
 - **Quiz questions you miss become cards**, from the next day, with the right answer and why.
