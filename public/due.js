@@ -98,6 +98,7 @@
   $("reviewClose").addEventListener("click", () => $("reviewDialog").close());
   $("openDue").addEventListener("click", () => start());
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-due-course]"); if (b) start(b.dataset.dueCourse); });
+  if (new URLSearchParams(location.search).has("examples")) return; // the Examples window shows only examples
   window.addEventListener("focus", refresh);
   setInterval(refresh, 15 * 60000);
   refresh();

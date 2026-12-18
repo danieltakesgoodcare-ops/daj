@@ -122,10 +122,18 @@
       <div id="crumbs" class="crumbs"></div>
       <ul id="fileList" class="file-list"></ul>
       <div id="preview" class="preview hidden">
+        <form id="examplesBar" class="examples-bar hidden">
+          <select id="examplesClass" aria-label="Class"></select>
+          <input id="examplesQuery" type="text" placeholder="What are you working on? Such as topic 6 essay" aria-label="What you're working on" />
+          <button class="btn btn-primary sm">Find example</button>
+          <div id="examplesFound" class="examples-found"></div>
+        </form>
         <div class="preview-head">
           <span id="previewName"></span>
           <div>
             <button id="biggerPreview" class="btn btn-outline sm">Bigger</button>
+            <button id="fullPreview" class="btn btn-outline sm hidden" title="Show only the example. Esc comes back.">Full screen</button>
+            <button id="examplesWindow" class="btn btn-outline sm hidden" title="Open examples in their own window, to keep beside any app or AI">Own window</button>
             <button id="openPreview" class="btn btn-outline sm" title="Open it in its usual app, such as Word">Open in app</button>
             <button id="showPreview" class="btn btn-outline sm">Show in folder</button>
             <button id="graphPreview" class="btn btn-outline sm hidden" title="Run this circuit in DAJ's simulator and draw its signals">Simulate and graph</button>
@@ -304,6 +312,7 @@
 
   <script src="/auto-model.js"></script>
   <script src="/markdown.js"></script>
+  <script src="/working.js"></script>
   <script src="/app.js"></script>
   <script src="/circuits.js"></script>
   <script src="/make.js"></script>

@@ -2,6 +2,11 @@
 
 The newest version is on the [Releases page](https://github.com/danieltakesgoodcare-ops/daj/releases/latest).
 
+**New in 0.3.5**
+- **👥 Shared space** on each class page: like a shared NotebookLM notebook, with no account. You and your classmates pick one folder you share in Google Drive, OneDrive or Dropbox. Everyone's chats and Studio items for that class show up for everyone, under **Shared with you**, with their name, and your class chats read them too.
+- **Read-only for everyone else:** only you can change your chats, and you can't change theirs. Class files never go in the folder, only the text of chats.
+- It keeps itself up to date every 10 minutes, or press **Check now**. Untick **Share my chats** to only read, or press **Leave**.
+
 **New in 0.3.4**
 - **A checkbox on every due date.** Check an assignment off when you've handed it in: it leaves the class page and comes off the Google Calendar, Google Tasks and iCloud Calendar that DAJ sends due dates to. Un-check it to bring it back. Done ones are under **✓ done** at the bottom of the list.
 - **Halo's "Submitted" checks it off by itself.**

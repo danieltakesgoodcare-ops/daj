@@ -227,6 +227,20 @@ dialog pre { max-height: 60vh; overflow: auto; background: var(--bg); border: 1p
 .app.big-preview:not(.organizing, .no-files) { grid-template-columns: 240px minmax(0, 1fr) minmax(0, 1fr); }
 .app.big-preview .preview { height: 78%; }
 .app.big-preview .files-head { display: none; }
+/* Examples are for looking at: no opening in other apps, attaching, copying or saving from here. */
+.app.example-view :is(#openPreview, #showPreview, #copyPreview, #attachPreview, #graphPreview) { display: none !important; }
+.app.example-view #preview { user-select: none; }
+.app.example-view.big-preview .files > :not(#preview) { display: none; }
+.app.example-view.big-preview .preview { height: 100%; border-top: 0; }
+.app:is(.example-full, .examples-only) { grid-template-columns: minmax(0, 1fr) !important; }
+.app:is(.example-full, .examples-only) > :is(.sidebar, .main) { display: none; }
+.app:is(.example-full, .examples-only) .files > :not(#preview) { display: none; }
+.app:is(.example-full, .examples-only) .preview { height: 100% !important; border-top: 0; }
+.app.examples-only :is(#biggerPreview, #fullPreview, #examplesWindow, #closePreview) { display: none !important; }
+.examples-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; border-bottom: 1px solid var(--border); }
+.examples-bar input { flex: 1 1 260px; }
+.examples-found { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px; font-size: 12px; }
+.examples-found button.on { border-color: var(--primary); }
 body.dropping::after { content: "Drop files here"; position: fixed; inset: 12px; display: grid; place-items: center; border: 3px dashed var(--primary); border-radius: 18px; background: var(--bg); opacity: .9; font-size: 24px; z-index: 10; pointer-events: none; }
 
 /* courses */

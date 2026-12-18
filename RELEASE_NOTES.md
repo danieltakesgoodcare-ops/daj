@@ -1,12 +1,12 @@
-**DAJ 0.3.5: shared spaces for your study group.** [▶ Watch the 1-minute video](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
+**DAJ 0.3.6: an example beside your work.** [▶ Watch the 1-minute video](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
 
-**New in 0.3.5**
-- **👥 Shared space** on each class page: like a shared NotebookLM notebook, with no account. You and your classmates pick one folder you share in Google Drive, OneDrive or Dropbox. Everyone's chats and Studio items for that class show up for everyone, under **Shared with you**, with their name, and your class chats read them too.
-- **Read-only for everyone else:** only you can change your chats, and you can't change theirs. Class files never go in the folder, only the text of chats.
-- It keeps itself up to date every 10 minutes, or press **Check now**. Untick **Share my chats** to only read, or press **Leave**.
+**New in 0.3.6**
+- **Say what you're working on** in a class chat, such as "I'm working on the topic 6 essay for STG-242". If your reference folders have an example of it, DAJ shows it beside the chat, half and half. Say "need help on it" later and it comes back.
+- **Read-only:** examples can't be edited, opened in other apps, copied or saved from DAJ. They're there to look at.
+- **Full screen** shows only the example, and **Own window** opens an Examples window to keep beside any app or AI you like, with its own search.
 - If you have 0.2.10 or newer, this update installs itself when you close DAJ.
 
-**Still new from 0.3.4:** a checkbox on every due date. Check off what you've handed in and it leaves your planners too.
+**Still new from 0.3.5:** 👥 shared spaces. Share one folder with classmates and everyone's class chats show up for everyone, read-only.
 
 **To install (64-bit Windows 10 or 11, about 6 GB free)**
 1. Download the `DAJ` zip that ends in `windows.zip` below, right-click it, and choose **Extract All**.

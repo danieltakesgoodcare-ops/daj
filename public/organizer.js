@@ -700,6 +700,7 @@
       root.innerHTML = `<div class="org-msg error" role="alert">${esc(err.message)}</div>`;
     }
   });
+  if (new URLSearchParams(location.search).has("examples")) return; // the Examples window shows only examples
   checkNew();
   setInterval(checkNew, 5000);
 })();

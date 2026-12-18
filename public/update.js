@@ -31,6 +31,7 @@
   $("autoUpdate").addEventListener("change", (e) => saveSettings({ autoUpdate: e.target.checked }).then(() => load()).catch((err) => { e.target.checked = !e.target.checked; alert(err.message); }));
   $("updateCheck").addEventListener("click", async () => { $("updateNote").textContent = "Checking…"; await load("/api/update/check", "POST"); });
   $("openSettings").addEventListener("click", () => load());
+  if (new URLSearchParams(location.search).has("examples")) return; // the Examples window shows only examples
   load();
   setInterval(load, 10 * 60 * 1000);
 })();
