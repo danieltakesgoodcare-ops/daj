@@ -563,6 +563,60 @@ async function openByAsking(text) {
   await loadChats();
   if (open && state.current === chat) openFound(open);
 }
+/**
+ * "I'm working on the topic 6 essay for STG-242", and later "need help on it": DAJ looks in your reference folder for an
+ * example of that, and shows it beside the chat, half and half. Nothing is attached: the example is only for you to look at.
+ */
+async function exampleBeside(chat, text) {
+  const w = window.dajWorking;
+  const what = w.workingOn(text);
+  if (what) chat.working = what;
+  if (!chat.working || (!what && !w.wantsHelp(text))) return;
+  const r = await api("/api/course/locate", { method: "POST", body: JSON.stringify({ query: w.exampleQuery(chat.working), course: chat.course }) }).catch(() => null);
+  const f = examplesIn(r)[0];
+  if (!f || state.current !== chat) return;
+  if (state.previewPath === f.path && !$("preview").classList.contains("hidden") && document.querySelector(".app").classList.contains("big-preview")) return;
+  await showExample(f);
+  if (!document.querySelector(".app").classList.contains("big-preview")) $("biggerPreview").click();
+}
+const examplesIn = (r) => (r?.files || []).filter((x) => x.place !== "organized" && x.place !== "shared");
+/** An example, to read only: no opening it in another app, attaching, copying or saving it from DAJ. */
+async function showExample(f) {
+  await openFound(f);
+  const app = document.querySelector(".app");
+  app.classList.add("example-view");
+  $("previewName").textContent = `Example: ${f.name}`;
+  $("fullPreview").classList.remove("hidden");
+  $("examplesWindow").classList.remove("hidden");
+  state.example = f;
+}
+/** The Examples window: only examples, found by what you're working on, to keep open beside any app or AI. */
+async function examplesOnly(params) {
+  const app = document.querySelector(".app");
+  app.classList.add("examples-only", "example-view");
+  document.title = "DAJ examples";
+  $("examplesBar").classList.remove("hidden");
+  $("preview").classList.remove("hidden");
+  $("previewName").textContent = "Type what you're working on, and DAJ shows an example of it from your reference folders.";
+  $("previewText").textContent = "";
+  const config = (await api("/api/organizer").catch(() => null))?.config || { classes: [] };
+  $("examplesClass").innerHTML = `<option value="">Any class</option>${(config.classes || []).map((c) => `<option value="${esc(c.code)}">${esc(c.code)}${c.name ? ` ${esc(c.name)}` : ""}</option>`).join("")}`;
+  $("examplesClass").value = params.get("code") || "";
+  $("examplesQuery").value = params.get("q") || "";
+  const find = async () => {
+    const q = $("examplesQuery").value.trim();
+    $("examplesFound").textContent = "Looking…";
+    const r = await api("/api/course/locate", { method: "POST", body: JSON.stringify({ query: window.dajWorking.exampleQuery(q), course: $("examplesClass").value }) }).catch((e) => ({ error: e.message }));
+    const list = examplesIn(r);
+    $("examplesFound").innerHTML = r.error ? esc(r.error) : !list.length ? (r.hasReference === false ? "You haven't chosen a reference folder yet. Add one in DAJ, Organize files, step 1." : "No example found. Try other words from its name.")
+      : list.map((f, i) => `<button type="button" class="btn btn-outline sm" data-ex="${i}">${esc(f.name)}</button>`).join("");
+    const open = (i) => { for (const b of $("examplesFound").querySelectorAll("button")) b.classList.toggle("on", b.dataset.ex === String(i)); return showExample(list[i]); };
+    for (const b of $("examplesFound").querySelectorAll("button")) b.addEventListener("click", () => open(+b.dataset.ex));
+    if (list.length) open(0);
+  };
+  $("examplesBar").addEventListener("submit", (e) => { e.preventDefault(); find(); });
+  if ($("examplesQuery").value || $("examplesClass").value) find();
+}
 function openFound(f) {
   if (document.querySelector(".app").classList.contains("no-files")) $("filesToggle").click();
   return previewFile(f.path, f.picture, f.place);
@@ -622,6 +676,7 @@ async function sendMessage(toAi = false) {
   const history = [...chat.messages, user];
   const assistant = { id: uid(), role: "assistant", council: !!state.settings.councilOn && !far, answers: auto ? [{ model: auto.model, auto: auto.note, content: "", state: "waiting", error: null }] : t.map((m) => ({ model: m, content: "", state: "waiting", error: null })), comparison: null, createdAt: now };
   chat.messages.push(user, assistant);
+  exampleBeside(chat, text);
   state.attachments = [];
   state.fileWarning = "";
   $("input").value = "";
@@ -899,7 +954,14 @@ function closePreview() {
   state.previewPdf = null;
   $("previewPicture").replaceChildren();
   $("previewGraphs").replaceChildren();
-  $("preview").classList.add("hidden");
+  if (!document.querySelector(".app").classList.contains("examples-only")) {
+    $("preview").classList.add("hidden");
+    document.querySelector(".app").classList.remove("example-view", "example-full");
+    $("fullPreview").textContent = "Full screen";
+    $("fullPreview").classList.add("hidden");
+    $("examplesWindow").classList.add("hidden");
+    state.example = null;
+  }
   document.querySelector(".app").classList.remove("big-preview");
   $("biggerPreview").textContent = "Bigger";
 }
@@ -1045,6 +1107,12 @@ function bind() {
     $("folderInput").value = config.destination;
     $("setFolder").click();
   });
+  const full = (on) => { document.querySelector(".app").classList.toggle("example-full", on); $("fullPreview").textContent = on ? "Exit full screen" : "Full screen"; };
+  $("fullPreview").addEventListener("click", () => full(!document.querySelector(".app").classList.contains("example-full")));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.querySelector(".app").classList.contains("example-full")) full(false); });
+  $("examplesWindow").addEventListener("click", () => window.open(`/?examples=1&code=${encodeURIComponent(state.course || "")}&q=${encodeURIComponent(state.current?.working || "")}`, "daj-examples"));
+  // Examples are for reading: no copying, dragging out or saving pictures.
+  for (const ev of ["copy", "cut", "contextmenu", "dragstart"]) $("preview").addEventListener(ev, (e) => { if (document.querySelector(".app").classList.contains("example-view")) e.preventDefault(); });
   $("biggerPreview").addEventListener("click", () => { $("biggerPreview").textContent = document.querySelector(".app").classList.toggle("big-preview") ? "Smaller" : "Bigger"; });
   $("showPreview").classList.toggle("hidden", !window.dajApp);
   $("showPreview").addEventListener("click", () => api("/api/file/show", { method: "POST", body: JSON.stringify({ path: state.previewPath, place: state.previewPlace }) }).catch((e) => alert(e.message)));
@@ -1122,6 +1190,8 @@ async function init() {
   types = await api("/api/types").catch(() => types);
   state.settings = await api("/api/settings");
   $("folderInput").value = state.settings.workspaceFolder || "";
+  const params = new URLSearchParams(location.search);
+  if (params.has("examples")) return examplesOnly(params);
   await refreshStatus();
   await loadChats();
   renderMessages();

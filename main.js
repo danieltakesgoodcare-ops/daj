@@ -58,9 +58,17 @@ function openWindow() {
     webPreferences: { preload: path.join(__dirname, "preload.js"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false },
   });
   // The window only ever shows DAJ. Web links open in the normal browser.
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  // Links open in the browser. The one window DAJ opens itself is Examples, a page of DAJ's own.
+  const windows = ({ url }) => {
     if (url.startsWith("https://")) shell.openExternal(url);
+    const u = new URL(url);
+    if (u.origin === origin && u.pathname === "/" && u.searchParams.has("examples")) return { action: "allow", overrideBrowserWindowOptions: { width: 900, height: 900, minWidth: 420, minHeight: 400, title: "DAJ examples", backgroundColor: "#17191c", autoHideMenuBar: true } };
     return { action: "deny" };
+  };
+  win.webContents.setWindowOpenHandler(windows);
+  win.webContents.on("did-create-window", (child) => {
+    child.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith("https://")) shell.openExternal(url); return { action: "deny" }; });
+    child.webContents.on("will-navigate", (e, url) => { if (new URL(url).origin !== origin) e.preventDefault(); });
   });
   win.webContents.on("will-navigate", (e, url) => { if (new URL(url).origin !== origin) e.preventDefault(); });
   win.on("close", (e) => {
