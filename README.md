@@ -150,7 +150,7 @@ Apps and installers are always left alone, so it's safe to organize Downloads: p
 
 Pick Downloads as the folder if you save email attachments there or send photos with Phone Link. DAJ doesn't connect to your email. To turn this off, untick **Tell me when new files arrive in these folders** in the Folders step.
 
-## Notes from Squid, Google Drive, or OneDrive
+## Notes from Squid, Notability, Google Drive, or OneDrive
 
 DAJ can organize any folder that syncs to this computer. It doesn't sign in to your cloud account.
 
@@ -158,6 +158,13 @@ DAJ can organize any folder that syncs to this computer. It doesn't sign in to y
 2. In **Organize files**, step 1, press **Add another folder** and choose the folder with your notes.
 
 For [Squid](https://squidnotes.com), choose the folder where it exports PDFs. DAJ skips Squid's own `.squidnote` backups, because only Squid can open them. Handwritten notes have no text inside, so name the note or its folder after the class, or use **Ask AI**. Attach a note in chat and DAJ reads the handwriting, and searches it from then on. To keep these notes together, make a folder called `My Squid notes` inside a class folder. DAJ then puts that class's Squid notes there and keeps their names.
+
+For [Notability](https://notability.com), turn on its auto-backup, since Notability has no other way for apps to reach your notes:
+1. In Notability, open **Settings**, then **Auto-backup**, and pick Google Drive, OneDrive, Dropbox or Box.
+2. Set the format to **PDF** (or **RTF** for typed notes), and choose the subjects to back up. Notability puts them in a `Notability` folder, with a folder for each subject.
+3. Let that cloud's app sync the `Notability` folder to this computer, then add it in **Organize files**, step 1.
+
+Name each subject after its class, such as `Linear Algebra` or `STG-242`, and DAJ is sure of the class from the folder alone. Notes backed up in Notability's own `.note` format are skipped, because only Notability can open them, and DAJ tells you how many. To keep these notes together with their own names, make a folder called `My Notability notes` (or `Notability`) inside a class folder. When Notability backs up a note again without changes, DAJ doesn't copy it twice. When you've written more in it, the new version is saved beside the old one, because DAJ never overwrites a file.
 
 **Keep a copy in Google Drive (for Perplexity and NotebookLM):** press **Connect Google Drive** in **Organize files**, step 1. You sign in on Google's own page in your browser, once, and DAJ uploads your organized files to a `DAJ School Folders` folder in your Drive by itself, with the same folders. DAJ can only see the files it put there. Or, if you have Google Drive for desktop, fill in **Also keep a copy in** with a folder inside Google Drive, such as `My Drive\DAJ School Folders`. DAJ copies every organized file there too, with the same semester and class folders, after each sort and every 30 minutes. Recordings and videos are left out, because their transcripts are copied. DAJ never deletes or overwrites anything there.
 

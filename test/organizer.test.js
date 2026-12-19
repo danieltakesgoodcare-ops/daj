@@ -422,3 +422,52 @@ test("a Squid note that is already filed is never copied again as a -2 duplicate
   const other = await plan([{ path: "Topic 3 Notes.pdf", course: "ESG-374" }]); // not from Squid: the usual -2 rule still applies elsewhere
   assert.equal(other.entries.length, 1);
 });
+
+test("Notability's auto-backup: each subject folder names the class, and its PDFs go in a Notability notes folder with their own names", async (t) => {
+  const { root, config, put } = await byHand(t);
+  put("in/Notability/Linear Algebra/Topic 6.1 Hw.pdf", "%PDF-1.4\nhandwriting only\n%%EOF");
+  put("in/Notability/Design of Experiments/Lecture 12.rtf", "{\\rtf1 typed notes}");
+  const scan = await o.scan(config);
+  const course = (end) => scan.files.find((f) => f.shown.endsWith(end));
+  assert.equal(course("Topic 6.1 Hw.pdf").course, "MAT-345");
+  assert.equal(course("Topic 6.1 Hw.pdf").confidence, "sure", "the subject's folder name is enough");
+  assert.equal(course("Lecture 12.rtf").course, "ESG-374");
+  const item = { path: "Notability/Linear Algebra/Topic 6.1 Hw.pdf", course: "MAT-345", kind: "notes", date: "2026-12-14", dateSource: "modified" };
+  const to = async () => (await o.makePlan(config, [item])).entries.map((e) => e.to.split(path.sep).join("/"));
+  assert.ok(!(await to())[0].includes("Notability"), "no such folder, so none is made");
+  fs.mkdirSync(path.join(root, "out/Linear Alebra/My Notability notes"), { recursive: true });
+  assert.deepEqual(await to(), ["Linear Alebra/My Notability notes/Topic 6.1 Hw.pdf"]);
+  const plan = await o.makePlan(config, [item]);
+  assert.equal(plan.entries[0].why, "It's from Notability");
+  const other = (await o.makePlan(config, [{ ...item, folder: "Prof Notes" }])).entries[0].to;
+  assert.equal(path.dirname(other), path.join("Linear Alebra", "Prof Notes"));
+  assert.notEqual(path.basename(other), "Topic 6.1 Hw.pdf", "a folder you pick uses your naming rule");
+});
+
+test("a Notability note backed up again unchanged isn't copied twice, and one you wrote more in is saved beside the old one", async (t) => {
+  const { root, config, put } = await byHand(t);
+  const pdf = (created, id, body) => `%PDF-1.4\n1 0 obj << /Producer (iOS Quartz PDFContext) /CreationDate (D:${created}) /ModDate (D:${created}) >> endobj\n<x:xmpmeta><xmp:CreateDate>${created}</xmp:CreateDate><xmpMM:InstanceID>uuid:${id}</xmpMM:InstanceID></x:xmpmeta>\ntrailer << /ID [<${id}> <${id}>] >>\n${body}\n%%EOF`;
+  fs.mkdirSync(path.join(root, "out/DOE/Notability"), { recursive: true });
+  put("out/DOE/Notability/Lecture 12.pdf", pdf("20261216090000", "AAAA1111", "page one"));
+  put("in/Notability/Design of Experiments/Lecture 12.pdf", pdf("20261218213000", "BBBB2222", "page one")); // backed up again: new dates and IDs
+  const scan = await o.scan(config);
+  assert.ok(scan.files.find((f) => f.shown.endsWith("Lecture 12.pdf")).alreadyOrganized, "the backup stamps are ignored");
+  const item = { path: "Notability/Design of Experiments/Lecture 12.pdf", course: "ESG-374", kind: "notes", date: "2026-12-18", dateSource: "modified" };
+  assert.deepEqual((await o.makePlan(config, [item])).entries, [], "even if picked, no -2 copy is planned");
+  put("in/Notability/Design of Experiments/Lecture 12.pdf", pdf("20261219080000", "CCCC3333", "page one, page two"));
+  const newer = await o.makePlan(config, [item]);
+  assert.equal(newer.entries[0].to, path.join("DOE", "Notability", "Lecture 12-2.pdf"), "nothing is overwritten");
+  await o.applyPlan(newer.id);
+  assert.match(fs.readFileSync(path.join(root, "out/DOE/Notability/Lecture 12.pdf"), "utf8"), /page one\n/);
+  put("in/Notability/Design of Experiments/Lecture 12.pdf", pdf("20261219120000", "DDDD4444", "page one, page two")); // the newer version, backed up again
+  assert.deepEqual((await o.makePlan(config, [item])).entries, [], "the -2 version counts too, so no -3 copy");
+});
+
+test("notes in Notability's own .note format are skipped and counted, so DAJ can say to back up as PDF", async (t) => {
+  const { config, put } = await byHand(t);
+  put("in/Notability/Linear Algebra/Topic 6.1 Hw.note", "PK\x03\x04 a zip inside");
+  put("in/Linear Algebra notes.note", "not a zip, so some other app's note");
+  const scan = await o.scan(config);
+  assert.equal(scan.skipped.notability, 1);
+  assert.deepEqual(scan.files.map((f) => f.shown), ["Linear Algebra notes.note"]);
+});

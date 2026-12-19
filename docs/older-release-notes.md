@@ -2,6 +2,11 @@
 
 The newest version is on the [Releases page](https://github.com/danieltakesgoodcare-ops/daj/releases/latest).
 
+**New in 0.3.6**
+- **Say what you're working on** in a class chat, such as "I'm working on the topic 6 essay for STG-242". If your reference folders have an example of it, DAJ shows it beside the chat, half and half. Say "need help on it" later and it comes back.
+- **Read-only:** examples can't be edited, opened in other apps, copied or saved from DAJ. They're there to look at.
+- **Full screen** shows only the example, and **Own window** opens an Examples window to keep beside any app or AI you like, with its own search.
+
 **New in 0.3.5**
 - **👥 Shared space** on each class page: like a shared NotebookLM notebook, with no account. You and your classmates pick one folder you share in Google Drive, OneDrive or Dropbox. Everyone's chats and Studio items for that class show up for everyone, under **Shared with you**, with their name, and your class chats read them too.
 - **Read-only for everyone else:** only you can change your chats, and you can't change theirs. Class files never go in the folder, only the text of chats.
