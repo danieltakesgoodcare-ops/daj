@@ -848,11 +848,17 @@ async function makePlan(config, items) {
     let target = path.join(dir, wanted);
     // A Squid note already in its folder is kept up to date by the Squid job, which also saves the older version.
     // A second copy named "...-2" would only be a duplicate, so it is left out. So is a Notability note that hasn't
-    // changed since it was filed; one you wrote more in is saved beside it, because DAJ never overwrites a file.
+    // changed since it was filed, as it is now or as a newer version saved beside it ("-2", "-3"...); one you wrote
+    // more in is saved beside them, because DAJ never overwrites a file.
     if (inApp && (taken.has(target.toLowerCase()) || fs.existsSync(target))) {
       if (place.app.filed) continue;
-      const filed = await fsp.lstat(target).catch(() => null); // only a note already filed, not one in this same plan
-      if (filed?.isFile() && await contentKey(target, filed.size).catch(() => 1) === await contentKey(full, st.size).catch(() => 2)) continue;
+      const mine = await contentKey(full, st.size).catch(() => null);
+      let same = false;
+      for (let n = 1, at = target; mine && !same && (taken.has(at.toLowerCase()) || fs.existsSync(at)); at = path.join(dir, `${stem}-${++n}${ext}`)) {
+        const filed = await fsp.lstat(at).catch(() => null); // only notes already filed, not ones in this same plan
+        same = !!filed?.isFile() && await contentKey(at, filed.size).catch(() => null) === mine;
+      }
+      if (same) continue;
     }
     for (let n = 2; taken.has(target.toLowerCase()) || fs.existsSync(target); n++) target = path.join(dir, `${stem}-${n}${ext}`);
     taken.add(target.toLowerCase());

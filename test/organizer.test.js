@@ -459,6 +459,8 @@ test("a Notability note backed up again unchanged isn't copied twice, and one yo
   assert.equal(newer.entries[0].to, path.join("DOE", "Notability", "Lecture 12-2.pdf"), "nothing is overwritten");
   await o.applyPlan(newer.id);
   assert.match(fs.readFileSync(path.join(root, "out/DOE/Notability/Lecture 12.pdf"), "utf8"), /page one\n/);
+  put("in/Notability/Design of Experiments/Lecture 12.pdf", pdf("20261219120000", "DDDD4444", "page one, page two")); // the newer version, backed up again
+  assert.deepEqual((await o.makePlan(config, [item])).entries, [], "the -2 version counts too, so no -3 copy");
 });
 
 test("notes in Notability's own .note format are skipped and counted, so DAJ can say to back up as PDF", async (t) => {
