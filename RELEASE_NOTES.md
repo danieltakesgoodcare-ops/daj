@@ -1,12 +1,13 @@
-**DAJ 0.3.6: an example beside your work.** [▶ Watch the 1-minute video](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
+**DAJ 0.3.7: your Notability notes, sorted by class.** [▶ Watch the 1-minute video](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
 
-**New in 0.3.6**
-- **Say what you're working on** in a class chat, such as "I'm working on the topic 6 essay for STG-242". If your reference folders have an example of it, DAJ shows it beside the chat, half and half. Say "need help on it" later and it comes back.
-- **Read-only:** examples can't be edited, opened in other apps, copied or saved from DAJ. They're there to look at.
-- **Full screen** shows only the example, and **Own window** opens an Examples window to keep beside any app or AI you like, with its own search.
+**New in 0.3.7**
+- **Notability:** turn on Notability's auto-backup to Google Drive, OneDrive, Dropbox or Box as PDF, and add its `Notability` folder in **Organize files**. Each subject folder tells DAJ the class, so a subject named after a class is sorted without asking. [How to set it up](https://github.com/danieltakesgoodcare-ops/daj#notes-from-squid-notability-google-drive-or-onedrive)
+- Make a `My Notability notes` folder in a class folder to keep that class's notes together with their own names.
+- A note Notability backs up again without changes isn't copied twice. One you wrote more in is saved beside the old one.
+- Notes backed up in Notability's own `.note` format are skipped, and DAJ says how to switch the backup to PDF.
 - If you have 0.2.10 or newer, this update installs itself when you close DAJ.
 
-**Still new from 0.3.5:** 👥 shared spaces. Share one folder with classmates and everyone's class chats show up for everyone, read-only.
+**Still new from 0.3.6:** an example beside your work. Say what you're working on in a class chat, and DAJ shows a matching example from your reference folders beside it.
 
 **To install (64-bit Windows 10 or 11, about 6 GB free)**
 1. Download the `DAJ` zip that ends in `windows.zip` below, right-click it, and choose **Extract All**.

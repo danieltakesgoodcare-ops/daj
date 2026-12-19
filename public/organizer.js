@@ -252,6 +252,7 @@
       skipped.tooDeep && `${plural(skipped.tooDeep, "deeply nested folder")} not searched.`,
       skipped.software.length && `${plural(skipped.software.length, "app or code folder")} skipped: ${skipped.software.slice(0, 3).join(", ")}${skipped.software.length > 3 ? ", and more" : ""}. To sort one, choose it as the folder in step 1.`,
       skipped.unsupported && `${plural(skipped.unsupported, "app, shortcut, or temporary file")} ignored.`,
+      skipped.notability && `${plural(skipped.notability, "Notability note")} skipped because ${skipped.notability === 1 ? "it's" : "they're"} in Notability's own format. In Notability, open Settings, then Auto-backup, and set the format to PDF.`,
     ].filter(Boolean);
     return `<p class="lead">${files.length ? `Found ${plural(files.length, org.onlyNew ? "new file" : "file")}. DAJ ticked the ones with a class code or project name in the filename or folder. Check the rest, then tick what you want copied.` : org.onlyNew ? "No new files right now." : allSources().length > 1 ? "No files found in those folders." : "No files found in that folder."}</p>
       ${notes.length ? `<p class="hint">${notes.map(esc).join(" ")}</p>` : ""}

@@ -317,8 +317,20 @@ function weekOf(config, code, iso) {
 // ---------- the folders already inside a class folder ----------
 
 const DAJ_FOLDERS = /^(Examples|Study tools|Lectures)$/i; // DAJ's own, so nothing is sorted into them
-const SQUID_FOLDER = /^(my )?squid notes$/i; // only for notes exported from Squid, when you've made this folder in a class folder
-const fromSquid = (full) => path.dirname(full).split(path.sep).some((part) => /^squid( notes)?$/i.test(part));
+// Note apps whose notes keep their own names when you've made a folder for them in a class folder, such as "My Squid notes".
+// `from` is a folder the app exports or backs up to. Notability's auto-backup makes a "Notability" folder in Google Drive,
+// OneDrive, Dropbox or Box, with a folder for each subject. `filed`: another app job keeps a filed note up to date, so a
+// newer export is never copied again. Notability has no such job, so a note you changed is saved beside the old one.
+const NOTE_APPS = [
+  { key: "squid", name: "Squid", shelf: /^(my )?squid notes$/i, from: /^squid( notes)?$/i, filed: true },
+  { key: "notability", name: "Notability", shelf: /^(my )?notability( notes)?$/i, from: /^notability( notes| backups?| auto-?backups?)?$/i },
+];
+const fromApp = (app, full) => path.dirname(full).split(path.sep).some((part) => app.from.test(part));
+/** A Notability note backed up in its own format (.note). Only Notability can open it, so DAJ skips it. It's a zip inside. */
+async function isNotabilityNote(full) {
+  if (path.extname(full).toLowerCase() !== ".note") return false;
+  try { return (await readHead(full, 4)).toString("latin1") === "PK\x03\x04"; } catch { return false; }
+}
 const WEEK_FOLDER = /^(?:week|wk)[ _.-]*0*(\d{1,2})$/i;
 /** "CLCNotebook_Exam3" is "clc notebook exam 3", without words that say little and with homework under one name. */
 const PLAIN_WORDS = new Set(["the", "and", "of", "a", "for", "my", "to", "in", "stuff", "random", "class", "course", "file", "folder"]);
@@ -338,7 +350,7 @@ function fileKey(name, code) {
 async function readShelf(dir, code) {
   const folders = [];
   const files = new Map();
-  let squid = "";
+  const apps = {};
   let count = 0;
   const visit = async (full, rel, depth) => {
     let names;
@@ -349,7 +361,8 @@ async function readShelf(dir, code) {
       if (e.name.startsWith(".") || e.name.startsWith("~$") || e.isSymbolicLink()) continue;
       if (e.isDirectory()) {
         if (DAJ_FOLDERS.test(e.name)) continue;
-        if (!rel && SQUID_FOLDER.test(e.name)) { squid = e.name; continue; }
+        const app = !rel && NOTE_APPS.find((a) => a.shelf.test(e.name));
+        if (app) { apps[app.key] ||= e.name; continue; }
         const next = rel ? `${rel}/${e.name}` : e.name;
         if (depth < 2) folders.push(next);
         if (depth < 4) await visit(path.join(full, e.name), depth < 2 ? next : rel, depth + 1);
@@ -360,7 +373,7 @@ async function readShelf(dir, code) {
     }
   };
   await visit(dir, "", 0);
-  return { folders, files, squid };
+  return { folders, files, apps };
 }
 
 /** The week written in a filename, such as "Week 4 notes" or "WK5D2", or 0. */
@@ -397,7 +410,8 @@ async function placeFile(config, destination, item, original, shelves = new Map(
   const dir = path.join(destination, ...home);
   if (!shelves.has(item.course)) shelves.set(item.course, await readShelf(dir, item.course));
   const shelf = shelves.get(item.course);
-  if (shelf.squid && fromSquid(source)) return { dir, shelf, folder: shelf.squid, why: "It's from Squid", keepName: true };
+  const app = NOTE_APPS.find((a) => shelf.apps[a.key] && fromApp(a, source));
+  if (app) return { dir, shelf, folder: shelf.apps[app.key], why: `It's from ${app.name}`, app };
   const dated = weekFolder(config, item.course, item.date);
   const usual = (dated && writtenWeek(original) ? `Week ${writtenWeek(original)}` : dated) || kindFolder(config, item.course, item.kind); // a week in the filename beats the date
   const own = new Set([...Object.values(KINDS), "Photos"]);
@@ -609,9 +623,9 @@ async function hashFile(file) {
   return hash.digest("hex");
 }
 
-// Apps like Squid write a new date and ID into a PDF every time they export it, so the same notes
+// Apps like Squid and Notability write a new date and ID into a PDF every time they export it, so the same notes
 // would look like a new file. For the "already organized?" check, those stamps are left out.
-const PDF_STAMP = /\/ModDate\s*(?:<[0-9A-Fa-f]*>|\([^)]*\))|\/ID\s*\[[^\]]*\]/g;
+const PDF_STAMP = /\/(?:ModDate|CreationDate)\s*(?:<[0-9A-Fa-f]*>|\([^)]*\))|\/ID\s*\[[^\]]*\]|(xmp:(?:ModifyDate|CreateDate|MetadataDate)|xmpMM:(?:DocumentID|InstanceID))(?:\s*=\s*"[^"]*"|>[^<]*<\/\1>)/g;
 const MAX_STAMP_READ = 300 * 1024 * 1024;
 async function contentKey(file, size) {
   if (path.extname(file).toLowerCase() !== ".pdf" || size > MAX_STAMP_READ) return hashFile(file);
@@ -627,7 +641,7 @@ const isSoftware = (entries) => entries.some((e) => /^(\.git|node_modules|packag
 
 async function walk(root, { exclude = [], maxFiles = MAX_FILES, maxDepth = MAX_DEPTH, skipSoftware = false, skipBuild = false } = {}) {
   const files = [];
-  const skipped = { cloudOnly: 0, unsupported: 0, unreadable: 0, tooDeep: 0, software: [] };
+  const skipped = { cloudOnly: 0, unsupported: 0, unreadable: 0, tooDeep: 0, notability: 0, software: [] };
   let truncated = false;
   const visit = async (dir, depth) => {
     let entries;
@@ -654,6 +668,7 @@ async function walk(root, { exclude = [], maxFiles = MAX_FILES, maxDepth = MAX_D
         try {
           const st = await fsp.lstat(full);
           if (isCloudOnly(st)) { skipped.cloudOnly++; continue; }
+          if (await isNotabilityNote(full)) { skipped.notability++; continue; } // after the cloud check, so nothing is downloaded
           if (files.length >= maxFiles) { truncated = true; return; }
           files.push({ full, size: st.size, mtime: st.mtime });
         } catch {
@@ -687,11 +702,11 @@ const excluded = (roots, protect, source) => [roots.destination, ...roots.refere
 
 /** Look through every folder being organized. */
 async function walkSources(roots, { protect = [], maxFiles = MAX_FILES } = {}) {
-  const all = { files: [], skipped: { cloudOnly: 0, unsupported: 0, unreadable: 0, tooDeep: 0, software: [] }, truncated: false };
+  const all = { files: [], skipped: { cloudOnly: 0, unsupported: 0, unreadable: 0, tooDeep: 0, notability: 0, software: [] }, truncated: false };
   for (const source of roots.sources) {
     const found = await walk(source, { exclude: excluded(roots, protect, source), maxFiles: maxFiles - all.files.length, skipSoftware: true });
     all.files.push(...found.files);
-    for (const key of ["cloudOnly", "unsupported", "unreadable", "tooDeep"]) all.skipped[key] += found.skipped[key];
+    for (const key of ["cloudOnly", "unsupported", "unreadable", "tooDeep", "notability"]) all.skipped[key] += found.skipped[key];
     all.skipped.software.push(...found.skipped.software.map((dir) => shownAs(roots, path.join(source, dir))));
     all.truncated ||= found.truncated;
   }
@@ -826,13 +841,19 @@ async function makePlan(config, items) {
       Object.assign(place, { folder: there ?? typed, why: "You picked this" });
     }
     const dir = path.join(place.dir, ...place.folder.split("/"));
-    const wanted = buildName(place.keepName && place.folder === place.shelf.squid ? "{name}" : config.templates[item.kind], item, path.basename(full));
+    const inApp = place.app && place.folder === place.shelf.apps[place.app.key]; // still in the app's notes folder, not one you picked
+    const wanted = buildName(inApp ? "{name}" : config.templates[item.kind], item, path.basename(full));
     const ext = path.extname(wanted);
     const stem = wanted.slice(0, wanted.length - ext.length);
     let target = path.join(dir, wanted);
     // A Squid note already in its folder is kept up to date by the Squid job, which also saves the older version.
-    // A second copy named "...-2" would only be a duplicate, so it is left out.
-    if (place.keepName && place.folder === place.shelf.squid && (taken.has(target.toLowerCase()) || fs.existsSync(target))) continue;
+    // A second copy named "...-2" would only be a duplicate, so it is left out. So is a Notability note that hasn't
+    // changed since it was filed; one you wrote more in is saved beside it, because DAJ never overwrites a file.
+    if (inApp && (taken.has(target.toLowerCase()) || fs.existsSync(target))) {
+      if (place.app.filed) continue;
+      const filed = await fsp.lstat(target).catch(() => null); // only a note already filed, not one in this same plan
+      if (filed?.isFile() && await contentKey(target, filed.size).catch(() => 1) === await contentKey(full, st.size).catch(() => 2)) continue;
+    }
     for (let n = 2; taken.has(target.toLowerCase()) || fs.existsSync(target); n++) target = path.join(dir, `${stem}-${n}${ext}`);
     taken.add(target.toLowerCase());
     entries.push({ source: full, from: item.path, course: item.course, folder: place.folder, why: place.why, shown: shownAs(roots, full), target, to: path.relative(roots.destination, target), size: st.size, mtimeMs: st.mtimeMs, sha256: await hashFile(full) });
