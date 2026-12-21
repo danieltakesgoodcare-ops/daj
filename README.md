@@ -2,7 +2,7 @@
 
 A free, open-source assistant for your class files. DAJ sorts them into class folders, finds answers in your own notes, records lectures, and gives feedback on drafts. Its AI runs on your own computer, so your files aren't sent to the cloud unless you choose an optional online model.
 
-[![Watch what's new in DAJ](docs/updates/0.3.6.jpg)](https://danieltakesgoodcare-ops.github.io/daj/)
+[![Watch what's new in DAJ](docs/updates/0.3.8.jpg)](https://danieltakesgoodcare-ops.github.io/daj/)
 
 **[▶ Watch what's new this week, and everything DAJ can do](https://danieltakesgoodcare-ops.github.io/daj/)** · **[Download (Windows, Mac, Linux and Chromebook)](https://github.com/danieltakesgoodcare-ops/daj/releases/latest)** · **[Join the Discord](https://discord.gg/xYjCWYP59t)** · **[Report a problem or ask for a feature](https://github.com/danieltakesgoodcare-ops/daj/issues)**
 
