@@ -208,7 +208,13 @@ async function openPdf(bytes) {
   const task = pdfjs.getDocument({ data: bytes, verbosity: 0, isEvalSupported: false, wasmUrl: `${base}wasm/`, cMapUrl: `${base}cmaps/`, cMapPacked: true });
   return {
     pages: async () => (await task.promise).numPages,
-    async draw(number, longSide) {
+    /** Every bit of text on a page, in the order DAJ reads them. */
+    async lines(number) {
+      const page = await (await task.promise).getPage(number);
+      return (await page.getTextContent()).items.map((i) => (i.str || "") + (i.hasEOL ? "\n" : ""));
+    },
+    /** Draw a page. `marked` lists bits of text to go over with a yellow marker. */
+    async draw(number, longSide, marked = []) {
       const page = await (await task.promise).getPage(number);
       const size = page.getViewport({ scale: 1 });
       const viewport = page.getViewport({ scale: longSide / Math.max(size.width, size.height) });
@@ -216,6 +222,23 @@ async function openPdf(bytes) {
       canvas.width = Math.ceil(viewport.width);
       canvas.height = Math.ceil(viewport.height);
       await page.render({ canvas, viewport }).promise;
+      if (marked.length) {
+        const { items } = await page.getTextContent();
+        const g = canvas.getContext("2d");
+        g.globalCompositeOperation = "multiply"; // like a real marker: the words stay readable
+        g.fillStyle = "#ffe58a";
+        for (const i of marked) {
+          const { transform: [a, b, c, d, x, y], width, height } = items[i] || { transform: [] };
+          if (!width) continue;
+          const tall = height || Math.hypot(c, d), along = Math.hypot(a, b) || 1, up = Math.hypot(c, d) || 1;
+          const corner = (w, h) => viewport.convertToViewportPoint(x + (a / along) * w + (c / up) * h, y + (b / along) * w + (d / up) * h);
+          const points = [corner(0, -0.25 * tall), corner(width, -0.25 * tall), corner(width, tall), corner(0, tall)];
+          g.beginPath();
+          points.forEach(([px, py], n) => (n ? g.lineTo(px, py) : g.moveTo(px, py)));
+          g.fill();
+          canvas.markTop = Math.min(canvas.markTop ?? 1, ...points.map((p) => p[1] / canvas.height));
+        }
+      }
       return canvas;
     },
     close: () => task.destroy(),
@@ -333,7 +356,7 @@ function renderMessages() {
       return `<div class="msg user">${files ? `<div class="msg-files">${files}</div>` : ""}<div class="bubble">${esc(m.content)}</div>${contextHtml(m, mi)}</div>`;
     }
     if (m.found) return foundHtml(m, mi);
-    const answers = m.answers.map((a, ai) => answerHtml(a, m.council ? "Council answer" : "Answer", `${mi}:${ai}`)).join("");
+    const answers = m.answers.map((a, ai) => answerHtml(a, m.council ? "Council answer" : "Answer", `${mi}:${ai}`, false, citedIn(a, mi))).join("");
     const done = m.answers.filter((a) => a.state === "done").length;
     const compare = m.council && done >= 2 && !m.comparison
       ? `<div class="compare-row"><button class="btn btn-outline sm" data-compare="${mi}" ${state.busy ? "disabled" : ""}>Compare these answers</button> <span>Uses ${esc(state.settings.model || "your selected model")}. A comparison is analysis, not a verdict on which is true.</span></div>`
@@ -456,12 +479,53 @@ function foundHtml(m, mi) {
     ${m.found.length ? `<ul class="found">${m.found.map((f, i) => `<li><span><b>${esc(f.name)}</b> <span class="hint">${f.place === "reference" ? "Example" : "My files"} · ${esc(f.path)}</span></span><span class="found-buttons"><button class="btn btn-outline sm" data-found="${mi}:${i}">Open</button><button class="btn btn-ghost sm" data-attach="${mi}:${i}">Attach</button></span></li>`).join("")}</ul>` : ""}
     <p class="hint">Not what you meant? <button class="lec-link" data-askai="${mi}">Ask the AI instead</button></p></div></div></div>`;
 }
-function answerHtml(a, label, key, isComparison = false) {
+/** The text the AI had for an answer: the class files read for that question, and what you attached up to then. */
+function sourcesFor(mi) {
+  const asked = state.current.messages.slice(0, mi).map((m, i) => ({ m, i })).filter(({ m }) => m.role === "user");
+  const last = asked.at(-1)?.m;
+  return [
+    ...(last?.context?.files || []).map((f) => ({ name: f.name, text: f.text, key: f, open: f })),
+    ...asked.flatMap(({ m, i }) => (m.files || []).map((f, fi) => ({ name: f.name, text: f.text, key: f, sent: [i, fi] })).filter((f, fi) => !m.files[fi].image && f.text)),
+  ];
+}
+const citing = new WeakMap(); // worked out once for each finished answer, not on every redraw
+/** Which parts of your files say what this answer says (cite.js), or null when there's nothing to compare. */
+function citedIn(a, mi) {
+  if (a.state !== "done" || !a.content || a.audio) return null;
+  const kept = citing.get(a);
+  if (kept?.content === a.content) return kept.result;
+  const sources = sourcesFor(mi);
+  const result = sources.length ? { ...window.dajCite.cite(window.dajMarkdown.parse(a.content), sources), sources } : null;
+  citing.set(a, { content: a.content, result });
+  return result;
+}
+function citedHtml(c, key) {
+  return window.dajCite.fill(window.dajMarkdown.blocksHtml(c.blocks), (n) => {
+    const { file, quote } = c.cites[n - 1];
+    const says = quote.replace(/\s+/g, " ");
+    return `<button type="button" class="cite" data-cite="${key}:${n}" title="${esc(`${c.sources[file].name}: “${says.length > 260 ? `${says.slice(0, 260)}…` : says}”`)}" aria-label="Source ${n}: open ${esc(c.sources[file].name)}">${n}</button>`;
+  });
+}
+function citedNote(c) {
+  if (c.matched) return `<p class="hint">Press a number to open the part of your file that matches. DAJ adds the numbers by comparing words and figures, not the AI. No number means DAJ didn't find that sentence in the text it read, so check it yourself.</p>`;
+  return c.checked >= 3 ? `<p class="hint">DAJ couldn't match any sentence here to the text it read from your files, so check this answer yourself.</p>` : "";
+}
+/** Open what a number points at. */
+function openCite(key) {
+  const [mi, ai, n] = key.split(":").map(Number);
+  const c = citedIn(state.current.messages[mi].answers[ai], mi);
+  const hit = c?.cites[n - 1];
+  if (!hit) return;
+  const source = c.sources[hit.file];
+  if (source.open) return openFound(source.open, hit.quote);
+  viewSent(...source.sent, [hit.start, hit.end]);
+}
+function answerHtml(a, label, key, isComparison = false, cited = null) {
   const stateLabel = { waiting: "waiting…", streaming: "writing…", done: "", stopped: "stopped", error: "error" }[a.state] || "";
-  const body = a.state === "error" ? esc(a.error || "Something went wrong.") : a.content ? renderMarkdown(a.content) : `<span class="hint">${a.state === "waiting" ? "Waiting for its turn…" : a.state === "streaming" && a.thinking ? "Thinking it through first. This takes a little longer…" : ""}</span>`;
+  const body = a.state === "error" ? esc(a.error || "Something went wrong.") : a.content ? (cited ? citedHtml(cited, key) : renderMarkdown(a.content)) : `<span class="hint">${a.state === "waiting" ? "Waiting for its turn…" : a.state === "streaming" && a.thinking ? "Thinking it through first. This takes a little longer…" : ""}</span>`;
   return `<div class="answer ${a.state === "error" ? "error" : ""} ${isComparison ? "comparison" : ""}">
     <div class="answer-head"><span>${esc(label)} · <b>${esc(modelName(a.model))}</b></span><span>${stateLabel}${a.state === "done" && a.content ? `<button class="lec-link" data-copy="${key}" title="Copy this answer. It keeps its headings and lists when you paste into Word or Google Docs.">Copy</button>${window.dajMake?.headButton(a, key) || ""}` : ""}${window.voice?.button(a, key) || ""}</span></div>
-    <div class="answer-body">${body}</div>${window.dajMake?.html(a, key) || ""}${window.dajCircuits?.html(a, key) || ""}${audioHtml(a)}${a.auto ? `<p class="hint">${esc(a.auto)}</p>` : ""}</div>`;
+    <div class="answer-body">${body}</div>${cited ? citedNote(cited) : ""}${window.dajMake?.html(a, key) || ""}${window.dajCircuits?.html(a, key) || ""}${audioHtml(a)}${a.auto ? `<p class="hint">${esc(a.auto)}</p>` : ""}</div>`;
 }
 /** Copy an answer as formatted text (for Word and Docs) and as plain text (for everything else). */
 $("messages").addEventListener("click", async (e) => {
@@ -618,9 +682,9 @@ async function examplesOnly(params) {
   $("examplesBar").addEventListener("submit", (e) => { e.preventDefault(); find(); });
   if ($("examplesQuery").value || $("examplesClass").value) find();
 }
-function openFound(f) {
+function openFound(f, quote = "") {
   if (document.querySelector(".app").classList.contains("no-files")) $("filesToggle").click();
-  return previewFile(f.path, f.picture, f.place);
+  return previewFile(f.path, f.picture, f.place, quote);
 }
 async function attachFound(f) {
   try {
@@ -879,7 +943,7 @@ function openEditor(i) {
   $("editSave").classList.remove("hidden");
   $("editDialog").showModal();
 }
-function viewSent(mi, fi) {
+function viewSent(mi, fi, part = null) {
   const f = state.current.messages[mi].files[fi];
   state.editingIndex = null;
   $("editTitle").textContent = `Text that was sent from ${f.name}`;
@@ -888,6 +952,17 @@ function viewSent(mi, fi) {
   $("editText").readOnly = true;
   $("editSave").classList.add("hidden");
   $("editDialog").showModal();
+  if (!part) return;
+  $("editHint").textContent = "The part this number points to is selected below.";
+  const box = $("editText");
+  const typed = (s) => s.replace(/\r\n?/g, "\n"); // a text box keeps one character for each line break
+  const [from, to] = part.map((at) => typed(f.text.slice(0, at)).length);
+  box.value = f.text.slice(0, part[1]); // a box scrolls to the end of its text, so this shows how far down the part is
+  const down = box.scrollHeight - box.clientHeight;
+  box.value = f.text;
+  box.focus();
+  box.setSelectionRange(from, to);
+  box.scrollTop = Math.max(0, down + box.clientHeight / 2);
 }
 async function previewRequest() {
   let t = targets();
@@ -920,7 +995,7 @@ async function loadFiles(rel = ".") {
   }
 }
 /** Show a picture or PDF pages above the text. Returns false if it couldn't be opened. */
-async function previewPicture(rel, token, place) {
+async function previewPicture(rel, token, place, quote = "") {
   const address = `/api/file/picture?path=${encodeURIComponent(rel)}&place=${place}`;
   const box = $("previewPicture");
   if (extOf(rel) !== ".pdf") {
@@ -938,21 +1013,38 @@ async function previewPicture(rel, token, place) {
   if (state.previewToken !== token) return pdf.close();
   state.previewPdf = pdf;
   let page = 1;
+  let hit = null; // the page and lines a number in an answer points at
+  if (quote) {
+    let pages = [];
+    for (let n = 1; n <= Math.min(total, 60) && !hit; n++) { // DAJ reads the first 60 pages of a PDF
+      pages = [...pages.slice(-1), await pdf.lines(n).catch(() => [])]; // two at a time, for a part that runs over a page
+      if (state.previewToken !== token) return;
+      hit = window.dajCite.onPage(pages, quote);
+      if (hit) hit.page += n - pages.length;
+    }
+    if (hit) page = hit.page;
+  }
   const draw = async () => {
-    const canvas = await pdf.draw(page, 1400);
+    const canvas = await pdf.draw(page, 1400, hit?.page === page ? hit.items : []);
     if (state.previewToken !== token) return;
     const bar = document.createElement("div");
     bar.className = "pdf-bar";
     bar.innerHTML = `<button class="btn btn-outline sm" data-page="-1" ${page === 1 ? "disabled" : ""}>Previous</button><span>Page ${page} of ${total}</span><button class="btn btn-outline sm" data-page="1" ${page === total ? "disabled" : ""}>Next</button>`;
     bar.addEventListener("click", (e) => { const by = Number(e.target.dataset.page); if (by) { page += by; draw(); } });
     box.replaceChildren(...(total > 1 ? [bar] : []), canvas);
+    box.scrollTop = canvas.markTop === undefined ? 0 : canvas.offsetTop - box.offsetTop + canvas.markTop * canvas.clientHeight - 60;
   };
   await draw();
+  if (state.previewToken !== token) return; // closed while it was drawing
+  state.previewGoTo = async (n) => { if (n > 0 && n <= total && n !== page) { page = n; await draw(); } };
+  return !!hit;
 }
 function closePreview() {
   state.previewToken = null;
   state.previewPdf?.close();
   state.previewPdf = null;
+  state.previewGoTo = null;
+  $("previewQuote").classList.add("hidden");
   $("previewPicture").replaceChildren();
   $("previewGraphs").replaceChildren();
   if (!document.querySelector(".app").classList.contains("examples-only")) {
@@ -966,7 +1058,8 @@ function closePreview() {
   document.querySelector(".app").classList.remove("big-preview");
   $("biggerPreview").textContent = "Bigger";
 }
-async function previewFile(rel, isPicture, place = "") {
+/** Show a file beside the chat. With a `quote`, show the part that says it, marked in yellow. */
+async function previewFile(rel, isPicture, place = "", quote = "") {
   const big = document.querySelector(".app").classList.contains("big-preview");
   closePreview();
   if (big) $("biggerPreview").click();
@@ -985,7 +1078,11 @@ async function previewFile(rel, isPicture, place = "") {
   $("attachPreview").disabled = true;
   $("preview").classList.remove("hidden");
   let shown = false;
-  if (isPicture) shown = await previewPicture(rel, token, place).then(() => true, () => false);
+  let marked = false; // the quote was found and marked on a PDF page
+  const quoted = (where) => { $("previewQuote").textContent = `${where} “${quote.replace(/\s+/g, " ")}”`; $("previewQuote").classList.remove("hidden"); };
+  if (quote) quoted("The part this number points to:");
+  if (isPicture) shown = await previewPicture(rel, token, place, quote).then((found) => { marked = !!found; return true; }, () => false);
+  if (state.previewToken === token && marked) $("previewQuote").classList.add("hidden"); // the yellow marker shows it
   if (state.previewToken !== token) return;
   const solid = /^\.sld(prt|asm|drw)$/.test(ext); // SolidWorks files have a picture and text
   if (isPicture && ext !== ".pdf" && !solid) {
@@ -1003,6 +1100,18 @@ async function previewFile(rel, isPicture, place = "") {
     $("previewName").textContent = r.name + (r.truncated ? ` (first ${MAX_FILE_CHARS.toLocaleString()} chars)` : "");
     $("previewText").textContent = r.text;
     $("attachPreview").disabled = false;
+    if (quote && !marked) {
+      const at = window.dajCite.locate(r.text, quote);
+      if (!at) return quoted(r.truncated ? "This part is further on than DAJ shows here:" : "DAJ can't find this part in the file any more. It may have changed since. When DAJ read it, it said:");
+      const mark = document.createElement("mark");
+      mark.textContent = r.text.slice(...at);
+      $("previewText").replaceChildren(r.text.slice(0, at[0]), mark, r.text.slice(at[1]));
+      if (shown && ext === ".pdf") await state.previewGoTo?.(window.dajCite.scanPage(r.text, quote)); // a scan has no text to mark on the page
+      else {
+        $("previewQuote").classList.add("hidden");
+        mark.scrollIntoView({ block: "center" });
+      }
+    }
   } catch (e) {
     if (state.previewToken !== token) return;
     state.previewFile = e.scanned ? { name: rel.split(/[\\/]/).pop(), path: rel, place, scanned: true } : null;
@@ -1063,6 +1172,8 @@ function bind() {
   $("messages").addEventListener("click", (e) => {
     const c = e.target.closest("[data-compare]")?.dataset.compare;
     if (c !== undefined) return compareAnswers(Number(c));
+    const cited = e.target.closest("[data-cite]")?.dataset.cite;
+    if (cited) return openCite(cited);
     const read = e.target.closest("[data-ctx]")?.dataset.ctx;
     if (read) {
       const [mi, i] = read.split(":").map(Number);

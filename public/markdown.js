@@ -126,7 +126,7 @@
     return html;
   }
   /** Safe HTML: every bit of text is escaped. */
-  const toHtml = (text) => parse(text).map((b) => {
+  const blocksHtml = (blocks) => blocks.map((b) => {
     if (b.type === "heading") { const h = Math.min(6, b.level + 1); return `<h${h}>${runHtml(b.runs)}</h${h}>`; }
     if (b.type === "list") return listHtml(b.items);
     if (b.type === "code") return `<pre><code>${esc(b.text)}</code></pre>`;
@@ -135,6 +135,7 @@
     if (b.type === "table") return `<div class="table-wrap"><table><thead><tr>${b.rows[0].map((c) => `<th>${runHtml(c)}</th>`).join("")}</tr></thead><tbody>${b.rows.slice(1).map((r) => `<tr>${r.map((c) => `<td>${runHtml(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
     return `<p>${runHtml(b.runs)}</p>`;
   }).join("");
+  const toHtml = (text) => blocksHtml(parse(text));
 
   // What a code block's name says about the file it belongs in.
   const LANGS = {
@@ -149,7 +150,7 @@
     return [...codes, ".docx", ".pptx", ...(blocks.some((b) => b.type === "table") ? [".xlsx", ".csv"] : []), ".pdf", ".md"];
   }
 
-  const api = { parse, plain, plainMath, toHtml, inline, LANGS, fitsFor };
+  const api = { parse, plain, plainMath, toHtml, blocksHtml, inline, LANGS, fitsFor };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.dajMarkdown = api;
 })(typeof window !== "undefined" ? window : this);

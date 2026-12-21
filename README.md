@@ -13,7 +13,7 @@ See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it use
 ## How it all fits together
 
 1. **Files in:** DAJ watches your Downloads and notes folders and sorts each new file into a folder for its class, named the same way every time.
-2. **Ask your own notes:** every class has a chat that reads that class's files. **🗂 All classes** reads a whole semester, and **🌐 General inquiries** reads everything.
+2. **Ask your own notes:** every class has a chat that reads that class's files, with small numbers that open the exact part of the file an answer matches. **🗂 All classes** reads a whole semester, and **🌐 General inquiries** reads everything.
 3. **Studio:** each class makes study guides, flashcards, quizzes, mind maps, slide decks, infographics, tables, reports, and audio and video overviews from its own files.
    **🃏 Flashcards due** brings each card, and each quiz question you missed, back just before you'd forget it.
 4. **Due dates:** DAJ reads them from Halo or Canvas and sends them to iCloud Calendar, with Apple Reminders on your iPhone through a Shortcut, and alerts 1 week and 1 day before. Check one off when you hand it in (Halo's "Submitted" does it for you) and it comes off your planners too. Participation is one item for all classes.
@@ -26,7 +26,7 @@ All of it runs on your computer for free. Online AI models are optional.
 
 You need 64-bit Windows 10 or 11 and about 6 GB of free space. A graphics card makes the AI much faster, but you don't need one.
 
-1. Download `DAJ-0.3.1-windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
+1. Download the zip that ends in `windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
 2. In the `DAJ` folder, double-click **Get the AI model**. It downloads the AI once, about 3.3 GB. After that, DAJ works offline.
 3. Double-click **DAJ**.
 
@@ -185,6 +185,8 @@ Click a class or project on the left. Its chats show on the left, and its files 
 Click a file to see it beside the chat, or press **Open in app** to open it in Word or whatever you normally use. If it opens there, changes you save change that file.
 
 **Chats read the class's files:** when you ask something in a class chat, DAJ searches the text of that class's files on your computer and sends the parts that fit your question, plus the names of all its files, with your message. Under your question it lists the files it read; click one to see it. Photos and recordings have no text to search, so only their names are sent. A scanned or handwritten PDF is searched once you've attached it in any chat, because DAJ keeps what it read. The first question in a class takes longer while DAJ reads the files; after that it remembers them. Press **📚 Class files on** to turn this off.
+
+**Numbers that open your files:** a small number after a sentence means DAJ found that sentence in the class files or attachments it gave the AI. Press it, and the file opens beside the chat with that part marked in yellow; a PDF opens on the right page. Point at a number to read the part first. DAJ adds these itself, by comparing words, figures and units, so the AI can't make one up. A sentence with no number wasn't found in what DAJ read: it may be general knowledge, the AI's own working, or a mistake, so check it. DAJ compares words, not meaning, so it can miss a sentence that was reworded a lot, and a number isn't proof that an answer is right. On a scan, it opens the page without the yellow mark.
 
 **Semester menu:** pick a semester in the **Semester** menu above your classes to see that semester's classes and its **🗂 All classes** chat. To add older classes, add them in **Organize files**, step 2, and type their semester.
 
@@ -346,9 +348,8 @@ Online models were tested with a pretend service, not yet with real keys.
 
 - Uploading the shared library for you, and letting Discord members add files themselves. For now, they send files to whoever runs the library.
 - Connecting to email directly. For now, save attachments to the folder DAJ watches, or drop them on DAJ.
-- Encrypted sharing links for files and chats, emailing yourself a file, and due-date reminders.
-- Copying new files without asking you first.
-- A Mac app, and bringing in photos straight from a phone. For now, use Phone Link, or email them to yourself.
+- Encrypted sharing links for files and chats, and emailing yourself a file.
+- Bringing in photos straight from a phone. For now, use Phone Link, or email them to yourself.
 
 ## How DAJ was made
 
