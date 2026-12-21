@@ -2,6 +2,12 @@
 
 The newest version is on the [Releases page](https://github.com/danieltakesgoodcare-ops/daj/releases/latest).
 
+**New in 0.3.7**
+- **Notability:** turn on Notability's auto-backup to Google Drive, OneDrive, Dropbox or Box as PDF, and add its `Notability` folder in **Organize files**. Each subject folder tells DAJ the class, so a subject named after a class is sorted without asking. [How to set it up](https://github.com/danieltakesgoodcare-ops/daj#notes-from-squid-notability-google-drive-or-onedrive)
+- Make a `My Notability notes` folder in a class folder to keep that class's notes together with their own names.
+- A note Notability backs up again without changes isn't copied twice. One you wrote more in is saved beside the old one.
+- Notes backed up in Notability's own `.note` format are skipped, and DAJ says how to switch the backup to PDF.
+
 **New in 0.3.6**
 - **Say what you're working on** in a class chat, such as "I'm working on the topic 6 essay for STG-242". If your reference folders have an example of it, DAJ shows it beside the chat, half and half. Say "need help on it" later and it comes back.
 - **Read-only:** examples can't be edited, opened in other apps, copied or saved from DAJ. They're there to look at.

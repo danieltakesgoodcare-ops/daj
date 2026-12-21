@@ -1,13 +1,14 @@
-**DAJ 0.3.7: your Notability notes, sorted by class.** [▶ Watch the 1-minute video](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
+**DAJ 0.3.8: press a number, see where your notes say it.** [▶ Watch the 1-minute video](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
 
-**New in 0.3.7**
-- **Notability:** turn on Notability's auto-backup to Google Drive, OneDrive, Dropbox or Box as PDF, and add its `Notability` folder in **Organize files**. Each subject folder tells DAJ the class, so a subject named after a class is sorted without asking. [How to set it up](https://github.com/danieltakesgoodcare-ops/daj#notes-from-squid-notability-google-drive-or-onedrive)
-- Make a `My Notability notes` folder in a class folder to keep that class's notes together with their own names.
-- A note Notability backs up again without changes isn't copied twice. One you wrote more in is saved beside the old one.
-- Notes backed up in Notability's own `.note` format are skipped, and DAJ says how to switch the backup to PDF.
+**New in 0.3.8**
+- **Numbers in answers open the exact spot in your file.** In a class chat, or when you attach a file, a small number follows each sentence DAJ found in your files. Press it, and the file opens beside the chat at that part, marked in yellow. PDFs open on the right page.
+- **The AI can't make a number up.** DAJ adds them itself by comparing words, figures and units, so 250 kPa never points at 250 MPa.
+- **No number means check it.** DAJ didn't find that sentence in the text it read. It may be general knowledge, the AI's own working, or a mistake.
+- It works in chats you already have, with every model, in study guides too.
+- It compares words, not meaning, so it can miss a sentence the AI reworded a lot. On scans it opens the page, without the yellow mark.
 - If you have 0.2.10 or newer, this update installs itself when you close DAJ.
 
-**Still new from 0.3.6:** an example beside your work. Say what you're working on in a class chat, and DAJ shows a matching example from your reference folders beside it.
+**Still new from 0.3.7:** DAJ sorts the notes Notability backs up as PDF, by class. [How to set it up](https://github.com/danieltakesgoodcare-ops/daj#notes-from-squid-notability-google-drive-or-onedrive)
 
 **To install (64-bit Windows 10 or 11, about 6 GB free)**
 1. Download the `DAJ` zip that ends in `windows.zip` below, right-click it, and choose **Extract All**.
