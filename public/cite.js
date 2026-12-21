@@ -22,15 +22,16 @@
     const w = word.replace(/(?:ies|ied)$/, "y").replace(/(?:ational|ations?|ating|ated|ates?)$/, "").replace(/(?:ments?|ness|ingly|edly|ings?|ed|ly)$/, "").replace(/([^s])s$/, "$1").replace(/(?:es|e)$/, "");
     return w.length < 3 ? word : w.replace(/([^lsz])\1$/, "$1");
   }
-  const figure = (n) => String(parseFloat(n.replace(/,/g, "")));
+  const figure = (n) => String(parseFloat(n));
+  const FIGURE = /(?<=^|[\s([=≈^,:<>≤≥×*/])-\d+(?:\.\d+)?|\d+(?:\.\d+)?|\p{L}+\d*/gu; // -5 is a figure of its own, but 5-10 is two
   /** The words, symbols and figures of a text, the unit after each figure, and the opposites it holds. */
   function read(text) {
-    const plain = String(text).normalize("NFKC").replace(/(\d),(?=\d{3}\b)/g, "$1").replace(/_/g, "").replace(/(\p{L})-\s*\n\s*(?=\p{Ll})/gu, "$1");
+    const plain = String(text).replace(/⁻(?=[⁰¹²³⁴-⁹])/g, "^-").normalize("NFKC").replace(/[−–](?=\d)/g, "-").replace(/(\d),(?=\d{3}\b)/g, "$1").replace(/_/g, "").replace(/(\p{L})-\s*\n\s*(?=\p{Ll})/gu, "$1");
     const terms = new Set(), figures = new Set(), units = new Map(), words = new Set();
-    const tokens = [...plain.matchAll(/\d+(?:\.\d+)?|\p{L}+\d*/gu)];
+    const tokens = [...plain.matchAll(FIGURE)];
     tokens.forEach((m, i) => {
       const raw = m[0];
-      if (/^\d/.test(raw)) {
+      if (/^-?\d/.test(raw)) {
         const n = figure(raw);
         figures.add(n);
         terms.add(`#${n}`);
@@ -66,9 +67,18 @@
     }
     return out;
   }
+  const cut = new WeakMap(); // a file's pieces, kept because every answer in a chat may be compared with it
+  function piecesFor(f) {
+    const key = f.key || f;
+    const kept = cut.get(key);
+    if (kept?.text === f.text) return kept.pieces;
+    const pieces = piecesOf(f.text);
+    cut.set(key, { text: f.text, pieces });
+    return pieces;
+  }
   /** Get files ready to compare: [{ text }] as [{ text, pieces }] and how often each word is used. */
   function prepare(files) {
-    const sources = files.map((f) => ({ text: f.text, pieces: piecesOf(f.text) }));
+    const sources = files.map((f) => ({ text: f.text, pieces: piecesFor(f) }));
     const uses = new Map();
     let total = 0;
     for (const s of sources) for (const p of s.pieces) if (!p.gap) { total++; for (const t of p.terms) uses.set(t, (uses.get(t) || 0) + 1); }
@@ -149,7 +159,7 @@
   }
 
   /**
-   * Compare an answer with the files the AI was given. `blocks` come from markdown.js (parse), `files` are [{ text }].
+   * Compare an answer with the files the AI was given. `blocks` come from markdown.js (parse), `files` are [{ text, key }] (key: any object that stays the same for that file).
    * Returns { blocks, cites: [{ file, start, end, quote }], checked, matched }: number n in the blocks is cites[n - 1].
    */
   function cite(blocks, files) {

@@ -484,8 +484,8 @@ function sourcesFor(mi) {
   const asked = state.current.messages.slice(0, mi).map((m, i) => ({ m, i })).filter(({ m }) => m.role === "user");
   const last = asked.at(-1)?.m;
   return [
-    ...(last?.context?.files || []).map((f) => ({ name: f.name, text: f.text, open: f })),
-    ...asked.flatMap(({ m, i }) => (m.files || []).map((f, fi) => ({ name: f.name, text: f.text, sent: [i, fi] })).filter((f, fi) => !m.files[fi].image && f.text)),
+    ...(last?.context?.files || []).map((f) => ({ name: f.name, text: f.text, key: f, open: f })),
+    ...asked.flatMap(({ m, i }) => (m.files || []).map((f, fi) => ({ name: f.name, text: f.text, key: f, sent: [i, fi] })).filter((f, fi) => !m.files[fi].image && f.text)),
   ];
 }
 const citing = new WeakMap(); // worked out once for each finished answer, not on every redraw
@@ -955,11 +955,13 @@ function viewSent(mi, fi, part = null) {
   if (!part) return;
   $("editHint").textContent = "The part this number points to is selected below.";
   const box = $("editText");
+  const typed = (s) => s.replace(/\r\n?/g, "\n"); // a text box keeps one character for each line break
+  const [from, to] = part.map((at) => typed(f.text.slice(0, at)).length);
   box.value = f.text.slice(0, part[1]); // a box scrolls to the end of its text, so this shows how far down the part is
   const down = box.scrollHeight - box.clientHeight;
   box.value = f.text;
   box.focus();
-  box.setSelectionRange(...part);
+  box.setSelectionRange(from, to);
   box.scrollTop = Math.max(0, down + box.clientHeight / 2);
 }
 async function previewRequest() {
@@ -1013,11 +1015,12 @@ async function previewPicture(rel, token, place, quote = "") {
   let page = 1;
   let hit = null; // the page and lines a number in an answer points at
   if (quote) {
-    const pages = [];
+    let pages = [];
     for (let n = 1; n <= Math.min(total, 60) && !hit; n++) { // DAJ reads the first 60 pages of a PDF
-      pages.push(await pdf.lines(n).catch(() => []));
+      pages = [...pages.slice(-1), await pdf.lines(n).catch(() => [])]; // two at a time, for a part that runs over a page
       if (state.previewToken !== token) return;
       hit = window.dajCite.onPage(pages, quote);
+      if (hit) hit.page += n - pages.length;
     }
     if (hit) page = hit.page;
   }
@@ -1032,6 +1035,7 @@ async function previewPicture(rel, token, place, quote = "") {
     box.scrollTop = canvas.markTop === undefined ? 0 : canvas.offsetTop - box.offsetTop + canvas.markTop * canvas.clientHeight - 60;
   };
   await draw();
+  if (state.previewToken !== token) return; // closed while it was drawing
   state.previewGoTo = async (n) => { if (n > 0 && n <= total && n !== page) { page = n; await draw(); } };
   return !!hit;
 }

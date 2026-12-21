@@ -35,6 +35,15 @@ test("a wrong figure, unit or direction gets no number", () => {
   assert.equal(quoteFor("A long column does not fail by buckling before the material yields."), null);
 });
 
+test("a minus sign counts, in front of a number and in a power of ten", () => {
+  const says = (sentence, text) => !!cite.match(sentence, [{ text }]);
+  assert.equal(says("The bias voltage of the gate is -5 V.", "The bias voltage of the gate is 5 V."), false);
+  assert.equal(says("The bias voltage of the gate is 5 V.", "The bias voltage of the gate is -5 V."), false);
+  assert.equal(says("The bias voltage of the gate is \u22125 V.", "The bias voltage of the gate is -5 V."), true);
+  assert.equal(says("The leakage current is about 10^3 amps.", "The leakage current is about 10⁻³ amps."), false);
+  assert.equal(says("Read chapter pages 5-10 about beams.", "Read chapter pages 5 to 10 about beams."), true);
+});
+
 test("things your files don't say, and lines too short to check, get no number", () => {
   assert.equal(quoteFor("Photosynthesis turns sunlight into chemical energy in plants."), null);
   assert.equal(quoteFor("Here is the answer."), null);
