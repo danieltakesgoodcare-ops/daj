@@ -1,7 +1,7 @@
 // Work it out with me: a problem becomes small steps, and you do each one. The AI on this computer solves it first, in private, so the hints
 // lead somewhere. DAJ checks numbers itself, never shows an answer you didn't ask for, and keeps the AI's comments from giving it away.
 "use strict";
-const { calculate, quantity, same, tidyNumber, WHY } = require("./public/grade");
+const { calculate, quantity, same, misscaled, tidyNumber, WHY } = require("./public/grade");
 const { plainMath } = require("./public/markdown");
 
 const bad = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -47,7 +47,7 @@ function tidyPlan(v, problem = "") {
     const value = clean(s.calc) ? calculate(clean(s.calc)) : null;
     const said = quantity(step.answer);
     // The sum and the AI's own answer must agree, or DAJ can't be sure of the number and lets the AI judge the words instead.
-    if (value !== null && said && same(said, { value, unit: step.unit }, 0.05).ok) Object.assign(step, { value, calc: clean(s.calc) });
+    if (value !== null && said && !misscaled(problem, clean(s.calc), step.unit) && same(said, { value, unit: step.unit }, 0.05).ok) Object.assign(step, { value, calc: clean(s.calc) });
     for (const k of ["nudge", "hint"]) if (givesAway(step[k], step, problem)) step[k] = "";
     return step;
   }).filter(Boolean);

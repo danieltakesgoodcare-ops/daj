@@ -174,7 +174,7 @@ function tidy(kind, d, shuffle = Math.random) {
  */
 function answerOf(question, calc, answer, unit) {
   const value = grade.calculate(calc);
-  if (value === null) return null;
+  if (value === null || grade.misscaled(question, calc, unit)) return null;
   const said = grade.quantity(answer);
   if (said) for (let k = -4; k <= 4; k++) { const v = value * 1000 ** k; if (Math.abs(said.value - v) <= Math.abs(v) * 0.05 + 1e-12) return v; } // a sum in hertz, an answer in kilohertz
   const digits = (n) => String(Number(Number(n).toExponential(6).split("e")[0])); // 22e-9, 22 and 0.022 all start "2.2"
