@@ -147,7 +147,7 @@
     for (const r of runs) {
       const end = at + r.text.length;
       const here = marks.filter((m) => m.at > at && m.at <= end);
-      if (!here.length || r.code || r.href) out.push(r, ...here.map((m) => ({ text: `${OPEN}${m.n}${SHUT}` })));
+      if (!here.length || r.code || r.href || r.math) out.push(r, ...here.map((m) => ({ text: `${OPEN}${m.n}${SHUT}` })));
       else {
         let from = 0;
         for (const m of here) { out.push({ ...r, text: r.text.slice(from, m.at - at) }, { text: `${OPEN}${m.n}${SHUT}` }); from = m.at - at; }

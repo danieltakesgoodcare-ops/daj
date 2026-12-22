@@ -136,7 +136,7 @@ function createCourses({ getConfig, shared = null }) {
   }
 
   /** Find the file someone asked for by name, such as "open my example for the truss lab". Looks inside files only when no name fits. */
-  async function locate(query, code) {
+  async function locate(query, code, { names = false } = {}) {
     const config = await getConfig();
     const cls = code ? groupOf(config, code) : (() => { const c = config.classes.find((x) => organizer.courseRegex(x.code)?.test(query)); return c && groupOf(config, c.code); })();
     const found = await gather(config, cls);
@@ -153,6 +153,7 @@ function createCourses({ getConfig, shared = null }) {
     const count = wanted.split(" ").length;
     const named = search.rank(wanted, everything.map((f) => ({ ...f, text: "" }))).filter((f) => f.matched.length >= count / 2);
     if (named.length) return tidy(named, true);
+    if (names) return tidy([], false); // names only: quick enough while you type
     const { results } = await search.find(wanted, places);
     return tidy(results, results.length > 0 && results[0].matched.length >= count / 2);
   }

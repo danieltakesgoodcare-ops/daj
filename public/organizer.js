@@ -196,7 +196,7 @@
   /** Show new files without redrawing the page, so nothing being typed is lost. */
   function showNew() {
     const n = org.fresh.files.length;
-    for (const id of ["openOrganizer", "openOrganizerSmall"]) $(id).innerHTML = `Organize files${n ? ` <span class="new-badge">${n > 99 ? "99+" : n} new</span>` : ""}`;
+    for (const id of ["openOrganizer", "openOrganizerSmall"]) $(id).innerHTML = `${id === "openOrganizer" ? `<span aria-hidden="true">📥</span>` : ""}Organize files${n ? ` <span class="new-badge">${n > 99 ? "99+" : n} new</span>` : ""}`;
     const box = $("orgNew");
     if (!box) return;
     const inList = org.onlyNew && !org.results && org.scan && org.fresh.files.every((f) => org.scan.files.some((x) => x.path === f));

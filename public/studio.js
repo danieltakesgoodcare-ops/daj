@@ -3,9 +3,9 @@
 "use strict";
 
 (() => {
-  const TILES = [["audio", "🎧", "Audio overview"], ["video", "🎬", "Video overview"], ["guide", "📘", "Study guide"], ["cards", "🃏", "Flashcards"], ["quiz", "❓", "Quiz"], ["mindmap", "🧠", "Mind map"], ["slides", "📽️", "Slide deck"], ["infographic", "🖼️", "Infographic"], ["table", "📊", "Data table"], ["report", "📄", "Report"]];
+  const TILES = [["audio", "🎧", "Audio overview"], ["video", "🎬", "Video overview"], ["guide", "📘", "Study guide"], ["cards", "🃏", "Flashcards"], ["quiz", "❓", "Quiz"], ["exam", "🎯", "Practice exam"], ["mindmap", "🧠", "Mind map"], ["slides", "📽️", "Slide deck"], ["infographic", "🖼️", "Infographic"], ["table", "📊", "Data table"], ["report", "📄", "Report"]];
   const ICON = Object.fromEntries(TILES.map(([k, i]) => [k, i]));
-  const SAVES = { cards: [".csv", ".docx", ".pdf"], quiz: [".docx", ".pdf"], mindmap: [".png", ".docx"], slides: [".pptx", ".pdf"], video: ["video", ".pptx"], infographic: [".png", ".docx"], table: [".xlsx", ".csv", ".docx"], report: [".docx", ".pdf", ".md"] };
+  const SAVES = { cards: [".csv", ".docx", ".pdf"], quiz: [".docx", ".pdf"], exam: [".docx", ".pdf"], mindmap: [".png", ".docx"], slides: [".pptx", ".pdf"], video: ["video", ".pptx"], infographic: [".png", ".docx"], table: [".xlsx", ".csv", ".docx"], report: [".docx", ".pdf", ".md"] };
   const s = { course: "", items: [], reports: {}, formats: new Set(), topic: "", size: "1", report: false, job: null, note: "", item: null, speak: false, film: null };
   api("/api/make").then((r) => { s.formats = new Set([...r.formats, ".png", "video"]); }, () => {});
   api("/api/voice").then((r) => { s.speak = !!r.speak; }, () => {});
@@ -20,7 +20,7 @@
       ${s.job ? `<p class="studio-status" role="status"><span data-status="job">${esc(s.job.text)}</span><button type="button" class="btn btn-ghost sm" data-studio-stop>Stop</button></p>` : ""}
       ${s.film ? `<p class="studio-status" role="status"><span data-status="film">${esc(s.film.text)}</span><button type="button" class="btn btn-ghost sm" data-film-stop>Stop</button></p>` : ""}
       ${s.note ? `<p class="hint" role="alert">⚠️ ${esc(s.note)}</p>` : ""}
-      ${s.items.length ? `<ul class="file-list studio-items">${s.items.map((i) => `<li><button type="button" data-studio-open="${i.id}" title="${esc(i.label)}, made ${new Date(i.createdAt).toLocaleString()}"><span>${ICON[i.kind]} ${esc(i.title)}</span><span class="sz">${esc(i.label)}</span></button></li>`).join("")}</ul>` : `<p class="hint">Made from ${esc(courseLabel(s.course))}'s files by the AI on this computer. Leave the topic empty to cover everything.</p>`}`;
+      ${s.items.length ? `<ul class="file-list studio-items">${s.items.map((i) => `<li><button type="button" data-studio-open="${i.id}" title="${esc(i.label)}, made ${new Date(i.createdAt).toLocaleString()}"><span>${ICON[i.kind]} ${esc(i.title)}</span><span class="sz">${i.score !== undefined ? `<b>${i.score}%</b> ` : ""}${esc(i.label)}</span></button></li>`).join("")}</ul>` : `<p class="hint">Made from ${esc(courseLabel(s.course))}'s files by the AI on this computer. Leave the topic empty to cover everything.</p>`}`;
   }
   function draw() {
     const box = $("studioPanel");
@@ -63,11 +63,13 @@
     draw();
     const began = Date.now();
     let writing = null;
+    let part = "";
     try {
       const item = await streamLines("/api/studio/make", { course, kind, topic: s.topic, size: Number(s.size), model, ...extra }, (v) => {
         if (v.step === "files" && v.total) s.job.text = `Reading your files (${v.done} of ${v.total})…`;
+        if (v.part) part = ` (part ${v.part} of ${v.parts})`;
         if (v.step === "writing" && !writing) {
-          const tell = () => { if (s.job) { s.job.text = `Writing the ${label}… ${Math.round((Date.now() - began) / 1000)} s`; tick("job"); } };
+          const tell = () => { if (s.job) { s.job.text = `Writing the ${label}${part}… ${Math.round((Date.now() - began) / 1000)} s`; tick("job"); } };
           writing = setInterval(tell, 1000);
           tell();
         }
@@ -429,6 +431,7 @@
       keys = (k) => { const i = "abcd".indexOf(k.toLowerCase()); if (k.length === 1 && i >= 0) { choose(i); return true; } return false; };
       show();
     },
+    exam(box, d, item) { window.dajExam(box, d, item, { note: viewerNote, ask, model: localModel, setKeys: (fn) => { keys = fn; }, restart: (topic) => { $("studioDialog").close(); start(item.course, "exam", topic, "0"); } }); },
     mindmap(box, d) {
       const closed = new Set(d.branches.flatMap((b) => b.items.flatMap((i) => i.details)).length > 8 ? d.branches.flatMap((b, i) => b.items.map((_, j) => `${i}.${j}`)) : []);
       let picked = "";
@@ -502,7 +505,7 @@
   $("studioDialog").addEventListener("close", () => { if ($("studioDialog").open) return; /* already showing the next one */ stopPlaying(); keys = null; const box = $("studioBody"); box.onclick = box.onkeydown = null; box.replaceChildren(); s.item = null; });
   $("studioClose").addEventListener("click", () => $("studioDialog").close());
   $("studioRemove").addEventListener("click", async () => {
-    if (!s.item || !confirm(`Delete "${s.item.title}" from the Studio? Files you saved from it stay where they are${/^(cards|quiz)$/.test(s.item.kind) ? ", and its cards leave Flashcards due" : ""}.`)) return;
+    if (!s.item || !confirm(`Delete "${s.item.title}" from the Studio? Files you saved from it stay where they are${/^(cards|quiz|exam)$/.test(s.item.kind) ? ", and its cards leave Flashcards due" : ""}.`)) return;
     await api("/api/studio/remove", { method: "POST", body: JSON.stringify({ id: s.item.id }) }).catch((e) => alert(e.message));
     $("studioDialog").close();
     render(s.course);
@@ -511,5 +514,16 @@
   $("studioSaves").addEventListener("click", (e) => { const f = e.target.closest("[data-studio-save]")?.dataset.studioSave; if (f) saveItem(f); });
   $("studioSources").addEventListener("click", (e) => { const b = e.target.closest("[data-source]"); if (b) { $("studioDialog").close(); previewFile(b.dataset.source, false, b.dataset.place); } });
 
-  window.dajStudio = { render, items: () => s.items, redraw: () => draw() };
+  /** Make something from another screen, such as Today. A practice exam you haven't taken yet is opened instead of making a new one. */
+  async function start(course, kind, topic = "", size = "1") {
+    if (s.course !== course) Object.assign(s, { course, items: [], note: "", report: false });
+    Object.assign(s, { topic, size });
+    if (kind === "exam") {
+      const r = await api(`/api/studio?course=${encodeURIComponent(course)}`).catch(() => ({ items: [] }));
+      const ready = r.items.find((i) => i.kind === "exam" && i.score === undefined && (i.topic || "").toLowerCase() === topic.toLowerCase() && Date.now() - i.createdAt < 14 * 86400000);
+      if (ready) return open(ready.id);
+    }
+    return make(kind);
+  }
+  window.dajStudio = { start, open: (id, course) => { if (course && s.course !== course) Object.assign(s, { course, items: [], note: "" }); return open(id); }, render, items: () => s.items, redraw: () => draw() };
 })();

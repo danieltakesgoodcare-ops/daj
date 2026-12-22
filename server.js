@@ -31,6 +31,9 @@ const { createSpaces } = require("./spaces");
 const makers = require("./makers");
 const { createStudio, KINDS: STUDIO_KINDS, REPORTS, asMarkdown } = require("./studio");
 const { createSpaced } = require("./spaced");
+const { createExams } = require("./exams");
+const { createTutor } = require("./tutor");
+const { createToday } = require("./today");
 const { createScans } = require("./scans");
 
 let PORT = Number(process.env.DAJ_PORT || 4747);
@@ -78,7 +81,6 @@ function mirrorSoon(ms = 15000) {
 let restartNow = null; // closes DAJ so an update can go in, then opens it again
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, "public");
-const PDFJS_DIR = path.join(ROOT, "vendor", "pdfjs"); // the page uses it to draw scanned PDFs
 const DATA_DIR = process.env.DAJ_DATA || path.join(ROOT, "data");
 const scans = createScans({ dir: path.join(DATA_DIR, "scans") }); // text read from scanned PDFs, so each is read once
 reader.useScans(scans);
@@ -349,9 +351,14 @@ const spaces = createSpaces({
 setInterval(() => spaces.sync().catch(() => {}), 10 * 60000).unref(); // classmates' chats come in, and yours go out, every 10 minutes
 const studio = createStudio({ dir: path.join(DATA_DIR, "studio"), context: courses.context, ask: (request, model, options) => askLocalJson(request, model, { ...options, timeoutMs: 15 * 60000 }) }); // a computer without a graphics card needs minutes for the long ones
 const spaced = createSpaced({ file: path.join(DATA_DIR, "review.json"), item: studio.get }); // Flashcards due
+const longAsk = (request, model, options) => askLocalJson(request, model, { ...options, timeoutMs: 15 * 60000 });
+const exams = createExams({ studio, spaced, ask: longAsk, onStudied: (n) => today.studied(n) }); // practice exams: marking
+const tutor = createTutor({ ask: longAsk, context: courses.context, onStudied: (n) => today.studied(n) }); // Work it out with me
 organizer.setLogDir(DATA_DIR); // DAJ_Copy_Log.csv: a record of every copy, kept out of your folders
 // Due dates from Halo (pasted), Canvas (its private calendar link) or .ics files. Kept only in DAJ's data folder.
 const calendars = createCalendars({ file: path.join(DATA_DIR, "calendars.json"), getConfig: readOrganizer });
+
+const today = createToday({ file: path.join(DATA_DIR, "activity.json"), getConfig: readOrganizer, calendars, spaced, studio, inbox: async () => (await inbox.view()).files.length });
 
 const organizerView = (config) => ({ config, kinds: organizer.KINDS });
 
@@ -372,9 +379,9 @@ async function visionModels() {
 }
 
 /** Ask a local model for one JSON answer: the selected chat model unless another is named. */
-async function askLocalJson(request, model, { signal, temperature = 0, timeoutMs = 180000, maxTokens = 0 } = {}) {
+async function askLocalJson(request, model, { signal, temperature = 0, timeoutMs = 180000, maxTokens = 0, think = false } = {}) {
   const settings = await readSettings();
-  const { base, headers } = await modelServer(settings).catch((err) => { throw Object.assign(err, { status: 502 }); });
+  const { base, headers, builtIn } = await modelServer(settings).catch((err) => { throw Object.assign(err, { status: 502 }); });
   model ||= settings.model;
   if (!base || !isLocalUrl(base) || !model) {
     throw Object.assign(new Error("No local model is connected. DAJ never falls back to a cloud model."), { status: 400 });
@@ -386,7 +393,7 @@ async function askLocalJson(request, model, { signal, temperature = 0, timeoutMs
   }, timeoutMs, signal);
   const format = request.schema ? { response_format: { type: "json_schema", json_schema: { name: "suggestion", strict: true, schema: request.schema } } } : {};
   try {
-    let r = await call({ ...format, reasoning_effort: "none" });
+    let r = await call({ ...format, ...(think ? (builtIn ? THINK : {}) : { reasoning_effort: "none" }) });
     if (r.status === 400) r = await call(format); // some models don't accept reasoning_effort
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const json = await r.json();
@@ -464,6 +471,27 @@ async function handleOrganizer(req, res, p) {
     return res.end();
   }
   return send(res, 404, { error: "Not found" });
+}
+
+/** For the search box that finds anything (Ctrl+K): words inside your chats, and things made in the Studio. Files are found by /api/course/locate. */
+async function searchEverything(query) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return { chats: [], studio: [] };
+  const fits = (text) => { const t = text.toLowerCase(); return words.every((w) => t.includes(w)); };
+  const chats = [];
+  for (const n of (await fsp.readdir(CONV_DIR).catch(() => [])).filter((x) => x.endsWith(".json"))) {
+    const c = await fsp.readFile(path.join(CONV_DIR, n), "utf8").then(JSON.parse).catch(() => null);
+    if (!c || !Array.isArray(c.messages)) continue;
+    const said = c.messages.flatMap((m) => (m.role === "user" ? [m.content] : (m.answers || []).map((a) => a.content))).filter((t) => typeof t === "string");
+    const inTitle = fits(c.title || "");
+    const hit = said.find(fits);
+    if (!inTitle && hit === undefined) continue;
+    const at = hit === undefined ? 0 : Math.max(0, hit.toLowerCase().indexOf(words[0]) - 40);
+    chats.push({ id: c.id, title: c.title || "Chat", course: c.course || "", updatedAt: c.updatedAt || 0, inTitle, snippet: hit === undefined ? "" : `${at ? "…" : ""}${hit.slice(at, at + 120).replace(/\s+/g, " ")}` });
+  }
+  chats.sort((a, b) => b.inTitle - a.inTitle || b.updatedAt - a.updatedAt);
+  const made = (await studio.list(null)).filter((i) => fits(`${i.title} ${i.label} ${i.course} ${i.topic || ""}`));
+  return { chats: chats.slice(0, 12), studio: made.slice(0, 8).map(({ id, kind, title, course, label }) => ({ id, kind, title, course, label })) };
 }
 
 // ---------- finding files and reviewing drafts ----------
@@ -935,19 +963,27 @@ async function handleApi(req, res, url) {
   if (p === "/api/studio" && req.method === "GET") {
     return send(res, 200, { items: await studio.list(String(url.searchParams.get("course") || "")), kinds: Object.fromEntries(Object.entries(STUDIO_KINDS).map(([k, v]) => [k, v.label])), reports: Object.fromEntries(Object.entries(REPORTS).map(([k, v]) => [k, v[0]])) });
   }
-  if (p === "/api/studio/make" && req.method === "POST") {
-    const body = await readBody(req);
+  /** Long work: progress lines while it goes, then { result } or { error }. Stop on the page stops the AI too. */
+  const working = async (work) => {
     const gone = new AbortController();
-    res.on("close", () => gone.abort()); // Stop on the page stops the AI too
+    res.on("close", () => gone.abort());
     res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" });
     const line = (value) => { if (!gone.signal.aborted) res.write(JSON.stringify(value) + "\n"); };
-    try {
-      const cls = (await readOrganizer()).classes.find((c) => c.code === body.course);
-      line({ result: await studio.make({ ...body, course: String(body.course || ""), model: typeof body.model === "string" ? body.model : "", courseName: cls ? `${cls.code} ${cls.name}` : courseTitle(String(body.course || "")) }, { onProgress: line, signal: gone.signal }) });
-    } catch (err) {
-      line({ error: err.message });
-    }
+    try { line({ result: await work({ onProgress: line, signal: gone.signal }) }); } catch (err) { line({ error: err.message }); }
     return res.end();
+  };
+  if (p === "/api/today" && req.method === "GET") return send(res, 200, await today.view());
+  if (p === "/api/exam/finish" && req.method === "POST") { const body = await readBody(req); return working((o) => exams.finish(body, o)); }
+  if (p === "/api/exam/mark" && req.method === "POST") return send(res, 200, await exams.mark(await readBody(req)));
+  if (p === "/api/tutor/plan" && req.method === "POST") { const body = await readBody(req); return working((o) => tutor.plan({ ...body, course: String(body.course || "") }, o)); }
+  if (p === "/api/tutor/check" && req.method === "POST") { const body = await readBody(req); return working((o) => tutor.check(body, o)); }
+  if (p === "/api/everything" && req.method === "GET") return send(res, 200, await searchEverything(String(url.searchParams.get("q") || "").slice(0, 200)));
+  if (p === "/api/studio/make" && req.method === "POST") {
+    const body = await readBody(req);
+    return working(async (o) => {
+      const cls = (await readOrganizer()).classes.find((c) => c.code === body.course);
+      return studio.make({ ...body, course: String(body.course || ""), model: typeof body.model === "string" ? body.model : "", courseName: cls ? `${cls.code} ${cls.name}` : courseTitle(String(body.course || "")) }, o);
+    });
   }
   if (p.startsWith("/api/studio/") && req.method === "GET") {
     const item = await studio.get(p.slice("/api/studio/".length));
@@ -957,7 +993,7 @@ async function handleApi(req, res, url) {
   // Flashcards due (spaced.js): Studio cards and missed quiz questions come back just before you'd forget them.
   if (p === "/api/due" && req.method === "GET") return send(res, 200, await spaced.due(String(url.searchParams.get("course") || "")));
   if (p === "/api/due/item" && req.method === "GET") return send(res, 200, { cards: await spaced.forItem(String(url.searchParams.get("id") || "")) });
-  if (p === "/api/due/rate" && req.method === "POST") return send(res, 200, { card: await spaced.rate(await readBody(req)) });
+  if (p === "/api/due/rate" && req.method === "POST") { const card = await spaced.rate(await readBody(req)); today.studied(1).catch(() => {}); return send(res, 200, { card }); }
   // Audio overview (study tools): DAJ's voice reads the script, and the sound is saved in the class's "Study tools" folder.
   if (p === "/api/course/audio" && req.method === "POST") {
     let closed = false;
@@ -982,7 +1018,7 @@ async function handleApi(req, res, url) {
   }
   if (p === "/api/course/locate" && req.method === "POST") {
     const body = await readBody(req);
-    return send(res, 200, await courses.locate(String(body.query || "").slice(0, 300), body.course));
+    return send(res, 200, await courses.locate(String(body.query || "").slice(0, 300), body.course, { names: body.names === true }));
   }
   if (p === "/api/title" && req.method === "POST") {
     const body = await readBody(req);
@@ -1255,13 +1291,14 @@ const MIME = {
   ".json": "application/json",
   ".mjs": "text/javascript; charset=utf-8",
   ".wasm": "application/wasm",
+  ".woff2": "font/woff2",
 };
 
 async function serveStatic(req, res, url) {
   const rel = url.pathname === "/" ? "/index.html" : url.pathname;
-  const vendor = "/vendor/pdfjs/";
-  const dir = rel.startsWith(vendor) ? PDFJS_DIR : PUBLIC_DIR;
-  const file = insideWorkspace(dir, "./" + decodeURIComponent(rel.startsWith(vendor) ? rel.slice(vendor.length) : rel));
+  const vendor = ["/vendor/pdfjs/", "/vendor/katex/"].find((v) => rel.startsWith(v)) || "";
+  const dir = vendor ? path.join(ROOT, "vendor", vendor.split("/")[2]) : PUBLIC_DIR;
+  const file = insideWorkspace(dir, "./" + decodeURIComponent(rel.slice(vendor.length)));
   if (!file) return send(res, 403, "Forbidden");
   try {
     const data = await fsp.readFile(file);

@@ -56,7 +56,9 @@ test("the Studio reads class files, retries a broken answer once, and keeps what
 
 test("every tool that fills in a form asks for a valid one", () => {
   for (const [kind, k] of Object.entries(KINDS)) for (const n of [0, 1, 2]) {
-    assert.ok(k.ask(n, {}).length > 50, kind);
-    if (k.form) assert.equal(k.form(n).type, "object");
+    for (const part of k.parts ? k.parts(n) : [{ ask: k.ask(n, {}), form: k.form?.(n) }]) {
+      assert.ok(part.ask.length > 50, kind);
+      if (part.form) assert.equal(part.form.type, "object");
+    }
   }
 });

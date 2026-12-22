@@ -23,7 +23,7 @@ const ENGINEERING_PROMPT = [
   "This is engineering work. Text from Multisim, SolidWorks, MATLAB, Simulink, MPLAB X and LabVIEW files is DAJ's own description of the file, made on this computer.",
   "Use its part names, values, pins and wires exactly as given. Work out the type of circuit from which pins share a wire, not from part names alone.",
   "Lines under \"Simulation results\" and \"Digital logic\" were calculated by a simulator, not guessed. Trust them over your own arithmetic, and say when your hand calculation is different.",
-  "Show each step: the rule or formula, the numbers put in, then the result with its unit. Write formulas in plain text such as Vout = Vin × (1 + Rf/R1), not LaTeX.",
+  "Show each step: the rule or formula, the numbers put in, then the result with its unit. Write formulas as LaTeX between dollar signs, such as $V_{out} = V_{in}(1 + \\frac{R_f}{R_1})$. DAJ typesets them.",
   "If a value you need is missing, say which one instead of making it up. Code must match the chip, assembler or program named in the file.",
   "When you write a circuit as text, put it in a ```spice block with a title line, every part, node 0 as ground, and an analysis line such as .op or .tran. DAJ can run it.",
 ].join(" ");
@@ -84,7 +84,16 @@ function micProblem(e) {
 }
 
 /** An answer as safe HTML (markdown.js escapes every bit of text). */
-const renderMarkdown = (text) => window.dajMarkdown.toHtml(text);
+const renderMarkdown = (text) => window.dajMarkdown.toHtml(text, { math: true });
+const drawn = new WeakMap(); // finished answers are only turned into HTML once, so a long chat stays quick while a new answer comes in
+function answerBody(a) {
+  if (a.state !== "done") return renderMarkdown(a.content);
+  const kept = drawn.get(a);
+  if (kept?.content === a.content) return kept.html;
+  const html = renderMarkdown(a.content);
+  drawn.set(a, { content: a.content, html });
+  return html;
+}
 
 /** Class files DAJ read for this question, for the AI. Only the newest question carries them, so long chats still fit. */
 function contextWire(ctx, latest) {
@@ -356,6 +365,7 @@ function renderMessages() {
       return `<div class="msg user">${files ? `<div class="msg-files">${files}</div>` : ""}<div class="bubble">${esc(m.content)}</div>${contextHtml(m, mi)}</div>`;
     }
     if (m.found) return foundHtml(m, mi);
+    if (m.tutor) return window.dajTutor?.html(m, mi) || "";
     const answers = m.answers.map((a, ai) => answerHtml(a, m.council ? "Council answer" : "Answer", `${mi}:${ai}`, false, citedIn(a, mi))).join("");
     const done = m.answers.filter((a) => a.state === "done").length;
     const compare = m.council && done >= 2 && !m.comparison
@@ -365,6 +375,7 @@ function renderMessages() {
     return `<div class="msg">${answers}${compare}${comparison}</div>`;
   }).join("");
   window.dajCircuits?.fill();
+  window.dajToday?.sync();
 }
 /** POST to a route that answers one JSON line at a time: progress lines, then { result } or { error }. Returns the result. */
 async function streamLines(route, body, onProgress, signal) {
@@ -495,7 +506,7 @@ function citedIn(a, mi) {
   const kept = citing.get(a);
   if (kept?.content === a.content) return kept.result;
   const sources = sourcesFor(mi);
-  const result = sources.length ? { ...window.dajCite.cite(window.dajMarkdown.parse(a.content), sources), sources } : null;
+  const result = sources.length ? { ...window.dajCite.cite(window.dajMarkdown.parse(a.content, { math: true }), sources), sources } : null;
   citing.set(a, { content: a.content, result });
   return result;
 }
@@ -522,7 +533,7 @@ function openCite(key) {
 }
 function answerHtml(a, label, key, isComparison = false, cited = null) {
   const stateLabel = { waiting: "waiting…", streaming: "writing…", done: "", stopped: "stopped", error: "error" }[a.state] || "";
-  const body = a.state === "error" ? esc(a.error || "Something went wrong.") : a.content ? (cited ? citedHtml(cited, key) : renderMarkdown(a.content)) : `<span class="hint">${a.state === "waiting" ? "Waiting for its turn…" : a.state === "streaming" && a.thinking ? "Thinking it through first. This takes a little longer…" : ""}</span>`;
+  const body = a.state === "error" ? esc(a.error || "Something went wrong.") : a.content ? (cited ? (cited.html ??= citedHtml(cited, key)) : answerBody(a)) : `<span class="hint">${a.state === "waiting" ? "Waiting for its turn…" : a.state === "streaming" && a.thinking ? "Thinking it through first. This takes a little longer…" : ""}</span>`;
   return `<div class="answer ${a.state === "error" ? "error" : ""} ${isComparison ? "comparison" : ""}">
     <div class="answer-head"><span>${esc(label)} · <b>${esc(modelName(a.model))}</b></span><span>${stateLabel}${a.state === "done" && a.content ? `<button class="lec-link" data-copy="${key}" title="Copy this answer. It keeps its headings and lists when you paste into Word or Google Docs.">Copy</button>${window.dajMake?.headButton(a, key) || ""}` : ""}${window.voice?.button(a, key) || ""}</span></div>
     <div class="answer-body">${body}</div>${cited ? citedNote(cited) : ""}${window.dajMake?.html(a, key) || ""}${window.dajCircuits?.html(a, key) || ""}${audioHtml(a)}${a.auto ? `<p class="hint">${esc(a.auto)}</p>` : ""}</div>`;
@@ -535,7 +546,7 @@ $("messages").addEventListener("click", async (e) => {
   const m = state.current?.messages[Number(mi)];
   const a = ai === "c" ? m?.comparison : m?.answers?.[Number(ai)];
   if (!a?.content) return;
-  const ok = await copyText(a.content, `<div style="font-family:Calibri,Arial,sans-serif">${renderMarkdown(a.content)}</div>`);
+  const ok = await copyText(a.content, `<div style="font-family:Calibri,Arial,sans-serif">${window.dajMarkdown.toHtml(a.content)}</div>`);
   b.textContent = ok ? "Copied ✓" : "Couldn't copy";
   setTimeout(() => { b.textContent = "Copy"; }, 1800);
 });

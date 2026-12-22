@@ -33,6 +33,16 @@
     .replace(/\$(?!\s)([^$\n]{1,300}?)(?<!\s)\$(?!\d)/g, (all, a) => (isMath(a) ? formula(a) : all))
     .replace(/\\(?:frac|sqrt|text|mathrm)\s*\{[^\n]*/g, (all) => formula(all));
 
+  // Formulas kept as LaTeX, for a page that can typeset them (see mathHtml). Each one holds its place in the text as a private character pair.
+  const HOLD = /\uE010(\d+)\uE011/;
+  function keepMath(text, kept) {
+    const hold = (tex, all, display) => { kept.push({ tex: tex.trim(), all, display }); return `\uE010${kept.length - 1}\uE011`; };
+    return text.replace(/[\uE010\uE011]/g, "")
+      .replace(/\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$/g, (all, a, b) => hold(a ?? b, all, true))
+      .replace(/\\\((.+?)\\\)/g, (all, a) => hold(a, all, false))
+      .replace(/(?<!\\)\$(?!\s)([^$\n]{1,300}?)(?<!\s)\$(?!\d)/g, (all, a) => (isMath(a) || /^[a-zA-Z]\w?$/.test(a) ? hold(a, all, false) : all));
+  }
+
   /** **bold**, *italic*, `code` and [links](https://…) in one line, as [{ text, bold, italic, code, href }]. */
   function inline(text) {
     const runs = [];
@@ -49,12 +59,18 @@
     if (at < text.length) runs.push({ text: text.slice(at) });
     return runs;
   }
-  const cells = (line) => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((c) => inline(c.replace(/\\\|/g, "|").trim()));
+  /** Split runs where a formula was, so each formula is a run of its own: { text: how it reads, math: its LaTeX }. In `code` it goes back as it was. */
+  const withMath = (runs, kept) => runs.flatMap((r) => (!HOLD.test(r.text) ? [r] : r.code || r.href ? [{ ...r, text: r.text.replace(/\uE010(\d+)\uE011/g, (all, n) => kept[n].all) }]
+    : r.text.split(/\uE010(\d+)\uE011/).map((t, i) => (i % 2 ? { ...r, text: formula(kept[t].tex), math: kept[t].tex, ...(kept[t].display ? { display: true } : {}) } : { ...r, text: t })).filter((x) => x.text || x.math)));
+  const plainInline = inline;
   const ITEM = /^(\s*)([-*•+]|\d{1,3}[.)])\s+(.*)$/;
 
   /** The whole text as blocks: heading, para, list, table, code, quote or rule. */
-  function parse(text) {
+  function parse(text, { math = false } = {}) {
     const out = [];
+    const kept = [];
+    const inline = (t) => (kept.length ? withMath(plainInline(t), kept) : plainInline(t));
+    const cells = (line) => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((c) => inline(c.replace(/\\\|/g, "|").trim()));
     const pieces = String(text ?? "").replace(/\r/g, "").split(/^[ \t]*```/m);
     pieces.forEach((piece, i) => {
       if (i % 2 === 1) {
@@ -62,7 +78,7 @@
         const lang = (line < 0 ? piece : piece.slice(0, line)).trim();
         return out.push({ type: "code", lang: /^[\w+#.-]*$/.test(lang) ? lang.toLowerCase() : "", text: (line < 0 ? "" : piece.slice(line + 1)).replace(/\n$/, "") });
       }
-      const lines = plainMath(piece).split("\n");
+      const lines = plainMath(math ? keepMath(piece, kept) : piece).split("\n");
       let para = [];
       const flush = () => { if (para.length) out.push({ type: "para", runs: inline(para.join("\n")) }); para = []; };
       for (let n = 0; n < lines.length; n++) {
@@ -107,6 +123,9 @@
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const runHtml = (runs) => runs.map((r) => {
+    if (r.math && root.katex) { // typeset it; anything KaTeX can't read is shown as plain text instead
+      try { return root.katex.renderToString(r.math, { displayMode: !!r.display, throwOnError: true, trust: false, strict: "ignore", maxExpand: 200, output: "html" }); } catch { /* below */ }
+    }
     let h = esc(r.text).replace(/\n/g, "<br>");
     if (r.code) h = `<code>${h}</code>`;
     if (r.italic) h = `<i>${h}</i>`;
@@ -135,7 +154,7 @@
     if (b.type === "table") return `<div class="table-wrap"><table><thead><tr>${b.rows[0].map((c) => `<th>${runHtml(c)}</th>`).join("")}</tr></thead><tbody>${b.rows.slice(1).map((r) => `<tr>${r.map((c) => `<td>${runHtml(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
     return `<p>${runHtml(b.runs)}</p>`;
   }).join("");
-  const toHtml = (text) => blocksHtml(parse(text));
+  const toHtml = (text, options) => blocksHtml(parse(text, options));
 
   // What a code block's name says about the file it belongs in.
   const LANGS = {

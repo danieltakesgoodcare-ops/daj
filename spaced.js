@@ -4,6 +4,7 @@
 "use strict";
 const fsp = require("fs/promises");
 const path = require("path");
+const { tidyNumber } = require("./public/grade");
 
 // FSRS-5's standard weights (open-spaced-repetition). w[0..3]: first stability for Forgot, Hard, Got it, Easy.
 const W = [0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925, 1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621];
@@ -123,6 +124,7 @@ function createSpaced({ file, item, now = Date.now }) {
   async function content(id, n) {
     const it = await item(id);
     if (it.kind === "cards" && it.data.cards[n]) { const c = it.data.cards[n]; return { from: "cards", course: it.course, title: it.title, front: c.front, back: c.back }; }
+    if (it.kind === "exam" && it.data.questions[n]) { const q = it.data.questions[n]; return { from: "exam", course: it.course, title: it.title, topic: q.topic, front: q.question, back: `${q.type === "choice" ? q.choices[q.answer] : q.type === "number" ? `${tidyNumber(q.value)}${q.unit ? ` ${q.unit}` : ""}` : q.points.join("\n")}${q.why ? `\n\n${q.why}` : ""}` }; }
     if (it.kind === "quiz" && it.data.questions[n]) { const q = it.data.questions[n]; return { from: "quiz", course: it.course, title: it.title, front: q.question, back: `${q.choices[q.answer]}${q.why ? `\n\n${q.why}` : ""}` }; }
     throw bad("That card isn't there anymore.", 404);
   }
@@ -149,7 +151,7 @@ function createSpaced({ file, item, now = Date.now }) {
       const at = now();
       const it = await item(id);
       const { cards } = await load();
-      const count = it.kind === "cards" ? it.data.cards.length : it.kind === "quiz" ? it.data.questions.length : 0;
+      const count = it.kind === "cards" ? it.data.cards.length : it.kind === "quiz" || it.kind === "exam" ? it.data.questions.length : 0;
       return Array.from({ length: count }, (_, n) => { const c = cards[keyOf(id, n)]; return c ? view(keyOf(id, n), c, at) : { id: keyOf(id, n), item: id, n, reps: 0, next: schedule(null, at).map((o) => ({ days: o.days, minutes: o.days ? 0 : STEP / 60000 })) }; });
     },
     /**
@@ -168,14 +170,16 @@ function createSpaced({ file, item, now = Date.now }) {
       return change((cards) => {
         const key = keyOf(id, n);
         const old = cards[key];
-        if (info.from === "quiz" && !old && grade !== 1) return null;
+        if (info.from !== "cards" && !old && grade !== 1) return null;
         const at = now();
         const next = answer(old || null, grade, at);
-        if (info.from === "quiz" && !old) next.due = dayStart(at, 1);
+        if (info.from !== "cards" && !old) next.due = dayStart(at, 1);
         cards[key] = { item: id, n, ...info, ...next };
         return view(key, cards[key], at);
       });
     },
+    /** Every card, for progress (today.js). */
+    async cards() { return Object.values((await load()).cards); },
     /** A Studio item was deleted: its cards go too. */
     async forget(id) {
       return change((cards) => { let gone = 0; for (const k of Object.keys(cards)) if (cards[k].item === id) { delete cards[k]; gone++; } return gone; });
