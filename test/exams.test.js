@@ -14,13 +14,20 @@ const NUMBER = { topic: "RC filters", question: "R = 10 kΩ and C = 10 nF. Find 
 const SHORT = { topic: "Op amps", question: "Why does an op amp clip?", points: ["The output can't pass the supply rails", "The top of the wave is cut flat"], why: "Model answer." };
 
 test("DAJ works out every number itself and drops problems whose answer doesn't fit their own sum", () => {
-  const d = tidy("exam", { title: "Exam", choice: [CHOICE, CHOICE], number: [NUMBER, { ...NUMBER, question: "wrong key", answer: "900" }, { ...NUMBER, question: "letters", calc: "1/(2*pi*R*C)" }], short: [SHORT, { ...SHORT, points: [], question: "no facts" }] });
+  const d = tidy("exam", { title: "Exam", choice: [CHOICE, CHOICE], number: [NUMBER, { ...NUMBER, question: "wrong key, with none of its numbers", answer: "900" }, { ...NUMBER, question: "letters", calc: "1/(2*pi*R*C)" }], short: [SHORT, { ...SHORT, points: [], question: "no facts" }] });
   assert.deepEqual(d.questions.map((q) => [q.type, q.topic, q.worth]), [["choice", "Op amps", 1], ["number", "RC filters", 2], ["short", "Op amps", 2]]);
   assert.ok(Math.abs(d.questions[1].value - 1591.549) < 0.01);
   assert.equal(tidy("exam", { choice: [CHOICE], number: [], short: [] }), null); // too few to be an exam
   assert.match(asMarkdown({ kind: "exam", title: "Exam", data: d }), /## Answer key[\s\S]*1592 Hz/);
 });
 
+test("the AI's bad arithmetic doesn't matter when its sum uses the question's own numbers", () => {
+  const value = (over) => tidy("exam", { choice: [CHOICE, { ...CHOICE, question: "Another?" }, { ...CHOICE, question: "A third?" }], number: [{ ...NUMBER, ...over }], short: [] }).questions[3]?.value;
+  assert.ok(Math.abs(value({ answer: "[15.9]" }) - 1591.549) < 0.01);
+  assert.ok(Math.abs(value({ answer: "[15.9]", unit: "kHz" }) - 1.591549) < 0.00001); // plain units in the sum, kilohertz asked for
+  assert.equal(value({ answer: "15.9", calc: "1/(2*pi*47e3*10e-9)" }), undefined); // 47 isn't in the question
+  assert.equal(value({ answer: "15.9", calc: "1/(2*pi*10*10)" }), undefined); // could be in any unit
+});
 test("an answer in kilohertz fits a sum in hertz", () => {
   const d = tidy("exam", { choice: [CHOICE, { ...CHOICE, question: "Another?" }], number: [{ ...NUMBER, answer: "1.59", unit: "kHz" }], short: [] });
   assert.ok(Math.abs(d.questions[2].value - 1.5915) < 0.001);
@@ -49,16 +56,20 @@ test("a whole exam: made in three parts, taken, marked, saved, corrected, and mi
   try {
     const replies = [JSON.stringify({ title: "Filters exam", choice: [CHOICE] }), "{ cut", JSON.stringify({ number: [NUMBER] }), JSON.stringify({ short: [SHORT] })];
     const steps = [];
-    const studio = createStudio({ dir: path.join(dir, "studio"), ask: async () => replies.shift(), context: async () => ({ total: 1, files: [{ name: "n.txt", path: "n.txt", place: "organized", text: "notes" }] }) });
+    const studio = createStudio({ dir: path.join(dir, "studio"), ask: async () => replies.shift(), context: async () => ({ total: 1, files: [{ name: "n.txt", path: "n.txt", place: "organized", text: "fc = 1/(2 pi R C), such as 1.59 kHz" }] }) });
     const item = await studio.make({ course: "EEE-1", kind: "exam", size: 0, model: "m" }, { onProgress: (v) => steps.push(v.part) });
     assert.deepEqual([item.title, item.data.questions.length, steps.filter(Boolean)], ["Filters exam", 3, [1, 2, 3]]);
     const spaced = createSpaced({ file: path.join(dir, "review.json"), item: studio.get });
     let studied = 0;
     const exams = createExams({ studio, spaced, onStudied: async (n) => { studied += n; }, ask: async () => JSON.stringify({ points: [{ fact: "", words: "the rails stop it", has: true }, { fact: "", words: "", has: false }], advice: "Say what the wave looks like." }) });
+    await exams.draft({ id: item.id, draft: { answers: [1, "5 Hz", null], flags: [1, 99], at: 7, spent: 40, timed: true } });
+    assert.deepEqual((await studio.get(item.id)).draft, { answers: [1, "5 Hz", null], flags: [1], at: 2, spent: 40, timed: true });
+    await assert.rejects(exams.draft({ id: item.id, draft: { answers: [1] } }), /don't fit/);
     const right = item.data.questions[0].answer;
     const a = await exams.finish({ id: item.id, answers: [right, "5 Hz", "Because the rails stop it"], seconds: 65, model: "m" });
     assert.deepEqual([a.got, a.max, a.percent, a.results[2].note], [2, 5, 40, "Say what the wave looks like."]);
     assert.equal(a.topics[0].topic, "RC filters");
+    assert.equal((await studio.get(item.id)).draft, undefined); // finished, so nothing to go back to
     assert.equal(studied, 3);
     assert.deepEqual((await spaced.cards()).map((c) => [c.from, c.n]), [["exam", 1], ["exam", 2]]); // the one you got right isn't a card
     assert.match((await spaced.cards())[0].back, /^1592 Hz/);

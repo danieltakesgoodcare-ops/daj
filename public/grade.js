@@ -104,12 +104,12 @@
 
   /** The number and unit in an answer: "fc ≈ 1.59 kHz" is { value: 1.59, unit: "kHz" }. Null when there's no number. */
   function quantity(text) {
-    let t = plainSigns(String(text || "").replace(/⁻/g, "^-").replace(/\*\*|[$`]/g, "")).replace(/(\d),(?=\d{3}(?!\d))/g, "$1").trim();
+    let t = plainSigns(String(text || "").replace(/⁻/g, "^-").replace(/\*\*|[$`]/g, "")).replace(/(\d),(?=\d{3}(?!\d))/g, "$1").replace(/(^|[=≈]\s*)10\s*\^/g, "$11*10^").trim();
     if (/[=≈]/.test(t)) t = t.split(/[=≈]/).filter((p) => /\d/.test(p)).at(-1) || t; // the last thing they worked out
     const m = /(?<![\p{L}\d.])([-+]?\s?(?:\d+(?:\.\d+)?|\.\d+))(?:\s*[*x]\s*10\s*\^?\s*\(?\s*([-+]?\d+)\)?|[eE]([-+]?\d+)(?![\p{L}\d]))?(?:\s*\/\s*(\d+(?:\.\d+)?)(?![\d.]))?\s*(.*)$/su.exec(t);
     if (!m) return null;
     let value = Number(m[1].replace(/\s/g, "")) * 10 ** Number(m[2] || m[3] || 0) / Number(m[4] || 1);
-    let rest = m[5].split(/[,;:()\n]| (?:and|or|because|so|which|at|when|with|for|is|to)\b/)[0].trim();
+    let rest = m[5].split(/[,;:\n]| \(| (?:and|or|because|so|which|at|when|with|for|is|to)\b/)[0].trim();
     while (rest && unit(rest) === null) rest = rest.replace(/\s*\S+$/, ""); // words after the unit
     if (!rest && /^[kM](?![\p{L}])/u.test(m[5])) value *= PREFIX[m[5][0]]; // "10k"
     return Number.isFinite(value) ? { value, unit: rest.replace(/[.;,]+$/, "") } : null;

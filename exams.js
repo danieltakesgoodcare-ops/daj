@@ -79,11 +79,23 @@ function createExams({ studio, spaced, ask, onStudied = async () => {} }) {
         results.push(r);
       }
       const attempt = { at: Date.now(), seconds: Math.max(0, Math.min(86400, Math.round(Number(seconds) || 0))), answers: given, results, ...total(questions, results) };
-      await change(async () => { const now = await exam(id); now.attempts = [...(now.attempts || []), attempt].slice(-MAX_ATTEMPTS); await studio.save(now); });
+      await change(async () => { const now = await exam(id); now.attempts = [...(now.attempts || []), attempt].slice(-MAX_ATTEMPTS); delete now.draft; await studio.save(now); });
       // What you missed comes back as flashcards from tomorrow; what you got right only counts if it's already a card.
       for (const [i, q] of questions.entries()) if (!results[i].unmarked) await spaced.rate({ item: id, n: i, grade: missed(q, results[i]) ? 1 : 3 }).catch(() => {});
       await onStudied(questions.length).catch(() => {});
       return attempt;
+    },
+    /** Keep a half-taken exam. */
+    async draft({ id, draft }) {
+      return change(async () => {
+        const item = await exam(id);
+        const n = item.data.questions.length;
+        if (!Array.isArray(draft?.answers) || draft.answers.length !== n) throw bad("Those answers don't fit this exam.");
+        const whole = (v, most) => Math.max(0, Math.min(most, Math.round(Number(v) || 0)));
+        item.draft = { answers: draft.answers.map((a) => (typeof a === "number" ? a : typeof a === "string" ? a.slice(0, 4000) : null)), flags: (Array.isArray(draft.flags) ? draft.flags : []).filter((f) => Number.isInteger(f) && f >= 0 && f < n), at: whole(draft.at, n - 1), spent: whole(draft.spent, 86400), timed: draft.timed === true };
+        await studio.save(item);
+        return { ok: true };
+      });
     },
     /** You know better than the AI: change the mark of one written answer in the newest attempt. */
     async mark({ id, n, got }) {

@@ -2,6 +2,13 @@
 
 The newest version is on the [Releases page](https://github.com/danieltakesgoodcare-ops/daj/releases/latest).
 
+**New in 0.3.8**
+- **Numbers in answers open the exact spot in your file.** In a class chat, or when you attach a file, a small number follows each sentence DAJ found in your files. Press it, and the file opens beside the chat at that part, marked in yellow. PDFs open on the right page.
+- **The AI can't make a number up.** DAJ adds them itself by comparing words, figures and units, so 250 kPa never points at 250 MPa.
+- **No number means check it.** DAJ didn't find that sentence in the text it read. It may be general knowledge, the AI's own working, or a mistake.
+- It works in chats you already have, with every model, in study guides too.
+- It compares words, not meaning, so it can miss a sentence the AI reworded a lot. On scans it opens the page, without the yellow mark.
+
 **New in 0.3.7**
 - **Notability:** turn on Notability's auto-backup to Google Drive, OneDrive, Dropbox or Box as PDF, and add its `Notability` folder in **Organize files**. Each subject folder tells DAJ the class, so a subject named after a class is sorted without asking. [How to set it up](https://github.com/danieltakesgoodcare-ops/daj#notes-from-squid-notability-google-drive-or-onedrive)
 - Make a `My Notability notes` folder in a class folder to keep that class's notes together with their own names.

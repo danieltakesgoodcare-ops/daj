@@ -25,6 +25,12 @@ test("a remark in place of an answer is swapped for the working, and a hint with
   assert.equal(s.nudge, "Which two parts set it?");
   assert.equal(tidyPlan({ steps: [{ ...STEP, answer: "Resonance found" , work: "" }, LAST, LAST] }, PROBLEM).steps.length, 2);
 });
+test("a lesson that stops short gets a last step, and steps that only read the problem go", () => {
+  const read = { ...STEP, ask: "What values are given?", answer: "47 and 4.7" };
+  const p = tidyPlan({ steps: [read, STEP, { ...STEP, ask: "Is it negative?", answer: "Yes" }], final: "The gain is $-10$, so 1 V in gives 10 V out." }, PROBLEM);
+  assert.deepEqual(p.steps.map((s) => s.ask), [STEP.ask, "Is it negative?", "Now put it together. What's the final answer to the problem?"]);
+  assert.equal(tidyPlan({ steps: [STEP, LAST], final: "-10" }, PROBLEM).steps.length, 2);
+});
 test("giving away is noticed in other units, but the problem's own numbers are fine", () => {
   const s = { ask: "Find fc.", answer: "1591.5 Hz", value: 1591.549, unit: "Hz" };
   assert.equal(givesAway("Remember it comes to about 1.59 kHz.", s), true);

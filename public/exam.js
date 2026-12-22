@@ -4,17 +4,20 @@
 
 window.dajExam = (box, d, item, { note, ask, model, restart, setKeys }) => {
   const qs = d.questions;
-  const KEY = `daj.exam.${item.id}`;
   const MINUTES = Math.max(5, Math.round(qs.reduce((n, q) => n + { choice: 1.5, number: 4, short: 3.5 }[q.type], 0) / 5) * 5);
   const worth = (n) => `${n} point${n === 1 ? "" : "s"}`;
-  const kept = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v?.answers) && v.answers.length === qs.length ? v : null; } catch { return null; } };
+  const kept = () => (Array.isArray(item.draft?.answers) && item.draft.answers.length === qs.length ? { flags: [], at: 0, spent: 0, ...item.draft } : null);
+  box.dataset.exam = item.id; // marking can take minutes, and another exam may be open by then
   let run = null; // { answers, flags, at, began, spent, timed }
   let timer = null;
   const spent = () => Math.round(run.spent + (Date.now() - run.began) / 1000);
-  const keep = () => localStorage.setItem(KEY, JSON.stringify({ ...run, spent: spent() }));
+  let saving = 0;
+  const send = () => api("/api/exam/draft", { method: "POST", body: JSON.stringify({ id: item.id, draft: item.draft }) }).catch((e) => note(`⚠️ Your answers aren't being saved: ${e.message}`));
+  /** Kept with the exam in DAJ's data folder, so closing DAJ halfway loses nothing. */
+  const keep = () => { item.draft = { ...run, spent: spent() }; clearTimeout(saving); saving = setTimeout(send, 600); };
   const clock = (s) => `${s < 0 ? "+" : ""}${Math.floor(Math.abs(s) / 60)}:${String(Math.abs(s) % 60).padStart(2, "0")}`;
   const answered = (i) => run.answers[i] !== null && String(run.answers[i]).trim() !== "";
-  const alive = () => box.isConnected && box.classList.contains("exam") && $("studioDialog").open;
+  const alive = () => box.isConnected && box.dataset.exam === item.id && box.classList.contains("exam") && $("studioDialog").open;
   const stopClock = () => { clearInterval(timer); timer = null; };
 
   function intro() {
@@ -72,12 +75,13 @@ window.dajExam = (box, d, item, { note, ask, model, restart, setKeys }) => {
     const seconds = spent();
     const mine = run;
     stopClock();
+    clearTimeout(saving); // a late save must not bring the draft back once it's marked
     setKeys(null);
     box.innerHTML = `<div class="exam-intro"><p class="exam-size">Marking your exam…</p><p class="hint" id="examMarking" role="status">DAJ checks the choices and numbers itself.</p></div>`;
     try {
       const result = await streamLines("/api/exam/finish", { id: item.id, answers: mine.answers.map((a) => a ?? ""), seconds, model: await model() }, (v) => { const m = $("examMarking"); if (m && v.total) m.textContent = `Reading your written answers (${v.done + 1} of ${v.total})…`; });
       if (!result) throw new Error("Marking stopped.");
-      localStorage.removeItem(KEY);
+      delete item.draft;
       item.attempts = [...(item.attempts || []), result];
       window.dajDue?.refresh();
       if (alive()) results(true);
@@ -106,7 +110,7 @@ window.dajExam = (box, d, item, { note, ask, model, restart, setKeys }) => {
         <p><b>You:</b> ${yours(q, i)}</p>${r.note ? `<p class="exam-note">${esc(r.note)}</p>` : ""}
         ${q.type === "short" ? `<p><b>A full answer has:</b></p><ul>${q.points.map((p, k) => `<li>${r.has ? (r.has[k] ? "✓ " : "✗ ") : ""}${esc(p)}</li>`).join("")}</ul>` : full ? "" : `<p><b>Right answer:</b> ${right(q)}</p>`}
         ${q.why ? `<p><b>${q.type === "short" ? "Model answer" : "Why"}:</b> ${esc(q.why)}</p>` : ""}${q.calc && !full ? `<p class="hint">Worked out by DAJ: <code>${esc(q.calc)}</code> = ${esc(window.dajGrade.tidyNumber(q.value))} ${esc(q.unit)}</p>` : ""}
-        <div class="study-buttons">${q.type === "short" ? `<span class="hint">${r.yours ? "You marked this." : r.unmarked ? "Mark it yourself:" : "The AI marked this. Don't agree?"}</span>${[[q.worth, "Full"], [q.worth / 2, "Half"], [0, "None"]].map(([v, l]) => `<button type="button" class="btn btn-ghost sm" data-mark="${i}:${v}">${l}</button>`).join("")}` : ""}${full ? "" : `<button type="button" class="btn btn-ghost sm" data-explain="${i}">Explain this in chat</button>`}</div></details>`; }).join("")}`;
+        <div class="study-buttons">${q.type === "short" && a.answers[i] !== "" ? `<span class="hint">${r.yours ? "You marked this." : r.unmarked ? "Mark it yourself:" : "The AI marked this. Don't agree?"}</span>${[[q.worth, "Full"], [q.worth / 2, "Half"], [0, "None"]].map(([v, l]) => `<button type="button" class="btn btn-ghost sm" data-mark="${i}:${v}">${l}</button>`).join("")}` : ""}${full ? "" : `<button type="button" class="btn btn-ghost sm" data-explain="${i}">Explain this in chat</button>`}</div></details>`; }).join("")}`;
     box.scrollTop = 0;
   }
   box.onclick = async (e) => {
