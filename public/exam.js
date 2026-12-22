@@ -106,7 +106,7 @@ window.dajExam = (box, d, item, { note, ask, model, restart, setKeys }) => {
         <p><b>You:</b> ${yours(q, i)}</p>${r.note ? `<p class="exam-note">${esc(r.note)}</p>` : ""}
         ${q.type === "short" ? `<p><b>A full answer has:</b></p><ul>${q.points.map((p, k) => `<li>${r.has ? (r.has[k] ? "✓ " : "✗ ") : ""}${esc(p)}</li>`).join("")}</ul>` : full ? "" : `<p><b>Right answer:</b> ${right(q)}</p>`}
         ${q.why ? `<p><b>${q.type === "short" ? "Model answer" : "Why"}:</b> ${esc(q.why)}</p>` : ""}${q.calc && !full ? `<p class="hint">Worked out by DAJ: <code>${esc(q.calc)}</code> = ${esc(window.dajGrade.tidyNumber(q.value))} ${esc(q.unit)}</p>` : ""}
-        <div class="study-buttons">${q.type === "short" ? `<span class="hint">${r.yours ? "You marked this." : r.unmarked ? "Mark it yourself:" : "The AI marked this. Don't agree?"}</span>${[[q.worth, "Full"], [q.worth / 2, "Half"], [0, "None"]].map(([v, l]) => `<button type="button" class="btn btn-ghost sm" data-mark="${i}:${v}">${l}</button>`).join("")}` : ""}${full ? "" : `<button type="button" class="btn btn-ghost sm" data-explain="${i}">Explain this in chat</button>`}</div></details>`; }).join("")}`;
+        <div class="study-buttons">${q.type === "short" && a.answers[i] !== "" ? `<span class="hint">${r.yours ? "You marked this." : r.unmarked ? "Mark it yourself:" : "The AI marked this. Don't agree?"}</span>${[[q.worth, "Full"], [q.worth / 2, "Half"], [0, "None"]].map(([v, l]) => `<button type="button" class="btn btn-ghost sm" data-mark="${i}:${v}">${l}</button>`).join("")}` : ""}${full ? "" : `<button type="button" class="btn btn-ghost sm" data-explain="${i}">Explain this in chat</button>`}</div></details>`; }).join("")}`;
     box.scrollTop = 0;
   }
   box.onclick = async (e) => {

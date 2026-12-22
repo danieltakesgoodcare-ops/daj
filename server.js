@@ -29,7 +29,7 @@ const { createCalSync } = require("./calsync");
 const { createShared } = require("./shared");
 const { createSpaces } = require("./spaces");
 const makers = require("./makers");
-const { createStudio, KINDS: STUDIO_KINDS, REPORTS, asMarkdown } = require("./studio");
+const { createStudio, KINDS: STUDIO_KINDS, REPORTS, asMarkdown, noteFiles } = require("./studio");
 const { createSpaced } = require("./spaced");
 const { createExams } = require("./exams");
 const { createTutor } = require("./tutor");
@@ -630,6 +630,22 @@ async function madeFolder(code) {
   const known = config.classes.some((c) => c.code === code);
   return { root, dir: path.join(root, ...(known ? organizer.folderFor(config, code) : []), "Study tools"), place: "organized" };
 }
+/** Linked notes as a folder of .md files in the class's "Study tools". Like saveMade, it never overwrites: a second one gets "(2)". */
+async function saveNotes(item) {
+  const { root, dir, place } = await madeFolder(item.course);
+  if (place === "made") await fsp.mkdir(root, { recursive: true });
+  await organizer.safeMkdir(root, dir);
+  const [home, ...rest] = noteFiles(item);
+  const stem = home.name.replace(/^All notes - |\.md$/g, "");
+  for (let n = 1; n < 100; n++) {
+    const folder = path.join(dir, `${stem} - linked notes${n > 1 ? ` (${n})` : ""}`);
+    try { await fsp.mkdir(folder); } catch (err) { if (err.code === "EEXIST") continue; throw err; }
+    for (const f of [home, ...rest]) await fsp.writeFile(path.join(folder, f.name), f.text, { flag: "wx" });
+    const full = path.join(folder, home.name);
+    return { path: path.relative(root, full).split(path.sep).join("/"), name: home.name, place, size: Buffer.byteLength(home.text) };
+  }
+  throw Object.assign(new Error("There are already too many folders with that name."), { status: 409 });
+}
 /** Save something DAJ made. It never overwrites: a second one with the same name gets "(2)". */
 async function saveMade(code, stem, ext, data) {
   const { root, dir, place } = await madeFolder(code);
@@ -940,6 +956,7 @@ async function handleApi(req, res, url) {
     const item = body.item ? await studio.get(body.item) : null;
     const text = item ? asMarkdown(item) : String(body.text || "");
     const ext = String(body.format || "").toLowerCase();
+    if (ext === "notes" && item?.kind === "wiki") { const saved = await saveNotes(item); await studio.savedAs(item.id, saved); return send(res, 200, saved); }
     const course = item ? item.course : String(body.course || "");
     const title = String(item?.title || makers.titled(text, "").title || body.title || "From DAJ").slice(0, 120);
     const subtitle = [course && courseTitle(course), new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })].filter(Boolean).join(" · ");

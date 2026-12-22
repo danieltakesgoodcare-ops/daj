@@ -72,6 +72,14 @@ test("asking for a file finds it by name, then by what's inside", async (t) => {
   assert.deepEqual(await ask("open my example about volcanoes"), [false]);
 });
 
+test("chats don't read the linked notes DAJ wrote itself", async (t) => {
+  const { put, courses } = setup(t);
+  put("out/Spring/STG-242/Notes/beams.txt", "A beam reaction balances the load on the beam.");
+  put("out/Spring/STG-242/Study tools/Beams - linked notes/Beam reaction.md", "A beam reaction balances the load on the beam, says the AI.");
+  const r = await courses.context("beam reaction load", "STG-242");
+  assert.deepEqual([r.files.map((f) => f.name), r.total], [["beams.txt"], 1]);
+});
+
 test("chat names are cleaned up", () => {
   assert.equal(readTitle('{"title":" \\"Truss Lab 2\\nReport.\\" "}'), "Truss Lab 2 Report");
   assert.equal(readTitle("nonsense"), "");

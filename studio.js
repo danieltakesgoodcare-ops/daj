@@ -36,19 +36,25 @@ const KINDS = {
   // Three kinds of question, each asked for by itself so a small AI gets them right. See exams.js for taking and marking one.
   exam: {
     label: "Practice exam",
-    parts: (n) => [
+    parts: (n, math = true) => [
       { key: "choice", ask: `Write ${[3, 6, 9][n]} multiple-choice exam questions that test understanding, not just memory. "topic" is the main idea it tests, in 1 to 4 words. Exactly one choice is right, and the wrong ones are believable mistakes. First write "why": one or two sentences that explain the right answer. Then "right" and three "wrong" choices.`,
         form: form({ title: text("a short title for the whole exam", 80), choice: list(form({ topic: text("1 to 4 words", 50), question: text("the question", 500), why: text("why the right answer is right", 400), right: text("the right choice", 200), wrong: list(text("a wrong choice", 200), 3, 3) }), [2, 4, 7][n], [3, 6, 9][n]) }) },
-      { key: "number", ask: `Write ${[2, 3, 5][n]} calculation problems like the ones an exam on these files would have. Change the numbers from any example in the files. "topic" is the main idea it tests, in 1 to 4 words. "question" gives every value needed, with units, and says which unit to answer in. "why" is the method in one or two sentences with the formula. "calc" is only the sum that gives the answer, with the numbers put in, such as 1/(2*pi*10e3*10e-9). Use only numbers, + - * / ^ ( ), sqrt, sin, cos, tan, ln, log10, exp and pi there, no letters or units, and write angles in degrees like sin(30 deg). "answer" is the number it comes to and "unit" is its unit. Return an empty list only if the files have no formula and no numbers at all.`,
-        form: form({ number: list(form({ topic: text("1 to 4 words", 50), question: text("the problem, with every value and unit", 600), why: text("the method and formula", 400), calc: text("only the sum, with numbers", 200), answer: text("the number", 30), unit: text("the unit, or empty", 20) }), 0, [2, 3, 5][n]) }) },
+      { key: "number", ask: `Write ${[2, 3, 5][n]} calculation problems like the ones an exam on these files would have. Change the numbers from any example in the files. "topic" is the main idea it tests, in 1 to 4 words. "question" gives every value needed, with units, and says which unit to answer in. "why" is the method in one or two sentences with the formula. "calc" is only the sum that gives the answer, with the numbers put in, such as 1/(2*pi*10e3*10e-9). Use only numbers, + - * / ^ ( ), sqrt, sin, cos, tan, ln, log10, exp and pi there, no letters or units, and write angles in degrees like sin(30 deg). "answer" is the number it comes to and "unit" is its unit.`,
+        form: form({ number: list(form({ topic: text("1 to 4 words", 50), question: text("the problem, with every value and unit", 600), why: text("the method and formula", 400), calc: text("only the sum, with numbers", 200), answer: text("the number", 30), unit: text("the unit, or empty", 20) }), 1, [2, 3, 5][n]) }) },
       { key: "short", ask: `Write ${[1, 2, 3][n]} short-answer exam questions that ask the student to explain something in two to four sentences. "topic" is the main idea it tests, in 1 to 4 words. "points" are the 2 to 4 separate facts a full answer must have, each a short sentence. "why" is a model answer in two to four sentences.`,
         form: form({ short: list(form({ topic: text("1 to 4 words", 50), question: text("the question", 400), points: list(text("one fact the answer needs", 200), 2, 4), why: text("a model answer", 700) }), 1, [1, 2, 3][n]) }) },
-    ],
+    ].filter((p) => math || p.key !== "number"),
   },
   mindmap: {
     label: "Mind map",
     ask: (n) => `Make a mind map. The title is the main subject. Give it ${[4, 5, 7][n]} branches, each with ${[2, 3, 4][n]} or more points, and add details under a point where the files have them. Labels are 1 to 6 words. "note" is one sentence that explains the branch or point.`,
     form: (n) => form({ title: text("the main subject", 60), branches: list(form({ label: text("1 to 6 words", 60), note: text("one sentence", 220), items: list(form({ label: text("1 to 6 words", 60), note: text("one sentence", 220), details: list(text("1 to 8 words", 70), 0, 4) }), 2, [3, 5, 6][n]) }), 3, [4, 6, 8][n]) }),
+  },
+  // Short notes that point at each other, like a second brain. They save as plain .md files with [[links]], which Obsidian opens too.
+  wiki: {
+    label: "Linked notes",
+    ask: (n) => `Write ${[8, 13, 20][n]} short notes that link to each other, like a personal wiki. Each note is about one idea, term, formula or part. "title" is its name in 1 to 5 words. "note" explains it in 2 to 4 sentences that make sense alone, with its formula if it has one, and uses the exact titles of other notes where they come up. "links" are the titles of 1 to 4 other notes in this set it depends on or leads to. "file" is the number of the file it came from. No two notes are about the same idea.`,
+    form: (n) => form({ title: text("the main subject", 60), notes: list(form({ title: text("1 to 5 words", 60), note: text("2 to 4 sentences", 700), links: list(text("the title of another note", 60), 1, 4), file: { type: "integer" } }), [5, 9, 14][n], [8, 13, 20][n]) }),
   },
   slides: {
     label: "Slide deck",
@@ -137,6 +143,13 @@ function tidy(kind, d, shuffle = Math.random) {
     const branches = all(d.branches, (b) => clean(b?.label) && { label: clean(b.label, 80), note: clean(b.note, 300), items: all(b.items, (i) => clean(i?.label) && { label: clean(i.label, 80), note: clean(i.note, 300), details: all(i.details, (x) => clean(x, 90)) }) });
     return title && branches.length ? { title, branches } : null;
   }
+  if (kind === "wiki") {
+    const seen = new Set();
+    const notes = all(d.notes, (n) => { const t = clean(n?.title, 80).replace(/[[\]|#^]/g, " ").trim(); const text = clean(n?.note, 1200).replace(/\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/g, "$1"); if (!t || !text || seen.has(t.toLowerCase())) return null; seen.add(t.toLowerCase()); return { title: t, text, wants: all(n.links, (l) => clean(l, 80).toLowerCase()), file: Number(n.file) || 0 }; });
+    // A link has to lead somewhere. Titles that come up in a note's own words are linked too, even if the AI forgot.
+    for (const n of notes) { n.links = notes.filter((o) => o !== n && (n.wants.includes(o.title.toLowerCase()) || mentions(n.text, o.title))).map((o) => o.title); delete n.wants; }
+    return notes.length >= 3 ? { title: title || notes[0].title, notes } : null;
+  }
   if (kind === "slides" || kind === "video") {
     const slides = all(d.slides, (s) => clean(s?.title) && { title: clean(s.title, 90), bullets: all(s.bullets, (b) => clean(b, 200).replace(/^[-•*]\s*/, "")), notes: clean(s.notes, 1500) });
     return slides.length ? { title: title || slides[0].title, subtitle: clean(d.subtitle, 140), slides } : null;
@@ -162,6 +175,28 @@ function tidy(kind, d, shuffle = Math.random) {
 
 const tidyNumbers = (list) => list.some((q) => grade.calculate(clean(q?.calc)) !== null);
 
+const wordly = (title) => new RegExp(`(?<![\\p{L}\\p{N}])${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu");
+const mentions = (text, title) => wordly(title).test(text);
+/** Linked notes as .md files: one for each note and one that lists them all. [{ name, text }], the list first. */
+function noteFiles(item) {
+  const nameOf = (t) => t.replace(/[<>:"/\\|?*#^[\]\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100).replace(/[. ]+$/, "") || "Note";
+  const used = new Set([`all notes - ${nameOf(item.title)}`.toLowerCase()]);
+  const names = new Map(item.data.notes.map((n) => { let name = nameOf(n.title); for (let i = 2; used.has(name.toLowerCase()); i++) name = `${nameOf(n.title)} ${i}`; used.add(name.toLowerCase()); return [n.title, name]; }));
+  const link = (t, shown = t) => (names.get(t) === shown ? `[[${shown}]]` : `[[${names.get(t)}|${shown}]]`);
+  const top = (more) => `---\nclass: ${JSON.stringify(item.course)}\nmade: ${new Date(item.createdAt).toISOString().slice(0, 10)}\n${more}tags:\n  - daj\n---\n\n`;
+  const home = `All notes - ${nameOf(item.title)}`;
+  return [{ name: `${home}.md`, text: `${top("")}# ${item.title}\n\n${item.data.notes.map((n) => `- ${link(n.title)}`).join("\n")}\n\nMade by DAJ from: ${item.sources.map((s) => s.name).join(", ")}. The AI can be wrong, so check anything important against your files.\n` },
+    ...item.data.notes.map((n) => {
+      const inText = new Set();
+      const held = []; // longest titles first, and never a link inside another link
+      let text = n.text;
+      for (const t of [...n.links].sort((a, b) => b.length - a.length)) text = text.replace(wordly(t), (shown) => { inText.add(t); held.push(link(t, shown)); return `\uE000${held.length - 1}\uE001`; });
+      const rest = n.links.filter((t) => !inText.has(t));
+      const from = item.sources[n.file - 1]?.name;
+      return { name: `${names.get(n.title)}.md`, text: `${top(from ? `source: ${JSON.stringify(from)}\n` : "")}${text.replace(/\uE000(\d+)\uE001/g, (all, i) => held[i])}\n${rest.length ? `\nRelated: ${rest.map((t) => link(t)).join(", ")}\n` : ""}\nBack to [[${home}]]\n` };
+    })];
+}
+
 /** Any item as Markdown, so makers.js can turn it into Word, PowerPoint, Excel or PDF, and packs can share it. */
 function asMarkdown(item) {
   const d = item.data;
@@ -177,6 +212,7 @@ function asMarkdown(item) {
     return `${top}${d.questions.map((q, i) => `**${i + 1}. ${q.question}** (${q.worth} point${q.worth === 1 ? "" : "s"})${q.type === "choice" ? `\n\n${q.choices.map((c, n) => `- ${"ABCD"[n]}. ${c}`).join("\n")}` : ""}`).join("\n\n")}\n\n## Answer key\n\n${d.questions.map((q, i) => `${i + 1}. ${key(q)}`).join("\n")}`;
   }
   if (item.kind === "mindmap") return top + d.branches.map((b) => `## ${b.label}\n\n${b.note ? `${b.note}\n\n` : ""}${b.items.map((i) => `- **${i.label}**${i.note ? `: ${i.note}` : ""}${i.details.map((x) => `\n    - ${x}`).join("")}`).join("\n")}`).join("\n\n");
+  if (item.kind === "wiki") return top + d.notes.map((n) => `## ${n.title}\n\n${n.text}${n.links.length ? `\n\nSee also: ${n.links.join(", ")}` : ""}`).join("\n\n");
   if (item.kind === "slides" || item.kind === "video") return top + d.slides.map((s) => `## ${s.title}\n\n${s.bullets.map((b) => `- ${b}`).join("\n")}${s.notes ? `\n\nNotes: ${s.notes.replace(/\s*\n\s*/g, " ")}` : ""}`).join("\n\n");
   if (item.kind === "infographic") return `${top}${d.subtitle}\n\n${d.stats.map((s) => `- **${s.value}** ${s.label}`).join("\n")}\n\n${d.sections.map((s) => `## ${s.heading}\n\n${s.text}`).join("\n\n")}\n\n> ${d.takeaway}`;
   return top + table(d.columns, d.rows);
@@ -233,7 +269,7 @@ function createStudio({ dir, ask, context }) {
         ...(schema ? { schema } : {}),
       });
       if (k.parts) {
-        const parts = k.parts(n);
+        const parts = k.parts(n, /=/.test(files) && /\d/.test(files)); // no formulas, no calculation problems
         const got = {};
         for (const [at, part] of parts.entries()) {
           onProgress({ step: "writing", part: at + 1, parts: parts.length });
@@ -265,4 +301,4 @@ function createStudio({ dir, ask, context }) {
   };
 }
 
-module.exports = { createStudio, KINDS, REPORTS, tidy, asMarkdown };
+module.exports = { createStudio, KINDS, REPORTS, tidy, asMarkdown, noteFiles };

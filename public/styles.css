@@ -693,3 +693,16 @@ kbd { font: 11px "Segoe UI", system-ui, sans-serif; color: var(--muted); border:
 @media (max-width: 1100px) { .today-grid { grid-template-columns: 1fr; } .today-side { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 640px) { .app.home .empty { padding: 24px 16px; } .today-side, .today-recent { grid-template-columns: 1fr; } .exam-score { flex-direction: column; align-items: flex-start; } }
 @media (prefers-reduced-motion: reduce) { .today-plan button, .exam-score .grow, .tutor-bar i { transition: none; animation: none; } .tutor-wait i { animation-duration: 3s; } }
+
+/* Linked notes */
+.wiki-view { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 24px; align-items: start; }
+.wiki-view h3 { font-size: 24px; margin: 4px 0 8px; outline: none; }
+.wiki-view h4 { font-size: 13px; margin: 16px 0 6px; color: var(--muted); }
+.wiki-text { font-size: 16px; line-height: 1.6; white-space: pre-wrap; margin: 0; }
+.wiki-view .study-buttons { margin-top: 18px; }
+.wiki-map { border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+.wiki-map svg { display: block; width: 100%; height: auto; }
+.wiki-map line { stroke: var(--border); stroke-width: 1.4; } .wiki-map line.on { stroke: var(--primary); stroke-width: 2; }
+.wiki-map g { cursor: pointer; } .wiki-map circle { fill: var(--muted); } .wiki-map g:hover circle, .wiki-map .on circle { fill: var(--primary); }
+.wiki-map text { font: 11px "Segoe UI", system-ui, sans-serif; fill: var(--muted); } .wiki-map .on text { fill: var(--text); font-weight: 700; }
+@media (max-width: 800px) { .wiki-view { grid-template-columns: 1fr; } }

@@ -22,6 +22,7 @@ const EXAMPLES = "Examples"; // the folder in each class that holds copies of it
 const NOT_COPIED = new Set([".m4a", ".mp3", ".wav", ".aac", ".wma", ".mp4", ".mov", ".avi", ".mkv", ".lnk", ".url", ".gdoc", ".gsheet", ".gslides", ".tmp", ".ini"]); // "@Fall Semester - 2026" is every class in that semester
 const MAX_CONTEXT = 16000; // characters of your files that go with one question
 const MAX_LISTED = 250;
+const LINKED = /(^|\/)Study tools\/[^/]* - linked notes( \(\d+\))?\//; // server.js saves them there (saveNotes)
 
 function createCourses({ getConfig, shared = null }) {
   const realDir = async (p) => (p && path.isAbsolute(p) && (await fsp.stat(p).then((s) => s.isDirectory(), () => false)) ? fsp.realpath(p) : "");
@@ -166,7 +167,8 @@ function createCourses({ getConfig, shared = null }) {
     const config = await getConfig();
     const group = groupOf(config, code);
     const found = await gather(config, group);
-    const places = placesOf(found);
+    // Linked notes DAJ wrote from these files are left out, or its answers would quote itself.
+    const places = placesOf(found).map((p) => ({ ...p, files: p.files.filter((f) => !LINKED.test(f.path)) }));
     const names = places.flatMap((p) => p.files.map((f) => ({ path: f.path, place: p.label, where: p.label === "organized" ? "My files" : p.label === "shared" ? "Shared with you" : "Examples" })));
     if (!names.length) return { files: [], classes: [], list: [], total: 0, searched: 0, skipped: 0 };
     const { results, searched, skipped } = await search.find(String(query).slice(0, 2000), places, { onProgress, shouldStop, overview });
