@@ -134,6 +134,17 @@
     if (have.dims.some((d, i) => d !== want.dims[i])) return { ok: false, why: "wrong unit" };
     return near(a, b, tol) ? { ok: true, why: "" } : { ok: false, why: no(a, b) };
   }
+  const SCALED_WORD = /\b(?:kilo(?!gram)|mega|giga|milli|micro|nano|pico)[a-z]+|(?<![\p{L}])[kMGmμµunp](?:Ω|ohms?|V|A|W|Hz|F|H|s|N|Pa|J)(?![\p{L}])/u;
+  /**
+   * Does a sum use "0.5 volts per microsecond" as plain 0.5, for an answer in a plain unit such as Hz? Then it's off by powers of ten.
+   * shortcut: also turns away sums whose prefixes cancel (kΩ × mA = V); weigh the prefixes against each other if too many are lost.
+   */
+  function misscaled(question, sum, answerUnit) {
+    const u = unit(answerUnit);
+    if (!u || u.none || u.size !== 1) return false;
+    const used = new Set((String(sum).match(/(?<![\d.e+-])\d+(?:\.\d+)?(?![\d.]|e[+-]?\d)/gi) || []).map(Number));
+    return [...String(question).matchAll(/(\d+(?:\.\d+)?)([^\d]*)/g)].some((m) => used.has(Number(m[1])) && SCALED_WORD.test(m[2].slice(0, 30)));
+  }
   /** A number short enough to read: 1591.549 becomes 1592, and 0.00015915 becomes 1.592e-4. */
   function tidyNumber(v, digits = 4) {
     if (!Number.isFinite(v)) return "";
@@ -144,7 +155,7 @@
   }
   const WHY = { unit: "Right number. Add the unit too.", "wrong unit": "Check the unit.", sign: "Check the sign.", size: "Off by a power of ten. Check the prefixes, such as k, m and μ.", number: "That isn't the right number.", none: "DAJ couldn't find a number in that." };
 
-  const api = { calculate, unit, quantity, same, tidyNumber, WHY };
+  const api = { calculate, unit, quantity, same, misscaled, tidyNumber, WHY };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.dajGrade = api;
 })(typeof window === "object" ? window : globalThis);

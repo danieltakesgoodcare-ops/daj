@@ -61,6 +61,15 @@ test("a wrong answer says what kind of mistake it looks like", () => {
   assert.deepEqual(why("dunno", 5, "V"), { ok: false, why: "none" });
   assert.equal(why("0", 0, "V").ok, true);
 });
+test("a sum that forgets a kilo or a micro is noticed", () => {
+  const slew = "An op amp has a slew rate of 0.5 volts per microsecond. What is the highest frequency for a sine wave with an amplitude of 10 volts?";
+  assert.equal(g.misscaled(slew, "0.5/(2*pi*10)", "Hz"), true);
+  assert.equal(g.misscaled(slew, "0.5e6/(2*pi*10)", "Hz"), false);
+  assert.equal(g.misscaled("R = 22 kΩ and C = 50 nF.", "1/(2*pi*22e3*50e-9)", "Hz"), false);
+  assert.equal(g.misscaled("Rf = 47 kΩ and Rin = 4.7 kΩ", "-47/4.7", ""), false); // the prefixes cancel in a ratio
+  assert.equal(g.misscaled("A 20 mm rod carries 50 kN.", "50000/314.16", "MPa"), false);
+  assert.equal(g.misscaled("A 5 kg mass speeds up at 2 m/s^2.", "5*2", "N"), false);
+});
 test("numbers are shown short", () => {
   assert.deepEqual([1591.549, 0.00015921, 5, 0, -10, 12345678].map((v) => g.tidyNumber(v)), ["1592", "1.592e-4", "5", "0", "-10", "1.235e7"]);
 });
