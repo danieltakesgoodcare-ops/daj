@@ -7,6 +7,7 @@
 const crypto = require("crypto");
 const fsp = require("fs/promises");
 const { parseIcs } = require("./calendar");
+const { saveJson } = require("./save");
 
 const NAME = "DAJ due dates";
 const TASKS = "DAJ assignments";
@@ -46,7 +47,7 @@ function createCalSync({ file, google, lock, items, fetch = globalThis.fetch, ur
   let saved = null;
   let running = null;
   const load = async () => (saved ||= await fsp.readFile(file, "utf8").then(JSON.parse).catch(() => ({})));
-  const save = () => fsp.writeFile(file, JSON.stringify(saved, null, 2));
+  const save = () => saveJson(file, () => saved);
 
   async function view() {
     const s = await load();

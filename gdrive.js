@@ -4,6 +4,7 @@
 "use strict";
 const fsp = require("fs/promises");
 const path = require("path");
+const { saveJson } = require("./save");
 
 const ROOT_NAME = "DAJ School Folders";
 const FOLDER = "application/vnd.google-apps.folder";
@@ -14,7 +15,7 @@ function createDrive({ google, file, urls = {} }) {
   const UPLOAD = urls.upload || "https://www.googleapis.com/upload/drive/v3";
   let saved = null;
   const load = async () => (saved ||= await fsp.readFile(file, "utf8").then(JSON.parse).catch(() => ({ folders: {}, files: {} })));
-  const save = () => fsp.writeFile(file, JSON.stringify(saved));
+  const save = () => saveJson(file, () => saved, 0);
 
   /** The Drive folder for a folder path such as "Spring Semester - 2027/STG-242/Notes" ("" is DAJ School Folders itself). */
   async function folder(rel) {
