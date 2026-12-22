@@ -122,14 +122,9 @@ function tidy(kind, d, shuffle = Math.random) {
     const topic = (q) => clean(q.topic, 60).replace(/[.:]+$/, "") || "Other";
     const choice = (tidy("quiz", { questions: d.choice }, shuffle)?.questions || []).map((q) => ({ type: "choice", topic: topic((d.choice || []).find((x) => clean(x?.question) === q.question) || {}), ...q, worth: 1 })).filter(fresh);
     const number = all(d.number, (q) => {
-      // DAJ works the sum out itself. If the AI's own answer is far from that, its method is in doubt, so the question is left out.
-      let value = grade.calculate(clean(q?.calc));
-      const said = grade.quantity(clean(q?.answer));
       const unit = clean(q?.unit, 24).replace(/^(none|n\/a|unitless|dimensionless)$/i, "");
-      // A sum in hertz with its answer in kilohertz is the same amount: use the size of the unit it asks for.
-      const steps = value && said ? Math.log10(Math.abs(said.value / value)) / 3 : 0;
-      if (Number.isFinite(steps) && Math.round(steps) && Math.abs(steps - Math.round(steps)) < 0.008) value *= 1000 ** Math.round(steps);
-      if (value === null || !said || !clean(q.question) || (Math.abs(said.value - value) > Math.abs(value) * 0.05 + 1e-12)) return null;
+      const value = clean(q?.question) ? answerOf(clean(q.question), clean(q.calc), clean(q.answer), unit) : null;
+      if (value === null) return null;
       return { type: "number", topic: topic(q), question: clean(q.question), why: clean(q.why), calc: clean(q.calc), value, unit, worth: 2 };
     }).filter(fresh);
     const short = all(d.short, (q) => {
@@ -173,13 +168,28 @@ function tidy(kind, d, shuffle = Math.random) {
   return null;
 }
 
+/**
+ * The answer to a calculation problem, worked out by DAJ from the AI's sum. Small AIs set a problem up well but get the arithmetic wrong,
+ * so their own answer only has to agree when DAJ can't tell that the sum belongs to the question. Null leaves the problem out.
+ */
+function answerOf(question, calc, answer, unit) {
+  const value = grade.calculate(calc);
+  if (value === null) return null;
+  const said = grade.quantity(answer);
+  if (said) for (let k = -4; k <= 4; k++) { const v = value * 1000 ** k; if (Math.abs(said.value - v) <= Math.abs(v) * 0.05 + 1e-12) return v; } // a sum in hertz, an answer in kilohertz
+  const digits = (n) => String(Number(Number(n).toExponential(6).split("e")[0])); // 22e-9, 22 and 0.022 all start "2.2"
+  const given = new Set((question.replace(/(\d),(?=\d{3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) || []).map(digits));
+  const used = calc.replace(/log10|log2/g, "").match(/\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi) || [];
+  if (!/\de[+-]?\d/i.test(calc) || !used.every((n) => given.has(digits(n)) || /^(1|2|3|4|8|10|20|100|180|360|0\.5|0\.707|9\.81)$/.test(n))) return null;
+  return value / (grade.unit(unit)?.size || 1); // powers of ten in the sum mean it's in plain units: volts, ohms, metres
+}
 const tidyNumbers = (list) => list.some((q) => grade.calculate(clean(q?.calc)) !== null);
 
 const wordly = (title) => new RegExp(`(?<![\\p{L}\\p{N}])${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu");
 const mentions = (text, title) => wordly(title).test(text);
 /** Linked notes as .md files: one for each note and one that lists them all. [{ name, text }], the list first. */
 function noteFiles(item) {
-  const nameOf = (t) => t.replace(/[<>:"/\\|?*#^[\]\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100).replace(/[. ]+$/, "") || "Note";
+  const nameOf = (t) => t.replace(/[<>:"/\\|?*#^[\]\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100).replace(/[. ]+$/, "").replace(/^(con|prn|aux|nul|com\d|lpt\d)$/i, "$1 note") || "Note"; // names Windows keeps for itself
   const used = new Set([`all notes - ${nameOf(item.title)}`.toLowerCase()]);
   const names = new Map(item.data.notes.map((n) => { let name = nameOf(n.title); for (let i = 2; used.has(name.toLowerCase()); i++) name = `${nameOf(n.title)} ${i}`; used.add(name.toLowerCase()); return [n.title, name]; }));
   const link = (t, shown = t) => (names.get(t) === shown ? `[[${shown}]]` : `[[${names.get(t)}|${shown}]]`);
@@ -269,7 +279,8 @@ function createStudio({ dir, ask, context }) {
         ...(schema ? { schema } : {}),
       });
       if (k.parts) {
-        const parts = k.parts(n, /=/.test(files) && /\d/.test(files)); // no formulas, no calculation problems
+        const words = found.files.map((f) => f.text).join("\n");
+        const parts = k.parts(n, /=/.test(words) && /\d/.test(words)); // no formulas, no calculation problems
         const got = {};
         for (const [at, part] of parts.entries()) {
           onProgress({ step: "writing", part: at + 1, parts: parts.length });

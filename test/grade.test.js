@@ -45,6 +45,10 @@ test("the same amount in another unit is the same answer", () => {
   ok("50%", 0.5, "");
   ok("25 kg*m/s^2", 25, "N");
   ok("9.81 m/s²", 9.81, "m/s^2");
+  ok("4186 J/(kg·K)", 4186, "J/(kg*K)");
+  ok("0.6 W/(m*K)", 0.6, "W/(m·K)");
+  ok("5 V (peak)", 5, "V");
+  ok("10^-6 F", 1, "μF");
 });
 test("a wrong answer says what kind of mistake it looks like", () => {
   const why = (given, value, unit) => g.same(given, { value, unit });

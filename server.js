@@ -991,6 +991,7 @@ async function handleApi(req, res, url) {
   };
   if (p === "/api/today" && req.method === "GET") return send(res, 200, await today.view());
   if (p === "/api/exam/finish" && req.method === "POST") { const body = await readBody(req); return working((o) => exams.finish(body, o)); }
+  if (p === "/api/exam/draft" && req.method === "POST") return send(res, 200, await exams.draft(await readBody(req)));
   if (p === "/api/exam/mark" && req.method === "POST") return send(res, 200, await exams.mark(await readBody(req)));
   if (p === "/api/tutor/plan" && req.method === "POST") { const body = await readBody(req); return working((o) => tutor.plan({ ...body, course: String(body.course || "") }, o)); }
   if (p === "/api/tutor/check" && req.method === "POST") { const body = await readBody(req); return working((o) => tutor.check(body, o)); }
