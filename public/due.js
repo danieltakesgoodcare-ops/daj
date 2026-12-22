@@ -36,7 +36,7 @@
     const due = Object.values(r.byCourse).reduce((a, b) => a + b, 0);
     const b = $("openDue");
     b.classList.toggle("hidden", !r.total);
-    b.innerHTML = due ? `🃏 Flashcards due <span class="due-count">${due}</span>` : "🃏 Flashcards: done for now";
+    b.innerHTML = `<span aria-hidden="true">🃏</span>Flashcards${due ? ` <span class="due-count">${due}</span>` : ` <span class="nav-more">done for now</span>`}`;
     if (changed) window.dajStudio?.redraw?.(); // only then, so a box you're typing in isn't redrawn
   }
   /** The line on a class page's Studio. */
@@ -63,7 +63,7 @@
       box.innerHTML = `<div class="card-done"><p><b>${d.done ? `Done for now: ${d.done} answer${d.done === 1 ? "" : "s"}.` : "Nothing is due right now."}</b></p><p class="hint">${d.next ? `The next card comes back ${esc(when(d.next))}.` : "Make flashcards or a quiz in a class's Studio. Cards you study there, and quiz questions you miss, come back here just before you'd forget them."}</p><div class="study-buttons"><button type="button" class="btn btn-primary" data-due="close">Close</button></div></div>`;
       return box.querySelector("button").focus();
     }
-    box.innerHTML = `${warn}<p class="hint">${d.queue.length} to go · ${esc(courseLabel(c.course))} · ${esc(c.title)}${c.from === "quiz" ? " (a quiz question you missed)" : ""}</p>
+    box.innerHTML = `${warn}<p class="hint">${d.queue.length} to go · ${esc(courseLabel(c.course))} · ${esc(c.title)}${c.from === "quiz" ? " (a quiz question you missed)" : c.from === "exam" ? " (an exam question you missed)" : ""}</p>
       <button type="button" class="flip ${d.back ? "back" : ""}" data-due="flip" aria-live="polite"><span class="flip-side">${d.back ? "Answer" : "Question"}</span><span class="flip-text">${esc(d.back ? c.back : c.front)}</span></button>
       <div class="study-buttons grades">${d.back ? buttons(c.next) : `<button type="button" class="btn btn-primary" data-due="flip">Show answer</button>`}</div>
       ${d.back ? `<p class="hint">How well did you know it? DAJ brings the card back after the time on the button.</p>` : `<p class="hint">Say or write the answer first, then press space to check.</p>`}`;

@@ -9,6 +9,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
+const { pipeline } = require("node:stream/promises");
 const { spawn: realSpawn, execFile } = require("node:child_process");
 
 const REPO = "danieltakesgoodcare-ops/daj";
@@ -78,9 +79,7 @@ function createUpdater({ current, engines, appDir, dataDir, platform, exe, pid =
       const res = await fetch(zipAsset.browser_download_url, { headers: { "User-Agent": "DAJ-updater" } });
       if (!res.ok || !res.body) throw new Error(`The download stopped (${res.status}).`);
       const part = `${zip}.part`;
-      const out = fs.createWriteStream(part);
-      for await (const chunk of res.body) if (!out.write(chunk)) await new Promise((r) => out.once("drain", r));
-      await new Promise((resolve, reject) => out.end((err) => (err ? reject(err) : resolve())));
+      await pipeline(res.body, fs.createWriteStream(part)); // a full disk is an error to show, not a crash
       if ((await sha256(part)) !== pkg.sha256) { await fsp.rm(part, { force: true }); throw new Error("The download didn't match its checksum, so DAJ threw it away."); }
       await fsp.rename(part, zip);
       await fsp.rm(next, { recursive: true, force: true });

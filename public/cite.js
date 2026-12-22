@@ -129,6 +129,19 @@
     return claim.not ? any((p) => p.not) : !strong.some((p) => p.not);
   }
 
+  // Words about asking, not about the subject.
+  const ASKING = new Set("explain tell show help please turn work works working find finds make give question answer answers understand simple simply quick quickly difference compare describe define definition example examples step steps solve calculate list write summarize summary class notes note file files lecture professor teacher exam test quiz homework assignment week chapter page topic about like really mean means happen happens need want know think look going thing things something anything maybe good best better first last next right wrong actually still again much many short long only years year today tomorrow".split(" "));
+  /** The question's own subject words that are nowhere in the files' text, so an AI can be told instead of guessing that they are covered. */
+  function missing(question, texts) {
+    const have = new Set(texts.flatMap((t) => [...read(t).terms]));
+    const out = new Map();
+    for (const [word] of String(question).slice(0, 2000).matchAll(/\p{L}[\p{L}\d]{3,}/gu)) {
+      const low = word.toLowerCase();
+      if (!STOP.has(low) && !ASKING.has(low) && !have.has(stem(low)) && ![...have].some((h) => h.length > 4 && (low.startsWith(h) || h.startsWith(stem(low))))) out.set(stem(low), word);
+    }
+    return [...out.values()].slice(0, 8);
+  }
+
   /** Where each sentence of a line ends. */
   function sentences(text) {
     const out = [];
@@ -147,7 +160,7 @@
     for (const r of runs) {
       const end = at + r.text.length;
       const here = marks.filter((m) => m.at > at && m.at <= end);
-      if (!here.length || r.code || r.href) out.push(r, ...here.map((m) => ({ text: `${OPEN}${m.n}${SHUT}` })));
+      if (!here.length || r.code || r.href || r.math) out.push(r, ...here.map((m) => ({ text: `${OPEN}${m.n}${SHUT}` })));
       else {
         let from = 0;
         for (const m of here) { out.push({ ...r, text: r.text.slice(from, m.at - at) }, { text: `${OPEN}${m.n}${SHUT}` }); from = m.at - at; }
@@ -233,7 +246,7 @@
     return before ? Number(before[1]) : 0;
   }
 
-  const api = { cite, match: (sentence, files) => match(sentence, prepare(files)), fill, locate, onPage, scanPage };
+  const api = { cite, missing, match: (sentence, files) => match(sentence, prepare(files)), fill, locate, onPage, scanPage };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.dajCite = api;
 })(typeof window === "object" ? window : globalThis);

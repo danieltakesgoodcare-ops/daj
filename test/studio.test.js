@@ -3,7 +3,7 @@ const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { createStudio, tidy, asMarkdown, KINDS } = require("../studio");
+const { createStudio, tidy, asMarkdown, noteFiles, KINDS } = require("../studio");
 const { plainMath } = require("../public/markdown");
 
 test("a quiz keeps one right answer, drops repeated choices, and mixes their order", () => {
@@ -56,7 +56,26 @@ test("the Studio reads class files, retries a broken answer once, and keeps what
 
 test("every tool that fills in a form asks for a valid one", () => {
   for (const [kind, k] of Object.entries(KINDS)) for (const n of [0, 1, 2]) {
-    assert.ok(k.ask(n, {}).length > 50, kind);
-    if (k.form) assert.equal(k.form(n).type, "object");
+    for (const part of k.parts ? k.parts(n) : [{ ask: k.ask(n, {}), form: k.form?.(n) }]) {
+      assert.ok(part.ask.length > 50, kind);
+      if (part.form) assert.equal(part.form.type, "object");
+    }
   }
+});
+
+test("linked notes only link to notes that exist, and save as files whose links work", () => {
+  const d = tidy("wiki", { title: "RC: filters", notes: [
+    { title: "Cutoff frequency", note: "Where the gain is down 3 dB. It depends on the [[Time constant]].", links: ["Bode plot", "Nowhere"], file: 1 },
+    { title: "Time constant", note: "R times C.", links: ["cutoff FREQUENCY", "Time constant"], file: 9 },
+    { title: "Bode plot?", note: "Gain against frequency.", links: [], file: 1 },
+    { title: "time constant", note: "Again.", links: [] }] });
+  assert.deepEqual(d.notes.map((n) => [n.title, n.links]), [["Cutoff frequency", ["Time constant"]], ["Time constant", ["Cutoff frequency"]], ["Bode plot?", []]]);
+  const files = noteFiles({ title: d.title, course: "EEE-1", createdAt: 0, sources: [{ name: "week 4.pdf" }], data: d });
+  assert.deepEqual(files.map((f) => f.name), ["All notes - RC filters.md", "Cutoff frequency.md", "Time constant.md", "Bode plot.md"]);
+  assert.match(files[0].text, /- \[\[Bode plot\|Bode plot\?\]\]/);
+  assert.match(files[1].text, /source: "week 4\.pdf"[\s\S]*depends on the \[\[Time constant\]\]\./);
+  assert.match(files[2].text, /Related: \[\[Cutoff frequency\]\]/);
+  const names = new Set(files.map((f) => f.name.replace(/\.md$/, "")));
+  for (const f of files) for (const m of f.text.matchAll(/\[\[([^\]|]+)/g)) assert.ok(names.has(m[1]), m[1]);
+  assert.equal(tidy("wiki", { notes: [{ title: "One", note: "x" }] }), null);
 });

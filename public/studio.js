@@ -3,11 +3,11 @@
 "use strict";
 
 (() => {
-  const TILES = [["audio", "🎧", "Audio overview"], ["video", "🎬", "Video overview"], ["guide", "📘", "Study guide"], ["cards", "🃏", "Flashcards"], ["quiz", "❓", "Quiz"], ["mindmap", "🧠", "Mind map"], ["slides", "📽️", "Slide deck"], ["infographic", "🖼️", "Infographic"], ["table", "📊", "Data table"], ["report", "📄", "Report"]];
+  const TILES = [["audio", "🎧", "Audio overview"], ["video", "🎬", "Video overview"], ["guide", "📘", "Study guide"], ["cards", "🃏", "Flashcards"], ["quiz", "❓", "Quiz"], ["exam", "🎯", "Practice exam"], ["wiki", "🔗", "Linked notes"], ["mindmap", "🧠", "Mind map"], ["slides", "📽️", "Slide deck"], ["infographic", "🖼️", "Infographic"], ["table", "📊", "Data table"], ["report", "📄", "Report"]];
   const ICON = Object.fromEntries(TILES.map(([k, i]) => [k, i]));
-  const SAVES = { cards: [".csv", ".docx", ".pdf"], quiz: [".docx", ".pdf"], mindmap: [".png", ".docx"], slides: [".pptx", ".pdf"], video: ["video", ".pptx"], infographic: [".png", ".docx"], table: [".xlsx", ".csv", ".docx"], report: [".docx", ".pdf", ".md"] };
+  const SAVES = { cards: [".csv", ".docx", ".pdf"], quiz: [".docx", ".pdf"], exam: [".docx", ".pdf"], wiki: ["notes", ".docx", ".pdf"], mindmap: [".png", ".docx"], slides: [".pptx", ".pdf"], video: ["video", ".pptx"], infographic: [".png", ".docx"], table: [".xlsx", ".csv", ".docx"], report: [".docx", ".pdf", ".md"] };
   const s = { course: "", items: [], reports: {}, formats: new Set(), topic: "", size: "1", report: false, job: null, note: "", item: null, speak: false, film: null };
-  api("/api/make").then((r) => { s.formats = new Set([...r.formats, ".png", "video"]); }, () => {});
+  api("/api/make").then((r) => { s.formats = new Set([...r.formats, ".png", "video", "notes"]); }, () => {});
   api("/api/voice").then((r) => { s.speak = !!r.speak; }, () => {});
 
   // ---------- the class page ----------
@@ -20,7 +20,7 @@
       ${s.job ? `<p class="studio-status" role="status"><span data-status="job">${esc(s.job.text)}</span><button type="button" class="btn btn-ghost sm" data-studio-stop>Stop</button></p>` : ""}
       ${s.film ? `<p class="studio-status" role="status"><span data-status="film">${esc(s.film.text)}</span><button type="button" class="btn btn-ghost sm" data-film-stop>Stop</button></p>` : ""}
       ${s.note ? `<p class="hint" role="alert">⚠️ ${esc(s.note)}</p>` : ""}
-      ${s.items.length ? `<ul class="file-list studio-items">${s.items.map((i) => `<li><button type="button" data-studio-open="${i.id}" title="${esc(i.label)}, made ${new Date(i.createdAt).toLocaleString()}"><span>${ICON[i.kind]} ${esc(i.title)}</span><span class="sz">${esc(i.label)}</span></button></li>`).join("")}</ul>` : `<p class="hint">Made from ${esc(courseLabel(s.course))}'s files by the AI on this computer. Leave the topic empty to cover everything.</p>`}`;
+      ${s.items.length ? `<ul class="file-list studio-items">${s.items.map((i) => `<li><button type="button" data-studio-open="${i.id}" title="${esc(i.label)}, made ${new Date(i.createdAt).toLocaleString()}"><span>${ICON[i.kind]} ${esc(i.title)}</span><span class="sz">${i.score !== undefined ? `<b>${i.score}%</b> ` : ""}${esc(i.label)}</span></button></li>`).join("")}</ul>` : `<p class="hint">Made from ${esc(courseLabel(s.course))}'s files by the AI on this computer. Leave the topic empty to cover everything.</p>`}`;
   }
   function draw() {
     const box = $("studioPanel");
@@ -57,17 +57,19 @@
     if (!model) { s.note = "Pick a model at the top first."; return draw(); }
     const label = TILES.find(([k]) => k === kind)[2].toLowerCase();
     const stop = new AbortController();
-    s.job = { text: `Making ${/^(flash)/.test(label) ? "" : /^[aeiou]/.test(label) ? "an " : "a "}${label}: reading your files…`, stop };
+    s.job = { text: `Making ${/^(flash|linked)/.test(label) ? "" : /^[aeiou]/.test(label) ? "an " : "a "}${label}: reading your files…`, stop };
     s.note = "";
     s.report = false;
     draw();
     const began = Date.now();
     let writing = null;
+    let part = "";
     try {
       const item = await streamLines("/api/studio/make", { course, kind, topic: s.topic, size: Number(s.size), model, ...extra }, (v) => {
         if (v.step === "files" && v.total) s.job.text = `Reading your files (${v.done} of ${v.total})…`;
+        if (v.part) part = ` (part ${v.part} of ${v.parts})`;
         if (v.step === "writing" && !writing) {
-          const tell = () => { if (s.job) { s.job.text = `Writing the ${label}… ${Math.round((Date.now() - began) / 1000)} s`; tick("job"); } };
+          const tell = () => { if (s.job) { s.job.text = `Writing the ${label}${part}… ${Math.round((Date.now() - began) / 1000)} s`; tick("job"); } };
           writing = setInterval(tell, 1000);
           tell();
         }
@@ -353,7 +355,7 @@
     s.item = item;
     $("studioTitle").textContent = item.title;
     $("studioNote").textContent = s.film && item.kind === "video" ? s.film.text : "";
-    $("studioSaves").innerHTML = SAVES[item.kind].filter((f) => s.formats.has(f) && (f !== "video" || s.speak)).map((f) => `<button type="button" class="btn btn-outline sm" data-studio-save="${f}">${f === "video" ? "🎬 Make the video file" : `Save as ${f === ".png" ? "picture" : esc(window.dajMake.nameOf(f))}`}</button>`).join("");
+    $("studioSaves").innerHTML = SAVES[item.kind].filter((f) => s.formats.has(f) && (f !== "video" || s.speak)).map((f) => `<button type="button" class="btn btn-outline sm" data-studio-save="${f}">${f === "video" ? "🎬 Make the video file" : f === "notes" ? "Save as linked files (Obsidian opens them too)" : `Save as ${f === ".png" ? "picture" : esc(window.dajMake.nameOf(f))}`}</button>`).join("");
     $("studioSources").innerHTML = `Made from ${item.sources.map((f) => `<button type="button" class="lec-link" data-source="${esc(f.path)}" data-place="${esc(f.place)}">${esc(f.name)}</button>`).join(", ")}. The AI can be wrong, so check anything important against your files.`;
     drawSaved();
     keys = null;
@@ -429,6 +431,40 @@
       keys = (k) => { const i = "abcd".indexOf(k.toLowerCase()); if (k.length === 1 && i >= 0) { choose(i); return true; } return false; };
       show();
     },
+    wiki(box, d, item) {
+      let at = 0;
+      const trail = [];
+      const index = new Map(d.notes.map((n, i) => [n.title, i]));
+      const back = d.notes.map((n) => d.notes.filter((o) => o.links.includes(n.title)).map((o) => index.get(o.title)));
+      const chip = (i) => `<button type="button" class="file-tag" data-note="${i}">${esc(d.notes[i].title)}</button>`;
+      const spots = wikiSpots(d, index);
+      const picture = () => `<svg viewBox="0 0 600 420" role="group" aria-label="How the notes link together">${d.notes.flatMap((n, i) => n.links.map((l) => index.get(l)).filter((j) => j > i || !d.notes[j].links.includes(n.title)).map((j) => `<line x1="${spots[i].x}" y1="${spots[i].y}" x2="${spots[j].x}" y2="${spots[j].y}" class="${i === at || j === at ? "on" : ""}"/>`)).join("")}${d.notes.map((n, i) => `<g data-note="${i}" class="${i === at ? "on" : ""}" role="button" aria-label="${esc(n.title)}"><circle cx="${spots[i].x}" cy="${spots[i].y}" r="${6 + Math.min(8, back[i].length * 1.6)}"/><text x="${spots[i].x}" y="${spots[i].y + 24 + Math.min(8, back[i].length)}" text-anchor="middle">${esc(n.title)}</text></g>`).join("")}</svg>`;
+      /** The note's words, with other notes' titles as links. Longest first, so "RC filter gain" wins over "gain". */
+      const linked = (n) => {
+        let html = esc(n.text);
+        const held = [];
+        for (const t of [...n.links].sort((a, b) => b.length - a.length)) html = html.replace(new RegExp(`(?<![\\p{L}\\p{N}&])${esc(t).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu"), (shown) => { held.push(`<button type="button" class="lec-link" data-note="${index.get(t)}">${shown}</button>`); return `\uE000${held.length - 1}\uE001`; });
+        return html.replace(/\uE000(\d+)\uE001/g, (all, i) => held[i]);
+      };
+      const show = () => {
+        const n = d.notes[at];
+        const from = item.sources[n.file - 1];
+        box.innerHTML = `<div class="wiki-view"><article><p class="hint">${trail.length ? `<button type="button" class="lec-link" data-do="back">← ${esc(d.notes[trail.at(-1)].title)}</button>` : `${d.notes.length} notes`}</p><h3 tabindex="-1">${esc(n.title)}</h3><p class="wiki-text">${linked(n)}</p>
+          ${n.links.length ? `<h4>Leads to</h4><p>${n.links.map((l) => chip(index.get(l))).join(" ")}</p>` : ""}${back[at].length ? `<h4>Comes up in</h4><p>${back[at].map(chip).join(" ")}</p>` : ""}
+          <div class="study-buttons"><button type="button" class="btn btn-outline sm" data-do="ask">Ask about this</button>${from ? `<button type="button" class="btn btn-ghost sm" data-do="file">Open ${esc(from.name)}</button>` : ""}</div></article><div class="wiki-map">${picture()}</div></div>`;
+      };
+      const go = (i, keep = true) => { if (i === at) return; if (keep) trail.push(at); at = i; show(); box.querySelector("h3").focus(); };
+      box.onclick = (e) => {
+        const note = e.target.closest("[data-note]")?.dataset.note;
+        if (note !== undefined) return go(Number(note));
+        const a = e.target.closest("[data-do]")?.dataset.do;
+        if (a === "back") go(trail.pop(), false);
+        if (a === "ask") ask(`Explain "${d.notes[at].title}" using my class files, and how it connects to ${d.notes[at].links.join(", ") || "the rest of the class"}.`);
+        if (a === "file") { const f = item.sources[d.notes[at].file - 1]; $("studioDialog").close(); previewFile(f.path, false, f.place); }
+      };
+      show();
+    },
+    exam(box, d, item) { window.dajExam(box, d, item, { note: viewerNote, ask, model: localModel, setKeys: (fn) => { keys = fn; }, restart: (topic) => { $("studioDialog").close(); start(item.course, "exam", topic, "0"); } }); },
     mindmap(box, d) {
       const closed = new Set(d.branches.flatMap((b) => b.items.flatMap((i) => i.details)).length > 8 ? d.branches.flatMap((b, i) => b.items.map((_, j) => `${i}.${j}`)) : []);
       let picked = "";
@@ -457,6 +493,22 @@
     slides: (box, d, item) => slideshow(box, d, item),
     video: (box, d, item) => slideshow(box, d, item),
   };
+  /** Places for the linked notes: they push apart, and links pull them together. The same notes always land in the same places. */
+  function wikiSpots(d, index) {
+    const p = d.notes.map((_, i) => ({ x: 300 + 150 * Math.cos(i * 2.4), y: 210 + 110 * Math.sin(i * 2.4) }));
+    const pairs = d.notes.flatMap((n, i) => n.links.map((l) => [i, index.get(l)]));
+    for (let round = 0; round < 300; round++) {
+      const calm = 1 - round / 300;
+      const push = p.map(() => ({ x: 0, y: 0 }));
+      for (let i = 0; i < p.length; i++) for (let j = 0; j < i; j++) { const dx = p[i].x - p[j].x || 0.1, dy = (p[i].y - p[j].y || 0.1) * 1.5, f = 1400 / (dx * dx + dy * dy); push[i].x += dx * f; push[i].y += dy * f; push[j].x -= dx * f; push[j].y -= dy * f; }
+      for (const [i, j] of pairs) { const dx = (p[j].x - p[i].x) * 0.035, dy = (p[j].y - p[i].y) * 0.035; push[i].x += dx; push[i].y += dy; push[j].x -= dx; push[j].y -= dy; }
+      p.forEach((s, i) => { const c = (v) => Math.max(-14, Math.min(14, v)) * calm; s.x += c(push[i].x + (300 - s.x) * 0.01); s.y += c(push[i].y + (210 - s.y) * 0.02); });
+    }
+    // Stretch the result to fill the picture, with room for the names.
+    const fit = (k, from, to) => { const all = p.map((s) => s[k]); const [low, high] = [Math.min(...all), Math.max(...all)]; return (v) => Math.round(from + ((v - low) / (high - low || 1)) * (to - from)); };
+    const [fx, fy] = [fit("x", 65, 535), fit("y", 24, 378)];
+    return p.map((s) => ({ x: fx(s.x), y: fy(s.y) }));
+  }
   function slideshow(box, d, item) {
     let at = 0;
     box.innerHTML = `<canvas class="slide" role="img" tabindex="0"></canvas><div class="slide-bar"><button type="button" class="btn btn-outline sm" data-do="prev">Back</button><span class="hint" data-count></span><button type="button" class="btn btn-outline sm" data-do="next">Next</button>${s.speak ? '<button type="button" class="btn btn-primary sm" data-do="play">▶ Play with voice</button>' : ""}</div><p class="slide-notes"></p>`;
@@ -502,7 +554,7 @@
   $("studioDialog").addEventListener("close", () => { if ($("studioDialog").open) return; /* already showing the next one */ stopPlaying(); keys = null; const box = $("studioBody"); box.onclick = box.onkeydown = null; box.replaceChildren(); s.item = null; });
   $("studioClose").addEventListener("click", () => $("studioDialog").close());
   $("studioRemove").addEventListener("click", async () => {
-    if (!s.item || !confirm(`Delete "${s.item.title}" from the Studio? Files you saved from it stay where they are${/^(cards|quiz)$/.test(s.item.kind) ? ", and its cards leave Flashcards due" : ""}.`)) return;
+    if (!s.item || !confirm(`Delete "${s.item.title}" from the Studio? Files you saved from it stay where they are${/^(cards|quiz|exam)$/.test(s.item.kind) ? ", and its cards leave Flashcards due" : ""}.`)) return;
     await api("/api/studio/remove", { method: "POST", body: JSON.stringify({ id: s.item.id }) }).catch((e) => alert(e.message));
     $("studioDialog").close();
     render(s.course);
@@ -511,5 +563,16 @@
   $("studioSaves").addEventListener("click", (e) => { const f = e.target.closest("[data-studio-save]")?.dataset.studioSave; if (f) saveItem(f); });
   $("studioSources").addEventListener("click", (e) => { const b = e.target.closest("[data-source]"); if (b) { $("studioDialog").close(); previewFile(b.dataset.source, false, b.dataset.place); } });
 
-  window.dajStudio = { render, items: () => s.items, redraw: () => draw() };
+  /** Make something from another screen, such as Today. A practice exam you haven't taken yet is opened instead of making a new one. */
+  async function start(course, kind, topic = "", size = "1") {
+    if (s.course !== course) Object.assign(s, { course, items: [], note: "", report: false });
+    Object.assign(s, { topic, size });
+    if (kind === "exam") {
+      const r = await api(`/api/studio?course=${encodeURIComponent(course)}`).catch(() => ({ items: [] }));
+      const ready = r.items.find((i) => i.kind === "exam" && i.score === undefined && (i.topic || "").toLowerCase() === topic.toLowerCase() && Date.now() - i.createdAt < 14 * 86400000);
+      if (ready) return open(ready.id);
+    }
+    return make(kind);
+  }
+  window.dajStudio = { start, open: (id, course) => { if (course && s.course !== course) Object.assign(s, { course, items: [], note: "" }); return open(id); }, render, items: () => s.items, redraw: () => draw() };
 })();

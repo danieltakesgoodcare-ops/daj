@@ -12,7 +12,13 @@ const EXCERPT = 6000;
 const MAX_FILES = 3000;
 
 const fold = (w) => w.replace(/^(.{2,}[^aeiouy])ies$/, "$1y").replace(/(ss|sh|ch|x)es$/, "$1").replace(/([^s]{3})s$/, "$1");
-const terms = (text) => (String(text).toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || []).map(fold);
+// "Lab 3", "lab3" and "Lab_03" are one term, so a question about lab 3 finds lab 3 and not lab 4.
+const NUMBERED = /(?<!\p{L})(topic|lab|week|homework|hw|chapter|ch|assignment|project|module|unit|lecture|quiz|exam|test|worksheet|problem|section)[\s_#-]*0*(\d{1,3})(?!\d)/gu;
+const FULL = { hw: "homework", ch: "chapter" };
+const terms = (text) => {
+  const low = String(text).toLowerCase();
+  return [...(low.match(/[\p{L}\p{N}]{2,}/gu) || []).map(fold), ...[...low.matchAll(NUMBERED)].map((m) => `${FULL[m[1]] || m[1]} ${m[2]}`)];
+};
 const queryTerms = (query) => {
   const all = [...new Set(terms(query))];
   const useful = all.filter((w) => !SHORT.has(w) && !COMMON.has(w));

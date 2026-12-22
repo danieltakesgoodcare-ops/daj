@@ -5,6 +5,7 @@ const fsp = require("fs/promises");
 const path = require("path");
 const crypto = require("crypto");
 const { plainMath } = require("./public/markdown");
+const grade = require("./public/grade");
 
 const bad = (message, status = 400) => Object.assign(new Error(message), { status });
 const text = (description, max = 400) => ({ type: "string", maxLength: max, description });
@@ -32,10 +33,28 @@ const KINDS = {
     ask: (n) => `Write a practice quiz of ${[5, 10, 15][n]} multiple-choice questions, mixing easy and hard. Each has four choices, and exactly one is right. The wrong ones are believable mistakes. First write "why": one or two sentences that explain the right answer from the files, with any calculation. Then write "right": the right choice, and "wrong": three wrong choices.`,
     form: (n) => form({ title: text("a short title", 80), questions: list(form({ question: text("the question", 400), why: text("why the right answer is right", 400), right: text("the right choice", 200), wrong: list(text("a wrong choice", 200), 3, 3) }), [4, 8, 12][n], [5, 10, 15][n]) }),
   },
+  // Three kinds of question, each asked for by itself so a small AI gets them right. See exams.js for taking and marking one.
+  exam: {
+    label: "Practice exam",
+    parts: (n, math = true) => [
+      { key: "choice", ask: `Write ${[3, 6, 9][n]} multiple-choice exam questions that test understanding, not just memory. "topic" is the main idea it tests, in 1 to 4 words. Exactly one choice is right, and the wrong ones are believable mistakes. First write "why": one or two sentences that explain the right answer. Then "right" and three "wrong" choices.`,
+        form: form({ title: text("a short title for the whole exam", 80), choice: list(form({ topic: text("1 to 4 words", 50), question: text("the question", 500), why: text("why the right answer is right", 400), right: text("the right choice", 200), wrong: list(text("a wrong choice", 200), 3, 3) }), [2, 4, 7][n], [3, 6, 9][n]) }) },
+      { key: "number", ask: `Write ${[2, 3, 5][n]} calculation problems like the ones an exam on these files would have. Change the numbers from any example in the files. "topic" is the main idea it tests, in 1 to 4 words. "question" gives every value needed, with units, and says which unit to answer in. "why" is the method in one or two sentences with the formula. "calc" is only the sum that gives the answer, with the numbers put in, such as 1/(2*pi*10e3*10e-9). Use only numbers, + - * / ^ ( ), sqrt, sin, cos, tan, ln, log10, exp and pi there, no letters or units, and write angles in degrees like sin(30 deg). "answer" is the number it comes to and "unit" is its unit.`,
+        form: form({ number: list(form({ topic: text("1 to 4 words", 50), question: text("the problem, with every value and unit", 600), why: text("the method and formula", 400), calc: text("only the sum, with numbers", 200), answer: text("the number", 30), unit: text("the unit, or empty", 20) }), 1, [2, 3, 5][n]) }) },
+      { key: "short", ask: `Write ${[1, 2, 3][n]} short-answer exam questions that ask the student to explain something in two to four sentences. "topic" is the main idea it tests, in 1 to 4 words. "points" are the 2 to 4 separate facts a full answer must have, each a short sentence. "why" is a model answer in two to four sentences.`,
+        form: form({ short: list(form({ topic: text("1 to 4 words", 50), question: text("the question", 400), points: list(text("one fact the answer needs", 200), 2, 4), why: text("a model answer", 700) }), 1, [1, 2, 3][n]) }) },
+    ].filter((p) => math || p.key !== "number"),
+  },
   mindmap: {
     label: "Mind map",
     ask: (n) => `Make a mind map. The title is the main subject. Give it ${[4, 5, 7][n]} branches, each with ${[2, 3, 4][n]} or more points, and add details under a point where the files have them. Labels are 1 to 6 words. "note" is one sentence that explains the branch or point.`,
     form: (n) => form({ title: text("the main subject", 60), branches: list(form({ label: text("1 to 6 words", 60), note: text("one sentence", 220), items: list(form({ label: text("1 to 6 words", 60), note: text("one sentence", 220), details: list(text("1 to 8 words", 70), 0, 4) }), 2, [3, 5, 6][n]) }), 3, [4, 6, 8][n]) }),
+  },
+  // Short notes that point at each other, like a second brain. They save as plain .md files with [[links]], which Obsidian opens too.
+  wiki: {
+    label: "Linked notes",
+    ask: (n) => `Write ${[8, 13, 20][n]} short notes that link to each other, like a personal wiki. Each note is about one idea, term, formula or part. "title" is its name in 1 to 5 words. "note" explains it in 2 to 4 sentences that make sense alone, with its formula if it has one, and uses the exact titles of other notes where they come up. "links" are the titles of 1 to 4 other notes in this set it depends on or leads to. "file" is the number of the file it came from. No two notes are about the same idea.`,
+    form: (n) => form({ title: text("the main subject", 60), notes: list(form({ title: text("1 to 5 words", 60), note: text("2 to 4 sentences", 700), links: list(text("the title of another note", 60), 1, 4), file: { type: "integer" } }), [5, 9, 14][n], [8, 13, 20][n]) }),
   },
   slides: {
     label: "Slide deck",
@@ -97,9 +116,34 @@ function tidy(kind, d, shuffle = Math.random) {
     });
     return questions.length ? { title, questions } : null;
   }
+  if (kind === "exam") {
+    const seen = new Set();
+    const fresh = (q) => { const k = clean(q?.question).toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true; };
+    const topic = (q) => clean(q.topic, 60).replace(/[.:]+$/, "") || "Other";
+    const choice = (tidy("quiz", { questions: d.choice }, shuffle)?.questions || []).map((q) => ({ type: "choice", topic: topic((d.choice || []).find((x) => clean(x?.question) === q.question) || {}), ...q, worth: 1 })).filter(fresh);
+    const number = all(d.number, (q) => {
+      const unit = clean(q?.unit, 24).replace(/^(none|n\/a|unitless|dimensionless)$/i, "");
+      const value = clean(q?.question) ? answerOf(clean(q.question), clean(q.calc), clean(q.answer), unit) : null;
+      if (value === null) return null;
+      return { type: "number", topic: topic(q), question: clean(q.question), why: clean(q.why), calc: clean(q.calc), value, unit, worth: 2 };
+    }).filter(fresh);
+    const short = all(d.short, (q) => {
+      const points = all(q?.points, (p) => clean(p, 260)).slice(0, 4);
+      return clean(q?.question) && points.length ? { type: "short", topic: topic(q), question: clean(q.question), points, why: clean(q.why), worth: 2 } : null;
+    }).filter(fresh);
+    const questions = [...choice, ...number, ...short];
+    return questions.length >= 3 ? { title, questions } : null;
+  }
   if (kind === "mindmap") {
     const branches = all(d.branches, (b) => clean(b?.label) && { label: clean(b.label, 80), note: clean(b.note, 300), items: all(b.items, (i) => clean(i?.label) && { label: clean(i.label, 80), note: clean(i.note, 300), details: all(i.details, (x) => clean(x, 90)) }) });
     return title && branches.length ? { title, branches } : null;
+  }
+  if (kind === "wiki") {
+    const seen = new Set();
+    const notes = all(d.notes, (n) => { const t = clean(n?.title, 80).replace(/[[\]|#^]/g, " ").trim(); const text = clean(n?.note, 1200).replace(/\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/g, "$1"); if (!t || !text || seen.has(t.toLowerCase())) return null; seen.add(t.toLowerCase()); return { title: t, text, wants: all(n.links, (l) => clean(l, 80).toLowerCase()), file: Number(n.file) || 0 }; });
+    // A link has to lead somewhere. Titles that come up in a note's own words are linked too, even if the AI forgot.
+    for (const n of notes) { n.links = notes.filter((o) => o !== n && (n.wants.includes(o.title.toLowerCase()) || mentions(n.text, o.title))).map((o) => o.title); delete n.wants; }
+    return notes.length >= 3 ? { title: title || notes[0].title, notes } : null;
   }
   if (kind === "slides" || kind === "video") {
     const slides = all(d.slides, (s) => clean(s?.title) && { title: clean(s.title, 90), bullets: all(s.bullets, (b) => clean(b, 200).replace(/^[-•*]\s*/, "")), notes: clean(s.notes, 1500) });
@@ -124,6 +168,45 @@ function tidy(kind, d, shuffle = Math.random) {
   return null;
 }
 
+/**
+ * The answer to a calculation problem, worked out by DAJ from the AI's sum. Small AIs set a problem up well but get the arithmetic wrong,
+ * so their own answer only has to agree when DAJ can't tell that the sum belongs to the question. Null leaves the problem out.
+ */
+function answerOf(question, calc, answer, unit) {
+  const value = grade.calculate(calc);
+  if (value === null || grade.misscaled(question, calc, unit)) return null;
+  const said = grade.quantity(answer);
+  if (said) for (let k = -4; k <= 4; k++) { const v = value * 1000 ** k; if (Math.abs(said.value - v) <= Math.abs(v) * 0.05 + 1e-12) return v; } // a sum in hertz, an answer in kilohertz
+  const digits = (n) => String(Number(Number(n).toExponential(6).split("e")[0])); // 22e-9, 22 and 0.022 all start "2.2"
+  const given = new Set((question.replace(/(\d),(?=\d{3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) || []).map(digits));
+  const used = calc.replace(/log10|log2/g, "").match(/\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi) || [];
+  if (!/\de[+-]?\d/i.test(calc) || !used.every((n) => given.has(digits(n)) || /^(1|2|3|4|8|10|20|100|180|360|0\.5|0\.707|9\.81)$/.test(n))) return null;
+  return value / (grade.unit(unit)?.size || 1); // powers of ten in the sum mean it's in plain units: volts, ohms, metres
+}
+const tidyNumbers = (list) => list.some((q) => grade.calculate(clean(q?.calc)) !== null);
+
+const wordly = (title) => new RegExp(`(?<![\\p{L}\\p{N}])${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu");
+const mentions = (text, title) => wordly(title).test(text);
+/** Linked notes as .md files: one for each note and one that lists them all. [{ name, text }], the list first. */
+function noteFiles(item) {
+  const nameOf = (t) => t.replace(/[<>:"/\\|?*#^[\]\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100).replace(/[. ]+$/, "").replace(/^(con|prn|aux|nul|com\d|lpt\d)$/i, "$1 note") || "Note"; // names Windows keeps for itself
+  const used = new Set([`all notes - ${nameOf(item.title)}`.toLowerCase()]);
+  const names = new Map(item.data.notes.map((n) => { let name = nameOf(n.title); for (let i = 2; used.has(name.toLowerCase()); i++) name = `${nameOf(n.title)} ${i}`; used.add(name.toLowerCase()); return [n.title, name]; }));
+  const link = (t, shown = t) => (names.get(t) === shown ? `[[${shown}]]` : `[[${names.get(t)}|${shown}]]`);
+  const top = (more) => `---\nclass: ${JSON.stringify(item.course)}\nmade: ${new Date(item.createdAt).toISOString().slice(0, 10)}\n${more}tags:\n  - daj\n---\n\n`;
+  const home = `All notes - ${nameOf(item.title)}`;
+  return [{ name: `${home}.md`, text: `${top("")}# ${item.title}\n\n${item.data.notes.map((n) => `- ${link(n.title)}`).join("\n")}\n\nMade by DAJ from: ${item.sources.map((s) => s.name).join(", ")}. The AI can be wrong, so check anything important against your files.\n` },
+    ...item.data.notes.map((n) => {
+      const inText = new Set();
+      const held = []; // longest titles first, and never a link inside another link
+      let text = n.text;
+      for (const t of [...n.links].sort((a, b) => b.length - a.length)) text = text.replace(wordly(t), (shown) => { inText.add(t); held.push(link(t, shown)); return `\uE000${held.length - 1}\uE001`; });
+      const rest = n.links.filter((t) => !inText.has(t));
+      const from = item.sources[n.file - 1]?.name;
+      return { name: `${names.get(n.title)}.md`, text: `${top(from ? `source: ${JSON.stringify(from)}\n` : "")}${text.replace(/\uE000(\d+)\uE001/g, (all, i) => held[i])}\n${rest.length ? `\nRelated: ${rest.map((t) => link(t)).join(", ")}\n` : ""}\nBack to [[${home}]]\n` };
+    })];
+}
+
 /** Any item as Markdown, so makers.js can turn it into Word, PowerPoint, Excel or PDF, and packs can share it. */
 function asMarkdown(item) {
   const d = item.data;
@@ -134,7 +217,12 @@ function asMarkdown(item) {
   if (item.kind === "report") return /^\s*#\s/.test(d.text) ? d.text : top + d.text;
   if (item.kind === "cards") return top + table(["Front", "Back"], d.cards.map((c) => [c.front, c.back]));
   if (item.kind === "quiz") return `${top}${d.questions.map((q, i) => `**${i + 1}. ${q.question}**\n\n${q.choices.map((c, n) => `- ${"ABCD"[n]}. ${c}`).join("\n")}`).join("\n\n")}\n\n## Answer key\n\n${d.questions.map((q, i) => `${i + 1}. **${"ABCD"[q.answer]}.** ${q.why}`).join("\n")}`;
+  if (item.kind === "exam") {
+    const key = (q) => (q.type === "choice" ? `**${"ABCD"[q.answer]}.** ${q.why}` : q.type === "number" ? `**${grade.tidyNumber(q.value)}${q.unit ? ` ${q.unit}` : ""}.** ${q.why} (${q.calc})` : q.why);
+    return `${top}${d.questions.map((q, i) => `**${i + 1}. ${q.question}** (${q.worth} point${q.worth === 1 ? "" : "s"})${q.type === "choice" ? `\n\n${q.choices.map((c, n) => `- ${"ABCD"[n]}. ${c}`).join("\n")}` : ""}`).join("\n\n")}\n\n## Answer key\n\n${d.questions.map((q, i) => `${i + 1}. ${key(q)}`).join("\n")}`;
+  }
   if (item.kind === "mindmap") return top + d.branches.map((b) => `## ${b.label}\n\n${b.note ? `${b.note}\n\n` : ""}${b.items.map((i) => `- **${i.label}**${i.note ? `: ${i.note}` : ""}${i.details.map((x) => `\n    - ${x}`).join("")}`).join("\n")}`).join("\n\n");
+  if (item.kind === "wiki") return top + d.notes.map((n) => `## ${n.title}\n\n${n.text}${n.links.length ? `\n\nSee also: ${n.links.join(", ")}` : ""}`).join("\n\n");
   if (item.kind === "slides" || item.kind === "video") return top + d.slides.map((s) => `## ${s.title}\n\n${s.bullets.map((b) => `- ${b}`).join("\n")}${s.notes ? `\n\nNotes: ${s.notes.replace(/\s*\n\s*/g, " ")}` : ""}`).join("\n\n");
   if (item.kind === "infographic") return `${top}${d.subtitle}\n\n${d.stats.map((s) => `- **${s.value}** ${s.label}`).join("\n")}\n\n${d.sections.map((s) => `## ${s.heading}\n\n${s.text}`).join("\n\n")}\n\n> ${d.takeaway}`;
   return top + table(d.columns, d.rows);
@@ -156,16 +244,22 @@ function createStudio({ dir, ask, context }) {
     await fsp.rename(temp, fileOf(item.id));
     return item;
   };
-  const brief = (i) => ({ id: i.id, kind: i.kind, title: i.title, topic: i.topic, course: i.course, createdAt: i.createdAt, label: KINDS[i.kind]?.label || "", saved: i.saved || [] });
+  const brief = (i) => ({ id: i.id, kind: i.kind, title: i.title, topic: i.topic, course: i.course, createdAt: i.createdAt, label: KINDS[i.kind]?.label || "", saved: i.saved || [], ...(i.attempts?.length ? { score: i.attempts.at(-1).percent } : {}) });
   return {
     async list(course) {
       const items = [];
       for (const f of (await fsp.readdir(dir).catch(() => [])).filter((n) => /^[0-9a-f-]{36}\.json$/.test(n))) {
-        try { const i = JSON.parse(await fsp.readFile(path.join(dir, f), "utf8")); if (i.course === course && KINDS[i.kind]) items.push(brief(i)); } catch { /* a half-written one */ }
+        try { const i = JSON.parse(await fsp.readFile(path.join(dir, f), "utf8")); if ((course === null || i.course === course) && KINDS[i.kind]) items.push(brief(i)); } catch { /* a half-written one */ }
       }
       return items.sort((a, b) => b.createdAt - a.createdAt);
     },
-    get,
+    get, save,
+    /** Whole items of one kind in every class, for progress. */
+    async all(kind) {
+      const out = [];
+      for (const b of await this.list(null)) if (b.kind === kind) { const i = await get(b.id).catch(() => null); if (i) out.push(i); }
+      return out;
+    },
     async remove(id) { await fsp.rm(fileOf(id), { force: true }); },
     /** Remember where a file made from this item was saved. */
     async savedAs(id, file) { const item = await get(id); item.saved = [...(item.saved || []).filter((f) => f.path !== file.path), file].slice(-12); return save(item); },
@@ -180,10 +274,28 @@ function createStudio({ dir, ask, context }) {
       if (!found.files.length) throw bad(found.total ? `DAJ found nothing it can read${topic ? ` about "${topic}"` : ""} in these files. Try another topic, or leave it empty.` : "This class has no files DAJ can read yet. Sort some files for it in Organize files first.");
       onProgress({ step: "writing" });
       const files = found.files.map((f, i) => `<file number="${i + 1}" name="${f.name.replace(/"/g, "'")}">\n${f.text}\n</file>`).join("\n\n");
-      const request = {
-        messages: [{ role: "system", content: RULES }, { role: "user", content: `Class: ${courseName || course}\n${topic ? `Topic: ${topic}\n` : ""}\n${files}\n\n${k.ask(n, { style, about: clean(about, 300) })}${topic ? ` Stay on this topic: ${topic}.` : ""}` }],
-        ...(k.form ? { schema: k.form(n) } : {}),
-      };
+      const requestFor = (words, schema) => ({
+        messages: [{ role: "system", content: RULES }, { role: "user", content: `Class: ${courseName || course}\n${topic ? `Topic: ${topic}\n` : ""}\n${files}\n\n${words}${topic ? ` Stay on this topic: ${topic}.` : ""}` }],
+        ...(schema ? { schema } : {}),
+      });
+      if (k.parts) {
+        const words = found.files.map((f) => f.text).join("\n");
+        const parts = k.parts(n, /=/.test(words) && /\d/.test(words)); // no formulas, no calculation problems
+        const got = {};
+        for (const [at, part] of parts.entries()) {
+          onProgress({ step: "writing", part: at + 1, parts: parts.length });
+          for (let attempt = 0; attempt < 2 && !(Array.isArray(got[part.key]) && got[part.key].length); attempt++) {
+            const answer = await ask(requestFor(part.ask, part.form), model, { signal, temperature: attempt ? 0.5 : 0.2 });
+            if (signal?.aborted) throw bad("Stopped.");
+            try { const v = JSON.parse(answer); if (v && typeof v === "object") { got.title ||= v.title; got[part.key] = v[part.key]; } } catch { /* cut short: once more */ }
+            if (part.key === "number" && Array.isArray(got.number) && !tidyNumbers(got.number)) { if (!attempt && got.number.length) got.number = []; else break; } // every sum was unusable: try once more
+          }
+        }
+        const data = tidy(kind, got);
+        if (!data) throw bad("The AI couldn't write enough good questions. Try again, or pick another topic or model.", 502);
+        return save({ id: crypto.randomUUID(), course, kind, title: data.title || topic || k.label, topic, createdAt: Date.now(), model, sources: found.files.map((f) => ({ name: f.name, path: f.path, place: f.place })), data });
+      }
+      const request = requestFor(k.ask(n, { style, about: clean(about, 300) }), k.form?.(n));
       let data = null;
       for (let attempt = 0; attempt < 2 && !data; attempt++) {
         const answer = await ask(request, model, { signal, temperature: attempt ? 0.4 : 0.1 });
@@ -200,4 +312,4 @@ function createStudio({ dir, ask, context }) {
   };
 }
 
-module.exports = { createStudio, KINDS, REPORTS, tidy, asMarkdown };
+module.exports = { createStudio, KINDS, REPORTS, tidy, asMarkdown, noteFiles };

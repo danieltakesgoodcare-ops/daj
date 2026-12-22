@@ -245,6 +245,7 @@
     renderChatList();
     renderPanel();
     renderNote();
+    window.dajToday?.sync();
     if (next) load(next);
   };
   /** Classes and projects for pickers on other screens: [code, label]. */

@@ -99,6 +99,15 @@ test("the right PDF page and the lines on it are found", () => {
   assert.equal(cite.scanPage(scan, "missing"), 0);
 });
 
+test("question words that are nowhere in the files are noticed, and everyday words aren't", () => {
+  const texts = [NOTES, SLIDES];
+  assert.deepEqual(cite.missing("How does a MOSFET turn on?", texts), ["MOSFET"]);
+  assert.deepEqual(cite.missing("What did the professor say about Laplace transforms?", texts), ["Laplace", "transforms"]);
+  assert.deepEqual(cite.missing("Can you explain why columns buckle, with an example?", texts), []);
+  assert.deepEqual(cite.missing("what's the gain of an inverting op amp", texts), []);
+  assert.deepEqual(cite.missing("Is the yielding stress for steels in my notes?", texts), []);
+});
+
 test("a long answer and long files stay quick", () => {
   const long = [{ text: Array.from({ length: 900 }, (_, i) => `Beam number ${i} carries a load of ${i * 3} kN at its midpoint support.`).join("\n") }];
   const answer = Array.from({ length: 80 }, (_, i) => `Beam number ${i} carries a load of ${i * 3} kN at its midpoint support.`).join(" ");

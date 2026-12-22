@@ -1,14 +1,17 @@
-**DAJ 0.3.8: press a number, see where your notes say it.** [▶ Watch the 1-minute video](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
+**DAJ 0.4.0: it tells you what to study, tutors you, and tests you.** [▶ Watch the 1-minute video](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
 
-**New in 0.3.8**
-- **Numbers in answers open the exact spot in your file.** In a class chat, or when you attach a file, a small number follows each sentence DAJ found in your files. Press it, and the file opens beside the chat at that part, marked in yellow. PDFs open on the right page.
-- **The AI can't make a number up.** DAJ adds them itself by comparing words, figures and units, so 250 kPa never points at 250 MPa.
-- **No number means check it.** DAJ didn't find that sentence in the text it read. It may be general knowledge, the AI's own working, or a mistake.
-- It works in chats you already have, with every model, in study guides too.
-- It compares words, not meaning, so it can miss a sentence the AI reworded a lot. On scans it opens the page, without the yellow mark.
+**New in 0.4.0**
+- **🏠 Today:** DAJ opens on what's worth doing now, and why: what's due, tests coming up, flashcards, weak spots and your next class. One press starts it.
+- **🧑‍🏫 Work it out with me:** type, paste or photograph a problem and press the button under the message box. DAJ splits it into small steps and you do each one. Ask for a nudge, a hint or the step itself.
+- **🎯 Practice exam** (in a class's Studio): multiple choice, calculations and written answers from your own files, with a clock if you want one. DAJ marks it, shows your weak topics, and what you miss comes back as flashcards.
+- **DAJ does the arithmetic itself** in exams and the tutor, and checks units: 1.59 kHz and 1591 Hz are the same answer.
+- **🔗 Linked notes** (in a class's Studio): short notes that link to each other, with a map. Save them as files, and Obsidian can open them too. You don't need Obsidian.
+- **🔎 Find anything:** press Ctrl+K to jump to a class, chat, file or tool.
+- **Better answers:** shorter, with the answer first, real typeset formulas, and a plain "Your files don't cover this" when they don't.
+- **An example beside your work** now picks the right number (lab 3, not lab 4), and "help me with my lab 3 report" works too.
+- **Fixed:** a full disk during a download no longer closes DAJ.
+- The AI can still write a bad question or a wrong step, so check anything important against your files. Exams and lessons take one to three minutes to make, or longer without a graphics card.
 - If you have 0.2.10 or newer, this update installs itself when you close DAJ.
-
-**Still new from 0.3.7:** DAJ sorts the notes Notability backs up as PDF, by class. [How to set it up](https://github.com/danieltakesgoodcare-ops/daj#notes-from-squid-notability-google-drive-or-onedrive)
 
 **To install (64-bit Windows 10 or 11, about 6 GB free)**
 1. Download the `DAJ` zip that ends in `windows.zip` below, right-click it, and choose **Extract All**.

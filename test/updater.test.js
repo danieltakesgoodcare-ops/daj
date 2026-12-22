@@ -82,6 +82,14 @@ test("a download that doesn't match its checksum is thrown away", async (t) => {
   assert.deepEqual(fs.readdirSync(path.join(dir, "data", "updates")), []);
 });
 
+test("a download that can't be saved is an error to show, not a crash", async (t) => {
+  const { dir, updater } = setup(t, github());
+  fs.mkdirSync(path.join(dir, "data", "updates", "DAJ-0.3.0-app.zip.part"), { recursive: true }); // stands in for a full disk
+  const v = await updater.check();
+  assert.equal(v.status, "error");
+  assert.equal(updater.install(), false);
+});
+
 test("new AI programs, or a release without update.json, need the full download", async (t) => {
   assert.equal((await setup(t, github({ engines: "electron-2 llama-1" })).updater.check()).status, "full");
   const v = await setup(t, github({ withManifest: false })).updater.check();
