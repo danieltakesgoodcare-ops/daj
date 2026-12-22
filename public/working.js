@@ -15,7 +15,7 @@
     const what = (DOING.exec(t)?.[1] || (SCHOOLWORK.test(asked) ? asked : "")).trim().replace(/\s+(?:right now|now|today|tonight)$/i, "");
     return /^(?:it|that|this|something|stuff|things?)$/i.test(what) ? "" : what;
   }
-  const NUMBERED = /\b(topic|lab|week|homework|hw|chapter|assignment|project|module|unit|worksheet|essay|problem set)[\s_#-]*0*(\d+)/gi;
+  const NUMBERED = /(?<!\p{L})(topic|lab|week|homework|hw|chapter|assignment|project|module|unit|worksheet|essay|problem set)[\s_#-]*0*(\d+)/giu;
   const numbersIn = (text) => [...String(text).matchAll(NUMBERED)].map((m) => [m[1].toLowerCase().replace("hw", "homework"), m[2]]);
   /**
    * The best example of it among the files DAJ found, best first. The same number wins (topic 6 for topic 6) and another number never

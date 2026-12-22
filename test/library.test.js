@@ -99,3 +99,13 @@ test("a whole-class overview reads a little of every file, notes first", async (
   require("node:assert/strict").deepEqual(results.map((r) => r.path.replace(/\\/g, "/")).slice(0, 2).sort(), ["Notes/friction.txt", "Notes/trusses.txt"]);
   require("node:assert/strict").equal(results.length, 3);
 });
+
+test("a question about lab 3 finds lab 3, however its number is written", () => {
+  const { rank } = require("../search");
+  const { equal, ok } = require("node:assert/strict");
+  const docs = (...paths) => paths.map((path) => ({ path, text: "Lab handout: build the circuit and write a report." }));
+  equal(rank("what does lab 3 ask me to build", docs("Lab 1 handout.pdf", "Lab 2 handout.pdf", "Lab_03 handout.pdf", "Lab 13 handout.pdf"))[0].path, "Lab_03 handout.pdf");
+  equal(rank("hw7 help", docs("Homework 1.pdf", "Homework 7.pdf"))[0].path, "Homework 7.pdf");
+  equal(rank("week 6 notes", docs("Week 5/notes.pdf", "Week 6/notes.pdf"))[0].path, "Week 6/notes.pdf");
+  ok(rank("lab handout", docs("Lab 1 handout.pdf")).length); // no number asked for
+});

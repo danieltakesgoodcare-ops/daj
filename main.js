@@ -143,7 +143,7 @@ async function start() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } else if (origin) openWindow(); }); // only the Examples window was left open
   app.on("activate", () => { if (!win && origin) openWindow(); });
   app.on("window-all-closed", () => app.quit());
   app.on("will-quit", () => { stopHelpers(); if (engine) engine.stop(); updater?.install(); }); // a downloaded update goes in once DAJ has closed

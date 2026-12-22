@@ -6,6 +6,7 @@ const fs = require("fs");
 const fsp = require("fs/promises");
 const path = require("path");
 const crypto = require("crypto");
+const { once } = require("events");
 
 const FROM = "https://registry.ollama.ai/v2/library/";
 const MODELS = [
@@ -42,16 +43,20 @@ function createCatalog({ dir, onChange = () => {} }) {
         if (!r.ok || !r.body) throw new Error(`The download server said ${r.status}.`);
         if (have && r.status !== 206) await fsp.rm(part, { force: true }); // it started over, so the old piece goes
         const out = fs.createWriteStream(part, { flags: have && r.status === 206 ? "a" : "w" });
+        out.on("error", () => {}); // read from out.errored below; without a listener a full disk would close DAJ
         try {
           for await (const chunk of r.body) {
-            if (!out.write(chunk)) await new Promise((ok) => out.once("drain", ok));
+            if (out.errored) throw out.errored;
+            if (!out.write(chunk)) await once(out, "drain");
             job.done += chunk.length;
           }
         } finally {
           await new Promise((ok) => out.end(ok));
         }
+        if (out.errored) throw out.errored;
       } catch (err) {
         if (job.abort.signal.aborted) throw fail("Stopped. Press Download again to carry on.");
+        if (err.code === "ENOSPC") throw fail("Your disk is full. Free up some space, then press Download again to carry on.");
         if (attempt === 4) throw fail("The download stopped. Check your internet connection, then press Download again to carry on.");
       }
     }
