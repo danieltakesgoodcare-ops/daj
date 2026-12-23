@@ -25,6 +25,17 @@ const SYSTEM_PROMPT = [
   // honesty
   "If you're unsure, or the question is missing something, say exactly what. If the student's own work has a mistake, point to the first wrong step and why it's wrong, kindly and directly.",
 ].join(" ");
+// Added after the question when "Just the next step" is on, for students who freeze at a long answer. Small AIs only follow it there,
+// and can't tell a quick question from a task, so DAJ does.
+const QUICK_QUESTION = /^(?!.*\b(do i|should i|can i|start|next|first)\b)(when|who|whose|which|what|what's|whats|where|is|are|was|does|did|why|explain|define|compare|how (many|much|long|big|far|often|does|do|is|are))\b/i;
+const nextStepPrompt = (question) => (QUICK_QUESTION.test(question.trim())
+  ? "Answer this question in at most three short sentences, the answer first, and stop there. No list and no steps."
+  : [
+    "How to write this answer: short, so I can start right now. Use exactly this layout, and nothing before or after it:",
+    "**Do this now:** the one small action to start with (5 min)",
+    "1. the next small action (10 min)\n2. the one after that (10 min)",
+    "Give two to five numbered steps, each one action in one short sentence, with your own rough time in brackets. If the work is bigger than that, stop at step five.",
+  ].join("\n\n"));
 const ENGINEERING_WORDS = /\b(op[- ]?amps?|transistors?|mosfets?|bjts?|diodes?|rectifiers?|capacitors?|inductors?|impedance|thevenin|norton|kirchhoff|kvl|kcl|bode|cutoff frequency|transfer function|laplace|fourier|convolution|duty cycle|pwm|flip[- ]flops?|karnaugh|k-map|multisim|ltspice|netlist|solidworks|simulink|matlab|mplab|atmega\w*|microcontrollers?|avr|assembly code)\b/i;
 // Added when a circuit, part, model or project is part of the question, or it reads like an engineering problem.
 const ENGINEERING_PROMPT = [
@@ -59,6 +70,7 @@ const state = {
   previewFile: null,
   deleted: new Set(), // chats deleted since DAJ opened, so a late answer can't bring one back
   answering: null, // the chat an answer is being written in
+  nextStep: localStorage.getItem("daj.nextStep") === "on", // short answers that start with what to do first
   classFiles: localStorage.getItem("daj.classFiles") !== "off", // class chats read the class's own files
   online: "", // the online model picked for chat. Never saved, so DAJ always opens with the local AI.
   onlineInfo: { available: false, providers: [] },
@@ -148,7 +160,7 @@ function wireFor(model, messages) {
   const last = messages.findLast((m) => m.role === "user");
   for (const m of messages) {
     if (m.role === "user") {
-      const text = userWireContent(m, m === last);
+      const text = userWireContent(m, m === last) + (m === last && m.nextStep ? `\n\n${nextStepPrompt(m.content)}` : "");
       const pictures = (m.files || []).filter((f) => f.image);
       // Pictures are large, so only the newest question shows them again. Earlier ones are named.
       if (!pictures.length) wire.push({ role: "user", content: text });
@@ -327,6 +339,7 @@ function renderNote() {
     note += ` Sent with this message and kept in this chat: ${[texts.length && `the text of ${texts.length} file${texts.length === 1 ? "" : "s"} (${chars.toLocaleString()} characters)`, pictures && `${pictures} picture${pictures === 1 ? "" : "s"}`].filter(Boolean).join(" and ")}.`;
   } else if (connected && !(state.course && state.classFiles)) note += " No files attached.";
   if (connected && state.course && state.classFiles) note += ` DAJ reads the parts of your ${courseLabel(state.course)} files that fit each question.`;
+  $("nextBtn").setAttribute("aria-pressed", String(state.nextStep));
   $("classFilesBtn").classList.toggle("hidden", !state.course);
   $("classFilesBtn").setAttribute("aria-pressed", String(state.classFiles));
   $("classFilesBtn").textContent = state.classFiles ? "📚 Class files on" : "📚 Class files off";
@@ -762,7 +775,7 @@ async function sendMessage(toAi = false) {
   state.study = null;
   const now = startChat(text);
   const make = study ? "" : window.dajMake.wants(text);
-  const user = { id: uid(), role: "user", content: text, files: state.attachments, createdAt: now, ...(far ? { sentTo: far.id } : {}), ...(make ? { make } : {}) };
+  const user = { id: uid(), role: "user", content: text, files: state.attachments, createdAt: now, ...(far ? { sentTo: far.id } : {}), ...(make ? { make } : {}), ...(state.nextStep && !study && !make ? { nextStep: true } : {}) };
   const chat = state.answering = state.current;
   const history = [...chat.messages, user];
   const assistant = { id: uid(), role: "assistant", council: !!state.settings.councilOn && !far, answers: auto ? [{ model: auto.model, auto: auto.note, content: "", state: "waiting", error: null }] : t.map((m) => ({ model: m, content: "", state: "waiting", error: null })), comparison: null, createdAt: now };
@@ -994,7 +1007,7 @@ async function previewRequest() {
   let t = targets();
   if (t[0] === AUTO) t = [(await autoPick($("input").value.trim())).model].filter(Boolean);
   const model = t[0] || "(no model selected)";
-  const history = [...(state.current ? state.current.messages : []), { role: "user", content: $("input").value.trim() || "(your message)", files: state.attachments }];
+  const history = [...(state.current ? state.current.messages : []), { role: "user", content: $("input").value.trim() || "(your message)", files: state.attachments, nextStep: state.nextStep && !window.dajMake.wants($("input").value.trim()) }];
   const far = onlineProvider(state.online);
   $("requestHint").textContent = far ? `This goes to ${far.name} over the internet, with your key.` : `POST ${state.status.serverUrl || "(no local server)"}/v1/chat/completions for ${t.length > 1 ? t.join(", ") + " (one request each)" : model}. Nothing else is sent anywhere.`;
   $("requestText").textContent = JSON.stringify({ model: far ? model.split(":").slice(2).join(":") : model, messages: wireFor(model, history), stream: true }, (key, value) => (key === "url" && String(value).startsWith("data:") ? `(a picture, ${Math.round(value.length / 1365)} KB)` : value), 2);
@@ -1158,6 +1171,11 @@ function bind() {
   $("classFilesBtn").addEventListener("click", () => {
     state.classFiles = !state.classFiles;
     localStorage.setItem("daj.classFiles", state.classFiles ? "on" : "off");
+    renderNote();
+  });
+  $("nextBtn").addEventListener("click", () => {
+    state.nextStep = !state.nextStep;
+    localStorage.setItem("daj.nextStep", state.nextStep ? "on" : "off");
     renderNote();
   });
   $("fileInput").addEventListener("change", (e) => attachBrowserFiles(e.target.files));

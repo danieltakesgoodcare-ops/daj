@@ -54,6 +54,24 @@ test("the Studio reads class files, retries a broken answer once, and keeps what
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("a diagram keeps only tests that lead somewhere, and saves as a numbered list", () => {
+  const d = tidy("diagram", { title: "Fix a circuit", steps: [
+    { label: "1. Measure", when: "None", test: "", no: 3 }, { label: "", no: 0 }, { label: "Check the output", note: "At the load.", test: "Is it 5 V?", no: 1 },
+    { label: "Feel the part", test: "Do they differ by more than 10%?", no: 1 }, { label: "Write it down", when: "Week 3", test: "Done?", no: 99 }, { label: "Again", test: "Is it 5 V?", no: 1 }] });
+  assert.deepEqual(d.steps.map((x) => [x.label, x.when, x.no]), [["Measure", "", 0], ["Check the output", "", 0], ["Is it 5 V?", "", 1], ["Feel the part", "", 0], ["Write it down", "Week 3", 0], ["Again", "", 0]]);
+  assert.match(asMarkdown({ kind: "diagram", title: "t", data: d }), /3\. \*\*Is it 5 V\?\*\* Yes: go to step 4\. No: go to step 1\./);
+  assert.equal(tidy("diagram", { title: "t", steps: [{ label: "only one" }] }), null);
+});
+
+test("a diagram drops dates the class files don't have", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-studio-"));
+  try {
+    const answer = JSON.stringify({ title: "Lab", steps: [{ label: "Build it", when: "week 3" }, { label: "Hand it in", when: "Week 9" }] });
+    const studio = createStudio({ dir, ask: async () => answer, context: async () => ({ total: 1, files: [{ name: "a.txt", path: "a.txt", place: "organized", text: "Build it in Week 3." }] }) });
+    assert.deepEqual((await studio.make({ course: "EEE-1", kind: "diagram", model: "m" })).data.steps.map((x) => x.when), ["week 3", ""]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("every tool that fills in a form asks for a valid one", () => {
   for (const [kind, k] of Object.entries(KINDS)) for (const n of [0, 1, 2]) {
     for (const part of k.parts ? k.parts(n) : [{ ask: k.ask(n, {}), form: k.form?.(n) }]) {

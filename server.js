@@ -960,7 +960,7 @@ async function handleApi(req, res, url) {
     if (item) await studio.savedAs(item.id, saved);
     return send(res, 200, saved);
   }
-  // A picture or video the page drew itself (mind map, infographic, video overview).
+  // A picture or video the page drew itself (mind map, diagram, infographic, video overview).
   if (p === "/api/make/raw" && req.method === "POST") {
     const name = fileNameOf(req);
     const ext = path.extname(name).toLowerCase();
@@ -971,7 +971,7 @@ async function handleApi(req, res, url) {
     await studio.savedAs(item.id, saved);
     return send(res, 200, saved);
   }
-  // The Studio (studio.js): flashcards, quiz, mind map, slides, infographic, table, report and video, made from a class's files.
+  // The Studio (studio.js): flashcards, quiz, mind map, diagram, slides, infographic, table, report and video, made from a class's files.
   if (p === "/api/studio" && req.method === "GET") {
     return send(res, 200, { items: await studio.list(String(url.searchParams.get("course") || "")), kinds: Object.fromEntries(Object.entries(STUDIO_KINDS).map(([k, v]) => [k, v.label])), reports: Object.fromEntries(Object.entries(REPORTS).map(([k, v]) => [k, v[0]])) });
   }
