@@ -227,6 +227,17 @@
     </form>
   </dialog>
 
+  <dialog id="memoryDialog" aria-labelledby="memoryTitle">
+    <form id="memoryForm">
+      <h2 id="memoryTitle">What DAJ remembers</h2>
+      <p class="hint">After a chat in this class, the AI on this computer notes what you said about yourself: work you finished, what's hard for you, and how you like things explained. It can get things wrong, so change or delete any line. The notes stay on this computer and never go to an online AI.</p>
+      <textarea id="memoryText" rows="8" aria-label="Notes, one on each line" placeholder="Nothing yet. You can write your own, one on each line: I learn best from a worked example"></textarea>
+      <label><input id="memoryOn" type="checkbox" /> Keep and use notes, in all classes</label>
+      <p id="memoryNote" class="hint" role="status"></p>
+      <div class="dialog-row"><button type="button" id="memoryCancel" class="btn btn-outline">Cancel</button><button class="btn btn-primary">Save</button></div>
+    </form>
+  </dialog>
+
   <dialog id="dueDialog" aria-labelledby="dueTitle">
     <form id="dueForm">
       <h2 id="dueTitle">Add due dates</h2>
@@ -345,6 +356,7 @@
   <script src="/share.js"></script>
   <script src="/space.js"></script>
   <script src="/tutor.js"></script>
+  <script src="/memory.js"></script>
   <script src="/course.js"></script>
   <script src="/organizer.js"></script>
   <script src="/lectures.js"></script>

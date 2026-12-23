@@ -116,7 +116,7 @@ function answerBody(a) {
 }
 
 /** Class files DAJ read for this question, for the AI. Only the newest question carries them, so long chats still fit. */
-function contextWire(ctx, latest, question = "") {
+function contextWire(ctx, latest, question = "", online = false) {
   if (!ctx) return "";
   const where = courseLabel(ctx.course);
   if (!latest) return ctx.files.length ? `[DAJ gave the AI parts of these ${where} files here: ${ctx.files.map((f) => f.name).join(", ")}]\n\n` : "";
@@ -126,17 +126,19 @@ function contextWire(ctx, latest, question = "") {
   const parts = ctx.files.map((f) => `<<<FILE name="${f.name}" from="${f.place === "organized" && !isExample(f) ? "My files" : "Examples"}: ${f.path}"${f.part ? " (the parts that fit the question)" : ""}>>>\n${f.text}\n<<<END FILE>>>`);
   const classes = ctx.classes?.length ? `${ctx.classes.length > 1 ? `My ${where} classes` : "This class"}:\n${ctx.classes.join("\n")}\n\n` : "";
   const due = ctx.dueDates ? `<<<DUE DATES: from my school calendars>>>\n${ctx.dueDates}\n<<<END DUE DATES>>>\n\n` : "";
-  if (!ctx.total) return classes + due;
+  // What DAJ remembers from earlier chats (memory.js) stays on this computer.
+  const notes = ctx.memory && !online ? `<<<NOTES: what I said about myself in earlier chats>>>\n${ctx.memory}\n<<<END NOTES>>>\nLet these notes shape how you explain things. Don't mention them.\n\n` : "";
+  if (!ctx.total) return classes + due + notes;
   // Small AIs like to say a file covers something when it doesn't, so DAJ checks the words itself.
   const absent = parts.length ? window.dajCite.missing(question, [...ctx.files.map((f) => `${f.name} ${f.text}`), ctx.dueDates || ""]) : [];
   const checked = absent.length ? `[DAJ searched the file text above. These words from the question are nowhere in it: ${absent.join(", ")}. If the question is about them, the files don't cover it: begin with "Your files don't cover this." and name no file as the source.]\n\n` : "";
-  return `${classes}${due}${parts.length ? `Parts of my ${where} files that fit this question:\n\n${parts.join("\n\n")}\n\n` : `None of my ${where} files had text that fits this question.\n\n`}`
+  return `${classes}${due}${notes}${parts.length ? `Parts of my ${where} files that fit this question:\n\n${parts.join("\n\n")}\n\n` : `None of my ${where} files had text that fits this question.\n\n`}`
     + `<<<FILE LIST: names of my ${where} files, not their text>>>\n${names}${more > 0 ? `…and ${more} more\n` : ""}<<<END FILE LIST>>>\n\n${checked}`;
 }
 
 /** The user message text actually sent, with attached files wrapped in clear markers. */
-function userWireContent(msg, latest = true) {
-  const context = contextWire(msg.context, latest, msg.content);
+function userWireContent(msg, latest = true, online = false) {
+  const context = contextWire(msg.context, latest, msg.content, online);
   if (!msg.files || msg.files.length === 0) return context + msg.content;
   const blocks = msg.files.filter((f) => !f.image).map((f) => {
     const note = f.excerpt ? " (excerpt chosen by user)" : f.truncated ? ` (first ${f.text.length} characters; the file is longer)` : "";
@@ -160,7 +162,7 @@ function wireFor(model, messages) {
   const last = messages.findLast((m) => m.role === "user");
   for (const m of messages) {
     if (m.role === "user") {
-      const text = userWireContent(m, m === last) + (m === last && m.nextStep ? `\n\n${nextStepPrompt(m.content)}` : "");
+      const text = userWireContent(m, m === last, isOnline(model)) + (m === last && m.nextStep ? `\n\n${nextStepPrompt(m.content)}` : "");
       const pictures = (m.files || []).filter((f) => f.image);
       // Pictures are large, so only the newest question shows them again. Earlier ones are named.
       if (!pictures.length) wire.push({ role: "user", content: text });
@@ -428,6 +430,9 @@ async function streamLines(route, body, onProgress, signal) {
 function contextHtml(m, mi) {
   const ctx = m.context;
   if (!ctx) return "";
+  return readHtml(ctx, mi) + (ctx.memory ? `<div class="msg-context"><button type="button" class="file-tag" data-memory="${esc(ctx.course)}" title="What DAJ noted from your earlier chats in this class. Press to read or change it.">💭 ${ctx.memory.split("\n").length} from earlier chats</button></div>` : "");
+}
+function readHtml(ctx, mi) {
   if (!ctx.total) return ctx.dueDates ? `<div class="msg-context hint">📅 The AI read your ${esc(courseLabel(ctx.course))} due dates.</div>` : "";
   if (!ctx.files.length) return `<div class="msg-context hint">📚${ctx.dueDates ? " 📅 The AI read your due dates." : ""} None of your ${esc(courseLabel(ctx.course))} files fit this, so the AI only saw their names.</div>`;
   return `<div class="msg-context"><span class="hint">📚 Read from your ${esc(courseLabel(ctx.course))} files:</span> ${ctx.files.map((f, i) => `<button type="button" class="file-tag" data-ctx="${mi}:${i}" title="${esc(f.path)}">${esc(f.name)}</button>`).join(" ")}</div>`;
@@ -481,7 +486,7 @@ async function readClassFiles(text, history, chat, study = null) {
   const before = history.filter((m) => m.role === "user").slice(-2, -1).map((m) => m.content).join("\n");
   $("sendNote").textContent = `Looking through your ${courseLabel(course)} files…`;
   const result = await streamLines("/api/course/context", study ? { course, query: study.topic || "", overview: !study.topic } : { course, query: [text, before, helping && w.exampleQuery(chat.working)].filter(Boolean).join("\n") }, (v) => { $("sendNote").textContent = `Reading your ${courseLabel(course)} files (${v.done} of ${v.total}). The first time takes longest.`; }, state.abort.signal);
-  return result && (result.total || result.dueDates) ? { course, classes: result.classes, files: result.files, list: result.list, total: result.total, dueDates: result.dueDates || "" } : null;
+  return result && (result.total || result.dueDates || result.memory) ? { course, classes: result.classes, files: result.files, list: result.list, total: result.total, dueDates: result.dueDates || "", memory: result.memory || "" } : null;
 }
 
 /** Send the draft in this chat to Review a draft, with the other files and the chat as its instructions. */
@@ -775,7 +780,7 @@ async function sendMessage(toAi = false) {
   state.study = null;
   const now = startChat(text);
   const make = study ? "" : window.dajMake.wants(text);
-  const user = { id: uid(), role: "user", content: text, files: state.attachments, createdAt: now, ...(far ? { sentTo: far.id } : {}), ...(make ? { make } : {}), ...(state.nextStep && !study && !make ? { nextStep: true } : {}) };
+  const user = { id: uid(), role: "user", content: text, files: state.attachments, createdAt: now, ...(far ? { sentTo: far.id } : {}), ...(make ? { make } : {}), ...(study ? { study: study.kind } : {}), ...(state.nextStep && !study && !make ? { nextStep: true } : {}) };
   const chat = state.answering = state.current;
   const history = [...chat.messages, user];
   const assistant = { id: uid(), role: "assistant", council: !!state.settings.councilOn && !far, answers: auto ? [{ model: auto.model, auto: auto.note, content: "", state: "waiting", error: null }] : t.map((m) => ({ model: m, content: "", state: "waiting", error: null })), comparison: null, createdAt: now };
@@ -831,7 +836,7 @@ async function compareAnswers(mi) {
   const answers = m.answers.filter((a) => a.state === "done");
   const wire = [
     { role: "system", content: "You compare answers from different AI models. Point out where they agree, where they differ, and what each one missed or may have wrong. Do not declare a winner as fact; this is analysis for the user to weigh." },
-    { role: "user", content: `Question:\n${q ? userWireContent(q) : ""}\n\n` + answers.map((a, i) => `Answer ${i + 1} (from ${a.model}):\n${a.content}`).join("\n\n") },
+    { role: "user", content: `Question:\n${q ? userWireContent(q, true, isOnline(model)) : ""}\n\n` + answers.map((a, i) => `Answer ${i + 1} (from ${a.model}):\n${a.content}`).join("\n\n") },
   ];
   state.answering = chat;
   m.comparison = { model, content: "", state: "waiting", error: null };

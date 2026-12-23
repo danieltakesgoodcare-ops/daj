@@ -74,6 +74,7 @@
     panel.innerHTML = `<div class="course-head"><b>${esc(courseLabel(v.code))} files</b><button class="btn btn-ghost sm" data-refresh>Refresh</button></div>
       ${listed && !isProject && (listed.pinned || semesterOf(listed) !== view.semester) ? `<label class="keep-class"><input type="checkbox" id="courseKeep" ${listed.pinned ? "checked" : ""} /> Always show this class in my list</label>` : ""}
       ${isProject ? "" : `<div class="course-head"><h3>Due dates</h3><button class="btn btn-ghost sm" data-due-add>Add</button></div><div id="courseDue"></div>`}
+      <div class="course-head"><h3>DAJ remembers</h3><button class="btn btn-ghost sm" data-memory="${esc(v.code)}">Open</button></div>
       <div id="studioPanel"></div>
       ${isProject ? "" : `<details class="other-ai"><summary>Use these files in other AI tools</summary>
         <p class="hint">Want ${esc(courseLabel(v.code))}'s files in NotebookLM, Perplexity, ChatGPT, Claude, Codex or Gemini too? Add this class's folder there yourself. It's optional; DAJ's own chats already read these files.</p>

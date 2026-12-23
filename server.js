@@ -27,6 +27,7 @@ const { createGoogle } = require("./google");
 const { createDrive } = require("./gdrive");
 const { createCalSync } = require("./calsync");
 const { saveJson } = require("./save");
+const { createMemory } = require("./memory");
 const { createShared } = require("./shared");
 const { createSpaces } = require("./spaces");
 const makers = require("./makers");
@@ -353,6 +354,8 @@ organizer.setLogDir(DATA_DIR); // DAJ_Copy_Log.csv: a record of every copy, kept
 // Due dates from Halo (pasted), Canvas (its private calendar link) or .ics files. Kept only in DAJ's data folder.
 const calendars = createCalendars({ file: path.join(DATA_DIR, "calendars.json"), getConfig: readOrganizer });
 
+// "What DAJ remembers" about each class. DAJ_QUIET_MS is only for tests.
+const memory = createMemory({ file: path.join(DATA_DIR, "memory.json"), ask: askLocalJson, ...(process.env.DAJ_QUIET_MS ? { wait: Number(process.env.DAJ_QUIET_MS) } : {}) });
 const today = createToday({ file: path.join(DATA_DIR, "activity.json"), getConfig: readOrganizer, calendars, spaced, studio, inbox: async () => (await inbox.view()).files.length });
 
 const organizerView = (config) => ({ config, kinds: organizer.KINDS });
@@ -908,7 +911,7 @@ async function handleApi(req, res, url) {
     const line = (value) => { if (!closed) res.write(JSON.stringify(value) + "\n"); };
     try {
       const found = await courses.context(String(body.query || ""), String(body.course || ""), { onProgress: (done, total) => line({ done, total }), shouldStop: () => closed, overview: body.overview === true });
-      line({ result: { ...found, dueDates: await calendars.forChat(String(body.course || "")).catch(() => "") } });
+      line({ result: { ...found, dueDates: await calendars.forChat(String(body.course || "")).catch(() => ""), memory: await memory.forChat(String(body.course || "")) } });
     } catch (err) {
       line({ error: err.message });
     }
@@ -984,6 +987,12 @@ async function handleApi(req, res, url) {
     try { line({ result: await work({ onProgress: line, signal: gone.signal }) }); } catch (err) { line({ error: err.message }); }
     return res.end();
   };
+  if (p === "/api/memory" && req.method === "GET") return send(res, 200, await memory.view(url.searchParams.get("code") || ""));
+  if (p === "/api/memory" && req.method === "PUT") {
+    const body = await readBody(req);
+    if (typeof body.code !== "string" || !body.code) return send(res, 400, { error: "Which class?" });
+    return send(res, 200, await memory.save(body.code, body));
+  }
   if (p === "/api/today" && req.method === "GET") return send(res, 200, await today.view());
   if (p === "/api/exam/finish" && req.method === "POST") { const body = await readBody(req); return working((o) => exams.finish(body, o)); }
   if (p === "/api/exam/draft" && req.method === "POST") return send(res, 200, await exams.draft(await readBody(req)));
@@ -1118,6 +1127,7 @@ async function handleApi(req, res, url) {
 
   // Stream a chat answer from one model. Body: { model, messages }
   if (p === "/api/chat" && req.method === "POST") {
+    memory.stop();
     const body = await readBody(req);
     // Only a model the user picked from the online list goes online. Local models never end up here.
     if (online.isOnline(body.model) && Array.isArray(body.messages)) {
@@ -1198,10 +1208,12 @@ async function handleApi(req, res, url) {
       const body = await readBody(req);
       body.id = id;
       await saveJson(file, body);
+      memory.after(body);
       return send(res, 200, { ok: true });
     }
     if (req.method === "DELETE") {
       await fsp.rm(file, { force: true });
+      await memory.forget(id);
       return send(res, 200, { ok: true });
     }
   }
