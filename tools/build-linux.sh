@@ -5,7 +5,7 @@
 # Usage: tools/build-linux.sh <Electron folder> <llama folder> <whisper folder> <voice folder> <appimagetool> <AppImage runtime> <output folder>
 #   electron: electron-vNN-linux-x64.zip, unpacked
 #   llama:    llama-bNNNN-bin-ubuntu-x64.tar.gz, unpacked (the folder with llama-server in it)
-#   whisper:  a folder with whisper-cli (built from whisper.cpp) and the two speech files (see the README)
+#   whisper:  a folder with whisper-cli (built from whisper.cpp) and the two speech files (see docs/guide.md)
 #   voice:    sherpa-onnx linux-x64-shared and kokoro-multi-lang-v1_0, both unpacked
 # Needs: patchelf and dpkg-deb. Run it on the oldest Linux DAJ should support (the release uses Debian 12,
 # the same Linux a Chromebook gets), so the programs it builds work there too.

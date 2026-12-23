@@ -10,7 +10,7 @@ The newest version is on the [Releases page](https://github.com/danieltakesgoodc
 - It compares words, not meaning, so it can miss a sentence the AI reworded a lot. On scans it opens the page, without the yellow mark.
 
 **New in 0.3.7**
-- **Notability:** turn on Notability's auto-backup to Google Drive, OneDrive, Dropbox or Box as PDF, and add its `Notability` folder in **Organize files**. Each subject folder tells DAJ the class, so a subject named after a class is sorted without asking. [How to set it up](https://github.com/danieltakesgoodcare-ops/daj#notes-from-squid-notability-google-drive-or-onedrive)
+- **Notability:** turn on Notability's auto-backup to Google Drive, OneDrive, Dropbox or Box as PDF, and add its `Notability` folder in **Organize files**. Each subject folder tells DAJ the class, so a subject named after a class is sorted without asking. [How to set it up](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/guide.md#notes-from-squid-notability-google-drive-or-onedrive)
 - Make a `My Notability notes` folder in a class folder to keep that class's notes together with their own names.
 - A note Notability backs up again without changes isn't copied twice. One you wrote more in is saved beside the old one.
 - Notes backed up in Notability's own `.note` format are skipped, and DAJ says how to switch the backup to PDF.

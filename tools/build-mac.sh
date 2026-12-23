@@ -3,7 +3,7 @@
 # and voice (Kokoro) all go inside one DAJ.app. Your chats, settings and models are kept in ~/Library/Application Support/DAJ.
 # Usage: tools/build-mac.sh <Electron.app folder> <llama folder> <whisper folder> <voice folder> <output folder>
 #   llama:   llama-bNNNN-bin-macos-arm64.tar.gz, unpacked
-#   whisper: a folder with whisper-cli (built from whisper.cpp) and the two speech files (see the README)
+#   whisper: a folder with whisper-cli (built from whisper.cpp) and the two speech files (see docs/guide.md)
 #   voice:   sherpa-onnx osx-arm64-shared and kokoro-multi-lang-v1_0, both unpacked
 set -eu
 ELECTRON=$1; LLAMA=$2; WHISPER=$3; VOICE=$4; OUT=$5

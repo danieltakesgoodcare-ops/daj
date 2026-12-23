@@ -8,6 +8,8 @@
 - **🔗 Linked notes** (in a class's Studio): short notes that link to each other, with a map. Save them as files, and Obsidian can open them too. You don't need Obsidian.
 - **🔎 Find anything:** press Ctrl+K to jump to a class, chat, file or tool.
 - **Better answers:** shorter, with the answer first, real typeset formulas, and a plain "Your files don't cover this" when they don't.
+- **An example beside your work** now picks the right number (lab 3, not lab 4), and "help me with my lab 3 report" works too.
+- **Fixed:** a full disk during a download no longer closes DAJ.
 - The AI can still write a bad question or a wrong step, so check anything important against your files. Exams and lessons take one to three minutes to make, or longer without a graphics card.
 - If you have 0.2.10 or newer, this update installs itself when you close DAJ.
 

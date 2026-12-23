@@ -3,7 +3,7 @@
 param(
   [Parameter(Mandatory)] [string] $Electron,  # unzipped electron-v45.7.0-win32-x64.zip
   [Parameter(Mandatory)] [string] $Llama,     # unzipped llama-b13132-bin-win-vulkan-x64.zip
-  [Parameter(Mandatory)] [string] $Whisper,   # whisper-bin-x64.zip (b5907) unzipped here, plus the two speech files (see README)
+  [Parameter(Mandatory)] [string] $Whisper,   # whisper-bin-x64.zip (b5907) unzipped here, plus the two speech files (see docs/guide.md)
   [Parameter(Mandatory)] [string] $Voice,     # sherpa-onnx v2.0.4 and kokoro-multi-lang-v1_0, both unzipped here
   [string] $Out = "$env:LOCALAPPDATA\Programs\DAJ",
   [switch] $Shortcut

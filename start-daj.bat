@@ -5,5 +5,5 @@ if exist "%DAJ%" (
   exit /b 0
 )
 echo DAJ is now a normal app, but it isn't set up on this computer yet.
-echo See "Build the app" in README.md.
+echo See "Build the app" in docs\guide.md.
 pause
