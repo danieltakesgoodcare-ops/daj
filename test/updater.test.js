@@ -5,6 +5,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 const { createUpdater, compare } = require("../updater");
 
 const ENGINES = "electron-1 llama-1";
@@ -64,6 +65,19 @@ test("a newer version is downloaded, checked, unpacked, and put in when DAJ clos
   const script = Buffer.from(line.split("-EncodedCommand ")[1], "base64").toString("utf16le");
   assert.match(script, /Rename-Item[\s\S]*app-next[\s\S]*Start-Process 'DAJ.exe'/);
   assert.equal(updater.install(), false, "it only goes in once");
+});
+
+test("on Windows the old version stays when the new one can't be moved in", { skip: process.platform !== "win32" }, async (t) => {
+  const { appDir, updater, spawned } = setup(t, github());
+  await updater.check();
+  updater.install();
+  const swap = () => {
+    spawnSync("powershell.exe", ["-NoProfile", "-EncodedCommand", spawned[0][1].join(" ").split("-EncodedCommand ")[1]]);
+    return JSON.parse(fs.readFileSync(path.join(appDir, "package.json"))).version;
+  };
+  const held = fs.openSync(path.join(`${appDir}-next`, "package.json"), "r"); // stands in for a virus scanner
+  try { assert.equal(swap(), "0.2.4"); } finally { fs.closeSync(held); }
+  assert.equal(swap(), "0.3.0", "once the file is free, the new version goes in");
 });
 
 test("nothing happens when DAJ is up to date", async (t) => {

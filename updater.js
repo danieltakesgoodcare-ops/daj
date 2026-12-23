@@ -114,7 +114,8 @@ function createUpdater({ current, engines, appDir, dataDir, platform, exe, pid =
         "Start-Sleep -Milliseconds 500",
         `if (Test-Path ${q(old)}) { Remove-Item -Recurse -Force ${q(old)} }`,
         `Rename-Item ${q(appDir)} ${q(path.basename(old))}`,
-        `try { Rename-Item ${q(next)} ${q(path.basename(appDir))} } catch { Rename-Item ${q(old)} ${q(path.basename(appDir))} }`,
+        // Without Stop, PowerShell doesn't count a failed rename as an error, and the old version below would be deleted.
+        `try { Rename-Item ${q(next)} ${q(path.basename(appDir))} -ErrorAction Stop } catch { Rename-Item ${q(old)} ${q(path.basename(appDir))} }`,
         `Remove-Item -Recurse -Force ${q(old)} -ErrorAction SilentlyContinue`,
         restart ? `Start-Process ${q(exe)}` : "",
       ].filter(Boolean).join("; ");
