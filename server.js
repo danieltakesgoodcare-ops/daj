@@ -26,6 +26,7 @@ const { createCalendars } = require("./calendar");
 const { createGoogle } = require("./google");
 const { createDrive } = require("./gdrive");
 const { createCalSync } = require("./calsync");
+const { saveJson } = require("./save");
 const { createShared } = require("./shared");
 const { createSpaces } = require("./spaces");
 const makers = require("./makers");
@@ -188,12 +189,6 @@ async function readSettings() {
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
-}
-
-async function writeJsonAtomic(file, value) {
-  const tmp = `${file}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(value, null, 2), "utf8");
-  await fsp.rename(tmp, file);
 }
 
 function send(res, status, body, headers = {}) {
@@ -407,7 +402,7 @@ async function handleOrganizer(req, res, p) {
   if (p === "/api/organizer" && req.method === "GET") return send(res, 200, organizerView(await readOrganizer()));
   if (p === "/api/organizer" && req.method === "PUT") {
     const config = organizer.normalizeConfig(await readBody(req), await readOrganizer());
-    await writeJsonAtomic(ORGANIZER_FILE, config);
+    await saveJson(ORGANIZER_FILE, config);
     inbox.check();
     return send(res, 200, organizerView(config));
   }
@@ -561,7 +556,7 @@ async function handleReviews(req, res, p) {
   if (req.method === "PUT") {
     const body = await readBody(req);
     if (!Array.isArray(body.seats)) return send(res, 400, { error: "Bad review." });
-    await writeJsonAtomic(file, { ...body, id });
+    await saveJson(file, { ...body, id });
     return send(res, 200, { ok: true });
   }
   if (req.method === "DELETE") {
@@ -826,7 +821,7 @@ async function handleApi(req, res, url) {
   if (p === "/api/course/examples" && req.method === "POST") {
     const body = await readBody(req);
     const classes = await courses.withExamples(body.code, body);
-    await writeJsonAtomic(ORGANIZER_FILE, organizer.normalizeConfig({ classes }, await readOrganizer()));
+    await saveJson(ORGANIZER_FILE, organizer.normalizeConfig({ classes }, await readOrganizer()));
     return send(res, 200, await courses.view(body.code));
   }
   if (p === "/api/course/pin" && req.method === "POST") {
@@ -834,7 +829,7 @@ async function handleApi(req, res, url) {
     const config = await readOrganizer();
     if (!config.classes.some((c) => c.code === code && !c.project)) return send(res, 404, { error: "That class isn't in your list any more." });
     const next = organizer.normalizeConfig({ classes: config.classes.map((c) => (c.code === code ? { ...c, pinned: !!pinned } : c)) }, config);
-    await writeJsonAtomic(ORGANIZER_FILE, next);
+    await saveJson(ORGANIZER_FILE, next);
     return send(res, 200, { config: next });
   }
   if (p === "/api/course/keep" && req.method === "POST") {
@@ -1072,7 +1067,7 @@ async function handleApi(req, res, url) {
     if (updater && typeof body.autoUpdate === "boolean") { if (body.autoUpdate) updater.start(5000); else updater.stop(); }
     if (Array.isArray(body.councilModels)) next.councilModels = body.councilModels.filter((m) => typeof m === "string");
     if (typeof body.workspaceFolder === "string") next.workspaceFolder = body.workspaceFolder.trim().replace(/^"(.*)"$/, "$1");
-    await writeJsonAtomic(SETTINGS_FILE, next);
+    await saveJson(SETTINGS_FILE, next);
     return send(res, 200, next);
   }
 
@@ -1097,7 +1092,7 @@ async function handleApi(req, res, url) {
       if (r.ok) {
         const next = { ...settings, serverUrl: s.url };
         if (!next.model && r.models[0]) next.model = r.models[0];
-        await writeJsonAtomic(SETTINGS_FILE, next);
+        await saveJson(SETTINGS_FILE, next);
         return send(res, 200, { serverUrl: s.url, runtime: s.name, autoDetected: true, ...r });
       }
     }
@@ -1202,7 +1197,7 @@ async function handleApi(req, res, url) {
     if (req.method === "PUT") {
       const body = await readBody(req);
       body.id = id;
-      await writeJsonAtomic(file, body);
+      await saveJson(file, body);
       return send(res, 200, { ok: true });
     }
     if (req.method === "DELETE") {

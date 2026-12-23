@@ -1,17 +1,12 @@
-**DAJ 0.4.0: it tells you what to study, tutors you, and tests you.** [▶ Watch the 1-minute video](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
+**DAJ 0.4.1: Today comes first, and safer saving.** [▶ Watch the 1-minute video of 0.4](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
 
-**New in 0.4.0**
-- **🏠 Today:** DAJ opens on what's worth doing now, and why: what's due, tests coming up, flashcards, weak spots and your next class. One press starts it.
-- **🧑‍🏫 Work it out with me:** type, paste or photograph a problem and press the button under the message box. DAJ splits it into small steps and you do each one. Ask for a nudge, a hint or the step itself.
-- **🎯 Practice exam** (in a class's Studio): multiple choice, calculations and written answers from your own files, with a clock if you want one. DAJ marks it, shows your weak topics, and what you miss comes back as flashcards.
-- **DAJ does the arithmetic itself** in exams and the tutor, and checks units: 1.59 kHz and 1591 Hz are the same answer.
-- **🔗 Linked notes** (in a class's Studio): short notes that link to each other, with a map. Save them as files, and Obsidian can open them too. You don't need Obsidian.
-- **🔎 Find anything:** press Ctrl+K to jump to a class, chat, file or tool.
-- **Better answers:** shorter, with the answer first, real typeset formulas, and a plain "Your files don't cover this" when they don't.
-- **An example beside your work** now picks the right number (lab 3, not lab 4), and "help me with my lab 3 report" works too.
-- **Fixed:** a full disk during a download no longer closes DAJ.
-- The AI can still write a bad question or a wrong step, so check anything important against your files. Exams and lessons take one to three minutes to make, or longer without a graphics card.
+**New in 0.4.1**
+- **DAJ opens on Today** once you have classes, even when the intro plays every time. Before, the intro always ended on Organize files.
+- **A long class list is easier to use:** the whole left side scrolls together, instead of your classes sharing a small box.
+- **Safer saving:** closing DAJ in the middle of a save can't leave a half-written chat, Google sign-in or upload record any more.
 - If you have 0.2.10 or newer, this update installs itself when you close DAJ.
+
+**Still new from 0.4.0:** the Today screen, Work it out with me, practice exams, linked notes and Find anything (Ctrl+K). [How each one works](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/guide.md#classes-and-projects)
 
 **To install (64-bit Windows 10 or 11, about 6 GB free)**
 1. Download the `DAJ` zip that ends in `windows.zip` below, right-click it, and choose **Extract All**.

@@ -8,6 +8,7 @@
 const http = require("http");
 const crypto = require("crypto");
 const fsp = require("fs/promises");
+const { saveJson } = require("./save");
 
 const AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN = "https://oauth2.googleapis.com/token";
@@ -39,7 +40,7 @@ function createGoogle({ file, lock, client, openBrowser, fetch = globalThis.fetc
   }
   async function store(next) {
     saved = next;
-    await fsp.writeFile(file, JSON.stringify(next, null, 2));
+    await saveJson(file, next);
   }
 
   async function view() {

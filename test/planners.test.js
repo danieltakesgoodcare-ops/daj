@@ -8,6 +8,7 @@ const path = require("node:path");
 const http = require("node:http");
 const { createGoogle } = require("../google");
 const { createDrive } = require("../gdrive");
+const { saveJson } = require("../save");
 const { createCalSync, icsEvent, idOf } = require("../calsync");
 
 const lock = { lock: (t) => `locked:${t}`, unlock: (t) => t.replace(/^locked:/, "") };
@@ -139,6 +140,10 @@ test("Google sign-in: the browser page comes back to DAJ, and the key is saved l
   assert.deepEqual(seen.folders.map((f) => f.name), ["DAJ School Folders", "Fall", "STG-242"]);
   assert.deepEqual(seen.uploads.map((u) => [u.name, u.parent, u.body]).sort(), [["lab.txt", "F3", "lab"], ["notes.txt", "F3", "truss"]]);
   assert.deepEqual(await drive.sync(files), { copied: 0, already: 2, failed: [] }, "nothing goes up twice");
+  // A save that stops partway leaves the old record whole, so DAJ still knows what it uploaded.
+  fs.mkdirSync(path.join(dir, `drive.json.${process.pid}.tmp`));
+  await assert.rejects(drive.forget());
+  assert.equal(Object.keys(JSON.parse(fs.readFileSync(path.join(dir, "drive.json"), "utf8")).files).length, 2);
 });
 
 test("optional Google calendar reader uses read-only access, skips DAJ task echoes, and asks to reconnect on 401", async (t) => {
@@ -382,4 +387,13 @@ test("an all-day due date makes a one-day iCalendar event", () => {
   assert.match(ics, /DTSTART;VALUE=DATE:20270203/);
   assert.match(ics, /DTEND;VALUE=DATE:20270204/);
   assert.match(ics, /SUMMARY:ENG-105: Essay\\, part 1\\; draft/);
+});
+
+test("two saves of the same file at once both work, and the last one wins", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-save-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "chat.json");
+  await Promise.all(Array.from({ length: 30 }, (_, n) => saveJson(file, { n, text: "x".repeat(20000) })));
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).n, 29);
+  assert.deepEqual(fs.readdirSync(dir), ["chat.json"]);
 });

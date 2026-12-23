@@ -257,7 +257,8 @@
     show.frame = requestAnimationFrame(frame);
   }
 
-  const openManager = () => { if ($("organizer").classList.contains("hidden")) $("openOrganizer").click(); };
+  // Someone new starts by adding classes. Everyone else lands on Today.
+  const openManager = () => { if (!window.courseChoices?.().length && $("organizer").classList.contains("hidden")) $("openOrganizer").click(); };
 
   function finish() {
     if (!show) return;
