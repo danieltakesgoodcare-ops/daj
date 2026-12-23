@@ -77,7 +77,7 @@
     return say(def, "default", "for this question");
   }
 
-  const api = { chooseModel, niceName, kindOf };
+  const api = { chooseModel, niceName, kindOf, REASONING_MODEL };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.dajAuto = api;
 })(typeof window !== "undefined" ? window : this);

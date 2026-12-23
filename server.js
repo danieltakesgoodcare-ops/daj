@@ -28,6 +28,7 @@ const { createDrive } = require("./gdrive");
 const { createCalSync } = require("./calsync");
 const { saveJson } = require("./save");
 const { createMemory } = require("./memory");
+const { REASONING_MODEL } = require("./public/auto-model");
 const { createShared } = require("./shared");
 const { createSpaces } = require("./spaces");
 const makers = require("./makers");
@@ -1152,14 +1153,21 @@ async function handleApi(req, res, url) {
     }
     const upstreamController = new AbortController();
     res.on("close", () => upstreamController.abort());
+    const ask = (extra) => fetch(`${base}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...server.headers },
+      body: JSON.stringify({ model: body.model, messages: body.messages, stream: true, ...extra }),
+      signal: upstreamController.signal,
+    });
     let upstream;
     try {
-      upstream = await fetch(`${base}/v1/chat/completions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...server.headers },
-        body: JSON.stringify({ model: body.model, messages: body.messages, stream: true, ...(body.think === true && server.builtIn ? THINK : {}) }),
-        signal: upstreamController.signal,
-      });
+      if (server.builtIn) upstream = await ask(body.think === true ? THINK : {});
+      else {
+        // In Ollama and LM Studio, models such as Qwen think for minutes before the first word unless they're told not to.
+        const quiet = body.think !== true && !REASONING_MODEL.test(body.model);
+        upstream = await ask(quiet ? { reasoning_effort: "none" } : {});
+        if (quiet && upstream.status === 400) upstream = await ask({}); // some models don't accept reasoning_effort
+      }
     } catch (err) {
       return send(res, 502, { error: `Could not reach the local model server at ${base}.` });
     }
