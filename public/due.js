@@ -56,7 +56,7 @@
     const box = $("reviewBody");
     $("reviewTitle").textContent = d.course ? `Flashcards due in ${courseLabel(d.course)}` : "Flashcards due";
     const c = d.queue[0];
-    const warn = d.error ? `<p class="hint" role="alert">⚠️ ${esc(d.error)}</p>` : "";
+    const warn = d.error ? `<p class="hint" role="alert">⚠ ${esc(d.error)}</p>` : "";
     d.error = "";
     if (warn && !c) { box.innerHTML = warn; return; }
     if (!c) {

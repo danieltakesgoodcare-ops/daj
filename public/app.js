@@ -210,6 +210,12 @@ async function autoPick(text) {
 }
 
 // ---------- screens ----------
+/** Where you last clicked, so a window can open from there (styles.css). With the keyboard it opens from the middle. */
+{
+  const at = document.documentElement.style;
+  addEventListener("pointerdown", (e) => { at.setProperty("--cx", `${e.clientX}px`); at.setProperty("--cy", `${e.clientY}px`); }, true);
+  addEventListener("keydown", () => { at.removeProperty("--cx"); at.removeProperty("--cy"); }, true);
+}
 const SCREENS = { organizer: "openOrganizer", lectures: "openLectures", review: "openReview" };
 /** Show one screen in place of chat, or chat when name is null. Each screen loads itself on "daj-screen". */
 function showScreen(name) {
@@ -1032,7 +1038,7 @@ async function loadFiles(rel = ".") {
       parts.map((p, i) => ` / <button data-dir="${esc(parts.slice(0, i + 1).join("/"))}">${esc(p)}</button>`).join("");
     $("fileList").innerHTML = r.entries.length
       ? r.entries.map((e) => `<li><button class="${e.dir || e.readable || e.picture ? "" : "unreadable"}" data-${e.dir ? "dir" : "file"}="${esc(e.path)}" ${e.picture ? "data-picture" : ""} title="${e.dir ? "Open folder" : e.readable || e.picture ? "Preview" : "DAJ can't read this file type"}">
-          <span>${e.dir ? "📁" : e.picture && !e.readable ? "🖼️" : "📄"} ${esc(e.name)}</span><span class="sz">${e.dir ? "" : fmtSize(e.size)}</span></button></li>`).join("")
+          <span>${e.dir ? "📁" : e.picture && !e.readable ? "🖼" : "📄"} ${esc(e.name)}</span><span class="sz">${e.dir ? "" : fmtSize(e.size)}</span></button></li>`).join("")
       : `<li class="none">This folder is empty.</li>`;
   } catch (e) {
     $("fileList").innerHTML = `<li class="none">${esc(e.message)}</li>`;

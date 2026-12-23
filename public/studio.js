@@ -3,7 +3,10 @@
 "use strict";
 
 (() => {
-  const TILES = [["audio", "🎧", "Audio overview"], ["video", "🎬", "Video overview"], ["guide", "📘", "Study guide"], ["cards", "🃏", "Flashcards"], ["quiz", "❓", "Quiz"], ["exam", "🎯", "Practice exam"], ["wiki", "🔗", "Linked notes"], ["mindmap", "🧠", "Mind map"], ["diagram", "🔀", "Diagram"], ["slides", "📽️", "Slide deck"], ["infographic", "🖼️", "Infographic"], ["table", "📊", "Data table"], ["report", "📄", "Report"]];
+  /** How far the job really is, as a width for the tile you pressed, or null while nobody knows. `v` is a line from /api/studio/make. */
+  const tileState = (v) => (v.part ? `${Math.round((100 * (v.part - 1)) / v.parts)}%` : v.step === "files" && v.total ? `${Math.round((100 * v.done) / v.total)}%` : null);
+  if (typeof module === "object") { module.exports = { tileState }; return; } // the tests need only this
+  const TILES = [["audio", "🎧", "Audio overview"], ["video", "🎬", "Video overview"], ["guide", "📘", "Study guide"], ["cards", "🃏", "Flashcards"], ["quiz", "❓", "Quiz"], ["exam", "🎯", "Practice exam"], ["wiki", "🔗", "Linked notes"], ["mindmap", "🗺", "Mind map"], ["diagram", "🔀", "Diagram"], ["slides", "📽", "Slide deck"], ["infographic", "🖼", "Infographic"], ["table", "📊", "Data table"], ["report", "📄", "Report"]];
   const ICON = Object.fromEntries(TILES.map(([k, i]) => [k, i]));
   const SAVES = { cards: [".csv", ".docx", ".pdf"], quiz: [".docx", ".pdf"], exam: [".docx", ".pdf"], wiki: ["notes", ".docx", ".pdf"], mindmap: [".png", ".docx"], diagram: [".png", ".docx", ".pdf"], slides: [".pptx", ".pdf"], video: ["video", ".pptx"], infographic: [".png", ".docx"], table: [".xlsx", ".csv", ".docx"], report: [".docx", ".pdf", ".md"] };
   const s = { course: "", items: [], reports: {}, formats: new Set(), topic: "", size: "1", report: false, job: null, note: "", item: null, speak: false, film: null };
@@ -15,11 +18,11 @@
     const busy = s.job || s.film;
     return `<h3>Studio</h3>${window.dajDue?.line(s.course) || ""}
       <div class="studio-options"><input id="studyTopic" type="text" placeholder="Topic (optional), such as trusses" aria-label="Topic for the Studio" value="${esc(s.topic)}" /><select id="studioSize" aria-label="How long">${["Short", "Normal", "Long"].map((l, i) => `<option value="${i}" ${String(i) === s.size ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-      <div class="studio-tiles">${TILES.map(([k, icon, label]) => `<button type="button" data-studio="${k}" ${k === "report" ? `aria-expanded="${s.report}"` : ""} ${busy && k !== "report" ? "disabled" : ""}><span aria-hidden="true">${icon}</span>${label}</button>`).join("")}</div>
+      <div class="studio-tiles">${TILES.map(([k, icon, label]) => `<button type="button" data-studio="${k}" ${k === "report" ? `aria-expanded="${s.report}"` : ""} ${busy && k !== "report" ? "disabled" : ""} ${s.job?.kind === k ? `class="working" ${s.job.done ? `style="--done:${s.job.done}"` : ""}` : ""}><span aria-hidden="true">${icon}</span>${label}</button>`).join("")}</div>
       ${s.report ? `<div class="studio-report"><p class="hint">Which report?</p><div class="study-buttons">${Object.entries(s.reports).map(([k, l]) => `<button type="button" class="btn btn-outline sm" data-report="${k}" ${busy ? "disabled" : ""}>${esc(l)}</button>`).join("")}</div><div class="studio-options"><input id="studioAbout" type="text" maxlength="300" placeholder="Or describe your own" aria-label="Describe your own report" /><button type="button" class="btn btn-outline sm" data-report="own" ${busy ? "disabled" : ""}>Write it</button></div></div>` : ""}
       ${s.job ? `<p class="studio-status" role="status"><span data-status="job">${esc(s.job.text)}</span><button type="button" class="btn btn-ghost sm" data-studio-stop>Stop</button></p>` : ""}
       ${s.film ? `<p class="studio-status" role="status"><span data-status="film">${esc(s.film.text)}</span><button type="button" class="btn btn-ghost sm" data-film-stop>Stop</button></p>` : ""}
-      ${s.note ? `<p class="hint" role="alert">⚠️ ${esc(s.note)}</p>` : ""}
+      ${s.note ? `<p class="hint" role="alert">⚠ ${esc(s.note)}</p>` : ""}
       ${s.items.length ? `<ul class="file-list studio-items">${s.items.map((i) => `<li><button type="button" data-studio-open="${i.id}" title="${esc(i.label)}, made ${new Date(i.createdAt).toLocaleString()}"><span>${ICON[i.kind]} ${esc(i.title)}</span><span class="sz">${i.score !== undefined ? `<b>${i.score}%</b> ` : ""}${esc(i.label)}</span></button></li>`).join("")}</ul>` : `<p class="hint">Made from ${esc(courseLabel(s.course))}'s files by the AI on this computer. Leave the topic empty to cover everything.</p>`}`;
   }
   function draw() {
@@ -32,7 +35,9 @@
   /** Change only the progress line, so what you're typing stays put. */
   function tick(kind) {
     const line = $("studioPanel")?.querySelector(`[data-status="${kind}"]`);
-    if (line && s[kind]) line.textContent = s[kind].text; else draw();
+    if (!line || !s[kind]) return draw();
+    line.textContent = s[kind].text;
+    if (kind === "job") $("studioPanel").querySelector(".working")?.style.setProperty("--done", s.job.done || "");
   }
   async function render(course) {
     if (course !== s.course) Object.assign(s, { course, items: [], topic: "", note: "", report: false });
@@ -57,7 +62,7 @@
     if (!model) { s.note = "Pick a model at the top first."; return draw(); }
     const label = TILES.find(([k]) => k === kind)[2].toLowerCase();
     const stop = new AbortController();
-    s.job = { text: `Making ${/^(flash|linked)/.test(label) ? "" : /^[aeiou]/.test(label) ? "an " : "a "}${label}: reading your files…`, stop };
+    s.job = { kind, text: `Making ${/^(flash|linked)/.test(label) ? "" : /^[aeiou]/.test(label) ? "an " : "a "}${label}: reading your files…`, stop };
     s.note = "";
     s.report = false;
     draw();
@@ -67,6 +72,7 @@
     try {
       const item = await streamLines("/api/studio/make", { course, kind, topic: s.topic, size: Number(s.size), model, ...extra }, (v) => {
         if (v.step === "files" && v.total) s.job.text = `Reading your files (${v.done} of ${v.total})…`;
+        s.job.done = tileState(v);
         if (v.part) part = ` (part ${v.part} of ${v.parts})`;
         if (v.step === "writing" && !writing) {
           const tell = () => { if (s.job) { s.job.text = `Writing the ${label}${part}… ${Math.round((Date.now() - began) / 1000)} s`; tick("job"); } };
@@ -370,7 +376,7 @@
       const file = format === ".png" ? await saveRaw(item, await svgToPng({ mindmap: mindmapSvg, diagram: diagramSvg, infographic: infographicSvg }[item.kind](item.data)), ".png")
         : await api("/api/make", { method: "POST", body: JSON.stringify({ item: item.id, format }) });
       viewerSaved(item.id, file);
-    } catch (e) { viewerNote(`⚠️ ${e.message}`); }
+    } catch (e) { viewerNote(`⚠ ${e.message}`); }
   }
   const withExt = (f) => ({ ...f, ext: extOf(f.name) });
   function viewerSaved(id, file) {
@@ -428,7 +434,7 @@
         if (!back || saving || at >= deck.length) return;
         const n = deck[at];
         saving = true;
-        try { const card = await window.dajDue.rate(item.id, n, g); if (card) next[n] = card.next; viewerNote(""); } catch (e) { viewerNote(`⚠️ ${e.message}`); }
+        try { const card = await window.dajDue.rate(item.id, n, g); if (card) next[n] = card.next; viewerNote(""); } catch (e) { viewerNote(`⚠ ${e.message}`); }
         saving = false;
         if (g === 1) missed.add(n); else missed.delete(n);
         at++;
@@ -588,7 +594,7 @@
           const sounds = (await speakSlides(one, ctx, () => {}, () => !on)).flat();
           for (const buffer of sounds) { if (!on) break; await new Promise((ok) => { const src = ctx.createBufferSource(); src.buffer = buffer; src.connect(ctx.destination); src.onended = ok; src.start(); const wait = setInterval(() => { if (!on) { clearInterval(wait); ok(); } }, 200); src.addEventListener("ended", () => clearInterval(wait)); }); }
         }
-      } catch (e) { if (on && e.name !== "AbortError") viewerNote(`⚠️ ${e.message}`); }
+      } catch (e) { if (on && e.name !== "AbortError") viewerNote(`⚠ ${e.message}`); }
       if (on) stopPlaying();
     }
     box.onclick = (e) => {

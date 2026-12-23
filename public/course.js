@@ -43,7 +43,7 @@
     const words = view.filter.toLowerCase().split(/\s+/).filter(Boolean);
     const shown = files.filter((f) => words.every((w) => f.path.toLowerCase().includes(w)));
     if (!shown.length) return `<p class="hint">${files.length ? "No names match." : ""}</p>`;
-    return [...new Set(shown.map((f) => f.group))].map((g) => `<h4>${esc(g)}</h4><ul class="file-list">${shown.filter((f) => f.group === g).map((f) => `<li><button data-open="${esc(f.path)}" data-place="${f.place || place}" ${f.picture ? "data-picture" : ""} title="${esc(f.path)}"><span>${f.picture && extOf(f.name) !== ".pdf" ? "🖼️" : "📄"} ${esc(f.name)}</span><span class="sz">${fmtSize(f.size)}</span></button></li>`).join("")}</ul>`).join("");
+    return [...new Set(shown.map((f) => f.group))].map((g) => `<h4>${esc(g)}</h4><ul class="file-list">${shown.filter((f) => f.group === g).map((f) => `<li><button data-open="${esc(f.path)}" data-place="${f.place || place}" ${f.picture ? "data-picture" : ""} title="${esc(f.path)}"><span>${f.picture && extOf(f.name) !== ".pdf" ? "🖼" : "📄"} ${esc(f.name)}</span><span class="sz">${fmtSize(f.size)}</span></button></li>`).join("")}</ul>`).join("");
   }
   function renderLists() {
     const v = view.info;
@@ -122,7 +122,7 @@
       ? `<ul class="due-list">${due.recent.slice(-3).map((e) => item(e, true)).join("")}${shown.map((e) => item(e, false)).join("")}</ul>${due.upcoming.length > shown.length ? `<button class="btn btn-ghost sm" data-due-more>Show all ${due.upcoming.length}</button>` : ""}`
         + (done.length ? `<details class="due-done"><summary>✓ ${done.length} done</summary><ul class="due-list">${done.map((e) => item(e, false)).join("")}</ul></details>` : "")
       : `<p class="hint">${due.sources.length ? "Nothing due for this one. Ask \"what's due this week\" in chat any time." : "Click Add to bring in due dates from Halo or Canvas. Then ask \"what's due this week\" in chat."}</p>`)
-      + broken.map((s) => `<p class="hint">⚠️ ${esc(s.name)}: ${esc(s.error)}</p>`).join("");
+      + broken.map((s) => `<p class="hint">⚠ ${esc(s.name)}: ${esc(s.error)}</p>`).join("");
   }
   async function markDone(key, on) {
     const code = state.course;
@@ -153,7 +153,7 @@
     $("dueHaloNote").textContent = halo.available === false ? "Connecting Halo works in the DAJ app. Open DAJ from its desktop shortcut."
       : halo.connected ? "Halo is connected. DAJ reads it every few hours while it's open." : "Sign in to Halo once, on Halo's own sign-in page. DAJ then reads all your classes' due dates by itself every few hours.";
     $("dueSources").innerHTML = all.length
-      ? `<h3>Added so far</h3><ul class="due-sources">${all.map((s) => `<li><span>${esc(s.name)} <span class="hint">${esc(what[s.kind] || "")}${s.code ? `, for ${esc(s.code)}` : ""}, ${s.count} dates${s.error ? ` ⚠️ ${esc(s.error)}` : ""}</span></span><button type="button" class="btn btn-ghost sm" data-due-remove="${esc(s.id)}">Remove</button></li>`).join("")}</ul>${all.some((s) => s.kind === "link") ? `<button type="button" class="btn btn-ghost sm" data-due-refresh>Check links now</button>` : ""}`
+      ? `<h3>Added so far</h3><ul class="due-sources">${all.map((s) => `<li><span>${esc(s.name)} <span class="hint">${esc(what[s.kind] || "")}${s.code ? `, for ${esc(s.code)}` : ""}, ${s.count} dates${s.error ? ` ⚠ ${esc(s.error)}` : ""}</span></span><button type="button" class="btn btn-ghost sm" data-due-remove="${esc(s.id)}">Remove</button></li>`).join("")}</ul>${all.some((s) => s.kind === "link") ? `<button type="button" class="btn btn-ghost sm" data-due-refresh>Check links now</button>` : ""}`
       : "";
   }
   function openDue() {

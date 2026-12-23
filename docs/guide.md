@@ -124,7 +124,7 @@ Click a file to see it beside the chat, or press **Open in app** to open it in W
 
 **General inquiries:** the **🌐 General inquiries** chat at the very top reads everything: every class from every semester, your projects, your reference folders, and all your due dates. Use it for questions that cross classes, such as "where did I learn Fourier series?"
 
-**Studio:** each class page has a **Studio** with **🎧 Audio overview**, **🎬 Video overview**, **📘 Study guide**, **🃏 Flashcards**, **❓ Quiz**, **🎯 Practice exam**, **🔗 Linked notes**, **🧠 Mind map**, **🔀 Diagram**, **📽️ Slide deck**, **🖼️ Infographic**, **📊 Data table** and **📄 Report**. They're made from that class's files by the AI on your computer. Type a topic, such as "trusses", or leave it empty and DAJ reads a little of every file in the class. Flashcards flip, the quiz keeps score and explains each answer, mind map branches fold, and a diagram shows what leads to what, step by step, with yes-or-no branches (click a step to read about it). Each one can be saved as a file (Word, PowerPoint, Excel, PDF, a picture or a video) in the class's `Study tools` folder. A video is the slides with DAJ's voice. It's recorded as it plays, so a 3-minute video takes about 3 minutes.
+**Studio:** each class page has a **Studio** with **🎧 Audio overview**, **🎬 Video overview**, **📘 Study guide**, **🃏 Flashcards**, **❓ Quiz**, **🎯 Practice exam**, **🔗 Linked notes**, **🗺️ Mind map**, **🔀 Diagram**, **📽️ Slide deck**, **🖼️ Infographic**, **📊 Data table** and **📄 Report**. They're made from that class's files by the AI on your computer. Type a topic, such as "trusses", or leave it empty and DAJ reads a little of every file in the class. Flashcards flip, the quiz keeps score and explains each answer, mind map branches fold, and a diagram shows what leads to what, step by step, with yes-or-no branches (click a step to read about it). Each one can be saved as a file (Word, PowerPoint, Excel, PDF, a picture or a video) in the class's `Study tools` folder. A video is the slides with DAJ's voice. It's recorded as it plays, so a 3-minute video takes about 3 minutes.
 
 **Today:** the first screen lists up to five things worth doing now, each with its reason: work that's due, a test coming up, flashcards that are ready, a topic you scored low on, or a warm-up before class. Simple rules pick them, not an AI. It also shows what's due in the next two weeks and how many days in a row you've studied.
 
@@ -187,7 +187,7 @@ Each class page has a **Due dates** list, so you can see what's coming up. Click
 
 **Files you attach in a class chat** are also copied into that class's folder, named and sorted like organized files, unless the same file is already there. **Copy** on any answer copies it with its headings and lists, ready to paste into Word or Google Docs.
 
-**Review a draft from chat:** attach your draft (and the instructions or rubric, if you have them) and press **✍️ Review draft**. DAJ fills in Review a draft with them and the chat, so you can check them and start.
+**Review a draft from chat:** attach your draft (and the instructions or rubric, if you have them) and press **✎ Review draft**. DAJ fills in Review a draft with them and the chat, so you can check them and start.
 
 **Ask for a file:** type something like "open my example for lab 2". DAJ looks through file names, then the text inside, and opens the best match. No AI is used, and the file isn't attached until you attach it. If you meant it as a question, press **Ask the AI instead**.
 

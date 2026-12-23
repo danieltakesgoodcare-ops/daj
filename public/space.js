@@ -9,7 +9,7 @@
   function draw(spaces) {
     const joined = spaces.map((s) => `<div class="space" data-space="${esc(s.id)}">
         <p><b>📁 ${esc(s.folder)}</b></p>
-        <p class="hint">You're in it as <b>${esc(s.me)}</b>. Last checked ${esc(when(s.last))}.${s.problem ? ` ⚠️ ${esc(s.problem)}` : ""}</p>
+        <p class="hint">You're in it as <b>${esc(s.me)}</b>. Last checked ${esc(when(s.last))}.${s.problem ? ` ⚠ ${esc(s.problem)}` : ""}</p>
         <label><input type="checkbox" data-space-sharing${s.sharing ? " checked" : ""} /> Share my ${esc(info.code)} chats and Studio items here (text only, never class files)</label>
         <p class="hint">${s.members.length ? `In this space: ${s.members.map((m) => `${esc(m.name || "a classmate")} (${m.items})`).join(", ")}. Their chats are under Shared with you, read-only.` : "No one else's chats here yet. Send your classmates the folder, and ask them to press Shared space and choose it."}</p>
         <span><button type="button" class="btn btn-ghost sm" data-space-sync>Check now</button> <button type="button" class="btn btn-ghost sm" data-space-leave>Leave</button></span>

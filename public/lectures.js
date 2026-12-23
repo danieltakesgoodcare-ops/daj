@@ -252,7 +252,7 @@
 
   function tick() {
     const time = clock(recorded());
-    $("openLectures").innerHTML = `<span aria-hidden="true">${rec?.mic ? "🔴" : "🎙️"}</span>${rec ? `${rec.mic ? "Recording" : "Paused"} ${esc(time)}` : "Lectures"}`;
+    $("openLectures").innerHTML = `<span aria-hidden="true"${rec?.mic ? ' class="rec-dot"' : ""}>${rec?.mic ? "🔴" : "🎤"}</span>${rec ? `${rec.mic ? "Recording" : "Paused"} ${esc(time)}` : "Lectures"}`;
     if (!rec || !$("lecTime")) return;
     $("lecState").textContent = rec.mic ? "Recording" : "Paused";
     $("lecTime").textContent = time;

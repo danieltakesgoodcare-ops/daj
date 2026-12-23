@@ -14,10 +14,10 @@
   const click = (id) => () => $(id).click();
   const ACTIONS = [
     ["🏠", "Today", "home what to study plan", click("openToday")], ["💬", "New chat", "ask question", click("newChat")], ["🃏", "Study flashcards due", "cards review spaced", click("openDue")],
-    ["📥", "Organize files", "sort downloads folders classes", () => showScreen("organizer")], ["🎙️", "Lectures", "record transcript class audio", () => showScreen("lectures")], ["✍️", "Review a draft", "essay paper feedback rubric", () => showScreen("review")],
-    ["🧑‍🏫", "Work a problem out with me", "tutor hints steps homework solve", () => { showScreen(null); $("input").focus(); $("sendNote").textContent = "Type, paste or attach the problem, then press Work it out with me."; }],
+    ["📥", "Organize files", "sort downloads folders classes", () => showScreen("organizer")], ["🎤", "Lectures", "record transcript class audio", () => showScreen("lectures")], ["✎", "Review a draft", "essay paper feedback rubric", () => showScreen("review")],
+    ["🎓", "Work a problem out with me", "tutor hints steps homework solve", () => { showScreen(null); $("input").focus(); $("sendNote").textContent = "Type, paste or attach the problem, then press Work it out with me."; }],
     ["🎯", "Make a practice exam", "test quiz midterm final", () => { if (state.course) return window.dajStudio.start(state.course, "exam", "", "1"); $("sendNote").textContent = "Open a class first, then press Practice exam in its Studio."; }],
-    ["⚙️", "Settings and privacy", "models keys updates online voice", click("openSettings")],
+    ["⚙", "Settings and privacy", "models keys updates online voice", click("openSettings")],
   ];
   const fits = (text, words) => { const t = text.toLowerCase(); return words.every((w) => t.includes(w)); };
 

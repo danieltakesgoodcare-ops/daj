@@ -106,7 +106,7 @@
       ${view.open ? reviewHtml() : formHtml()}`;
     badge();
   }
-  const badge = () => { $("openReview").innerHTML = `<span aria-hidden="true">✍️</span>${view.abort ? "Reviewing…" : "Review a draft"}`; };
+  const badge = () => { $("openReview").innerHTML = `<span aria-hidden="true">✎</span>${view.abort ? "Reviewing…" : "Review a draft"}`; };
   /** Redraw only the results while a model writes, so the page doesn't jump. */
   function renderLive() {
     if (root.classList.contains("hidden") || view.open !== view.running) return;
