@@ -251,7 +251,6 @@ dialog pre { max-height: 60vh; overflow: auto; background: var(--bg); border: 1p
 body.dropping::after { content: "Drop files here"; position: fixed; inset: 12px; display: grid; place-items: center; border: 3px dashed var(--primary); border-radius: 18px; background: var(--bg); opacity: .9; font-size: 24px; z-index: 10; pointer-events: none; }
 
 /* courses */
-.course-list { flex: 0 1 auto; max-height: 34vh; min-height: 60px; }
 .course-list ul { list-style: none; margin: 0; padding: 0; }
 .course-list .hint { margin: 4px 8px; font-size: 12px; }
 .course-list button .hint { margin: 0 0 0 4px; }
@@ -531,10 +530,14 @@ canvas.slide { display: block; width: 100%; max-width: 100%; max-height: 54vh; o
 .grade span { font-size: 11px; opacity: .8; }
 
 /* ---------- 0.4: screens list, Today, practice exams, the tutor, and Find anything ---------- */
-.sidebar { gap: 8px; }
+.sidebar { gap: 8px; overflow-y: auto; } /* one scroll for the whole side, so a long class list isn't squeezed into a corner */
+.sidebar > * { flex: none; }
+.sidebar .chat-list { overflow: visible; }
+.sidebar-foot { position: sticky; bottom: -14px; margin: auto -14px -14px; padding: 6px 14px 10px; background: var(--sidebar); }
 .nav { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 4px; }
 .nav button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 9px; font: inherit; font-size: 14px; text-align: left; color: var(--text); background: none; border: 0; border-radius: 8px; cursor: pointer; }
 .nav button > span:first-child { width: 20px; text-align: center; }
+.nav button { white-space: nowrap; }
 .nav button:hover { background: var(--panel); }
 .nav button[aria-pressed="true"] { background: var(--accent); font-weight: 600; }
 .nav .due-count { margin-left: auto; color: var(--primary-ink); }
@@ -554,8 +557,8 @@ kbd { font: 11px "Segoe UI", system-ui, sans-serif; color: var(--muted); border:
 .katex-display { margin: 12px 0; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
 
 /* Today */
-@media (min-width: 1001px) { .app.home-wide:not(:has(#preview:not(.hidden))) { grid-template-columns: 240px 1fr; } }
-.app.home-wide:not(:has(#preview:not(.hidden))) .files { display: none; }
+@media (min-width: 1001px) { .app.home:not(:has(#preview:not(.hidden))) { grid-template-columns: 240px 1fr; } }
+.app.home:not(:has(#preview:not(.hidden))) .files { display: none; }
 .app.home :is(#emptyTitle, #emptyText, #starters) { display: none; }
 .app.home .empty { max-width: 1040px; padding: 40px 32px 28px; }
 .app.home #filesToggle { display: none; }

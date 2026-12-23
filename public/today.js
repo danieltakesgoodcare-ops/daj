@@ -59,8 +59,7 @@
   function sync(fresh = false) {
     const home = isHome();
     app.classList.toggle("home", home);
-    app.classList.toggle("home-wide", home && !state.settings?.workspaceFolder);
-    $("openToday").setAttribute("aria-pressed", String(home));
+    $("openToday").setAttribute("aria-pressed", String(home && !app.classList.contains("organizing"))); // not while another screen is open
     box.classList.toggle("hidden", !home || !state.settings);
     if (!home) return;
     if (t.data) draw();
@@ -96,6 +95,7 @@
     setTimeout(load, 700);
   });
   $("openToday").addEventListener("click", () => { state.current = null; showScreen(null); window.setCourse(""); renderMessages(); $("scroll").scrollTop = 0; sync(true); });
+  document.addEventListener("daj-screen", () => sync());
   window.addEventListener("focus", () => { if (isHome()) sync(); });
   $("reviewDialog").addEventListener("close", () => { if (isHome()) load(); });
   $("studioDialog").addEventListener("close", () => { if (isHome()) load(); });
