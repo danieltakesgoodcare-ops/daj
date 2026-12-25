@@ -746,6 +746,7 @@ async function handlePhone(req, res, p, url) {
     if (p === "/api/phone/pair") return send(res, 200, await pickup.pair(15));
     if (p === "/api/phone/forget") return send(res, 200, await pickup.forget(String(body.id || "")));
     if (p === "/api/phone/answer") return send(res, 200, await pickup.answer(id, body));
+    if (p === "/api/phone/read") return send(res, 200, await pickup.read(id));
   }
   return send(res, 404, { error: "Not found." });
 }

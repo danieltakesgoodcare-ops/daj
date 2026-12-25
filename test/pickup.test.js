@@ -109,6 +109,9 @@ test("what the phone says it is decides the folder, and the week comes from the 
   assert.match(at.homework, /EEE-302\/.*Week 2\/.*homework.*2027-01-13/i);
   assert.match(at.slides, /EEE-302\/.*Week 1\/.*slides.*2027-01-05/i);
   assert.ok(Object.values(at).every((f) => fs.existsSync(path.join(root, "DAJ", f))));
+  // They're pictures of pages: DAJ's page reads them in a quiet moment, each one once.
+  assert.deepEqual(v.unread.map((f) => f.name).sort(), Object.values(at).map((f) => path.basename(f)).sort());
+  assert.deepEqual((await pickup.read(v.unread[0].id)).unread, v.unread.slice(1));
 });
 
 test("without a server, the box runs inside DAJ and only on this computer", async (t) => {

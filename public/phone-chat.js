@@ -63,5 +63,19 @@
       } catch { await nap(15000); } // the box is out of reach
     }
   }
-  setTimeout(() => navigator.locks.request("phone-questions", run), 4000); // with DAJ open in two tabs, only one answers
+
+  /** Pages scanned on the phone are pictures. A model on this computer that can look at pictures copies out their writing, so class chats find it. */
+  async function readScans() {
+    for (;; await nap(15000)) {
+      const { unread = [] } = await api("/api/phone").catch(() => ({}));
+      if (!unread.length || !(await api("/api/vision").catch(() => ({}))).model) continue;
+      for (const { id, name } of unread) {
+        for (let calm = 0; calm < 15; calm = state.busy ? 0 : calm + 1) await nap(1000); // nobody is chatting on the laptop
+        const r = await fetch(`/api/phone/picture?id=${id}`).catch(() => ({}));
+        if (r.ok) await readPickedFile(new File([await r.blob()], name), () => {}).catch(() => {}); // DAJ remembers the text by the file's fingerprint
+        if (r.ok || r.status === 404) await api(`/api/phone/read?id=${id}`, { method: "POST", body: "{}" }).catch(() => {});
+      }
+    }
+  }
+  setTimeout(() => navigator.locks.request("phone-questions", () => Promise.all([run(), readScans()])), 4000); // with DAJ open in two tabs, only one does this
 })();

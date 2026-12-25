@@ -120,7 +120,7 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
 
   async function view() {
     const s = await load();
-    return { connected: !!(s.url && keyOf(s)), own: !!s.own, address: s.address || s.url || "", lastAt: last.at, filed: last.filed, problem: last.problem, files: last.files.slice(0, 20), running: !!running };
+    return { connected: !!(s.url && keyOf(s)), own: !!s.own, address: s.address || s.url || "", lastAt: last.at, filed: last.filed, problem: last.problem, files: last.files.slice(0, 20), running: !!running, unread: Object.entries(s.collected).filter(([, f]) => f.unread).map(([id, f]) => ({ id, name: path.basename(f.filedAs) })) };
   }
 
   /** Try the address with DAJ's key, keep it, and send the class list so the phone has buttons. With own, the box runs inside DAJ and address is what Tailscale Serve gives. */
@@ -168,6 +168,12 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
   // Questions from the phone. DAJ's page answers them (public/phone-chat.js), because the chat's rules are there.
   const questions = (wait = 25) => call(`/api/questions/open?wait=${wait}`, { seconds: wait + 15 });
   const answer = (id, body) => call(`/api/questions/${encodeURIComponent(id)}/answer`, { method: "POST", body });
+  /** DAJ has read this scan, or can't. */
+  async function read(id) {
+    const s = await load();
+    if (Object.hasOwn(s.collected, id)) { delete s.collected[id].unread; await save(); }
+    return view();
+  }
   const picture = async (id) => Buffer.from(await (await call(`/api/files/${encodeURIComponent(id)}`, { raw: true })).arrayBuffer());
 
   /** Sent when they change, and now and then in case the box was set up anew. */
@@ -270,6 +276,7 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
             let done = s.collected[item.id];
             if (!done || done.sha256 !== item.sha256) {
               done = { ...(await fileOne(config, item)), sha256: item.sha256, at: Date.now(), name: item.name };
+              if (item.kind === "scan" && item.ext === ".pdf" && item.course) done.unread = true; // DAJ's page reads it when it has a quiet moment (public/phone-chat.js)
               s.collected[item.id] = done; // remembered before confirming, so a lost answer never files it twice
               await save();
               last.filed++;
@@ -303,7 +310,7 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
   }
   function stop() { if (timer) clearInterval(timer); timer = null; own?.close(); own = null; }
 
-  return { view, app, connect, disconnect, collect, sendClasses, pair, phones, forget, questions, answer, picture, start, stop, setLock: (l) => { lock = l; } };
+  return { view, app, connect, disconnect, collect, sendClasses, pair, phones, forget, questions, answer, picture, read, start, stop, setLock: (l) => { lock = l; } };
 }
 
 module.exports = { createPickup, cleanUrl, wavData };
