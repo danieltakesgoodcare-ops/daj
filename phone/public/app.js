@@ -215,7 +215,7 @@
       day = d;
       out.push(make("div", { className: "you", textContent: `${q.picture ? "[Photo] " : ""}${q.text}` }));
       if (q.html) out.push(make("div", { className: "daj", innerHTML: q.html })); // DAJ's own page made it, and this page's rules let no script run
-      if (q.state !== "done") out.push(make("p", { className: "wait", textContent: { here: "Waiting on this phone for a connection.", problem: q.problem, answering: q.html ? "DAJ is writing…" : "DAJ is thinking about it. That can take a minute or two.", waiting: Date.now() - box.dajAt < 100000 ? "DAJ is reading your files…" : "Your laptop is closed. DAJ answers as soon as it's open." }[q.state] }));
+      if (q.state !== "done") out.push(make("p", { className: "wait", textContent: { here: "Waiting on this phone for a connection.", problem: q.problem, answering: q.html ? "DAJ is writing…" : "DAJ is thinking about it. That can take a minute or two.", waiting: talk.some((x) => x.state === "answering") ? "DAJ answers this one next." : Date.now() - Math.min(q.at, box.dajAt + 80000) < 20000 ? "DAJ is reading your files…" : "DAJ answers as soon as it's open on your laptop." }[q.state] }));
     }
     $("talk").replaceChildren(...(out.length ? out : [make("p", { className: "hint", textContent: "Ask about a class. DAJ answers with your class files, on your own laptop. To talk instead of typing, tap the microphone on your keyboard." })]));
     if (end && tab === "ask") scrollTo(0, document.body.scrollHeight);
@@ -228,7 +228,8 @@
         const r = await api(`/api/questions?rev=${rev}&wait=20`, { seconds: 35 });
         const news = r.rev !== rev;
         ({ rev } = r); talk = r.questions; box.dajAt = r.dajAt;
-        if (news) { store.setItem("daj-talk", JSON.stringify(talk.slice(-20))); showTalk(); }
+        if (news) store.setItem("daj-talk", JSON.stringify(talk.slice(-20)));
+        if (news || talk.some((q) => q.state === "waiting")) showTalk(); // what a waiting question says changes with time
       }
     } catch (e) { if (e.status === 401) unpaired(); else setTimeout(listen, 8000); } finally { listening = false; }
   }
