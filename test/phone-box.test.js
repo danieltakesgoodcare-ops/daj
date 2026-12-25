@@ -257,6 +257,33 @@ test("nothing is deleted until DAJ confirms, and confirmed files stay 30 more da
   assert.equal(fs.existsSync(path.join(dir, "items", ids[1], "file")), true, "never confirmed: kept, even a year later");
 });
 
+test("Wipe: what DAJ has filed or answered leaves that phone, the rest stays, and the box keeps its spare copy", async (t) => {
+  const { call, box } = await setup(t);
+  const { key: other } = box.pair({ code: box.openPairing().code, name: "Tablet" });
+  const scan = async (key) => {
+    const up = (await call("/api/uploads", { key, method: "POST", body: { kind: "scan", course: "EEE-302", label: "notes", takenAt: "2027-01-13T14:30", name: "a.jpg", size: jpeg.length } })).json;
+    await call(`/api/uploads/${up.id}?offset=0`, { key, method: "PUT", raw: jpeg });
+    return (await call(`/api/uploads/${up.id}/done`, { key, method: "POST", body: { sha256: sha(jpeg) } })).json;
+  };
+  const ask = async (key) => { const q = { id: id(), course: "", text: "What is a diode?" }; await call("/api/questions", { key, method: "POST", body: q }); return q; };
+  const file = (f) => call(`/api/files/${f.id}/confirm`, { key: DAJ, method: "POST", body: { sha256: f.sha256, filedAs: "EEE-302/Week 2/a.jpg" } });
+  const answer = (q) => call(`/api/questions/${q.id}/answer`, { key: DAJ, method: "POST", body: { html: "<p>A one-way valve.</p>", done: true } });
+  const [filed, waits, theirs] = [await scan(), await scan(), await scan(other)], [answered, open, theirsAnswered] = [await ask(), await ask(), await ask(other)];
+  await file(filed); await file(theirs); await answer(answered); await answer(theirsAnswered);
+  assert.equal((await call("/api/wipe", { key: DAJ, method: "POST", body: {} })).status, 404, "only a phone wipes itself");
+  const left = (await call("/api/wipe", { method: "POST", body: {} })).json;
+  assert.deepEqual(left.files.map((f) => f.id), [waits.id], "DAJ doesn't have this one yet, so it stays");
+  assert.deepEqual((await call("/api/mine")).json.files, left.files);
+  assert.deepEqual((await call("/api/questions")).json.questions.map((q) => q.id), [open.id]);
+  assert.deepEqual((await call("/api/mine", { key: other })).json.files.map((f) => f.id), [theirs.id], "the other phone keeps its own");
+  assert.equal((await call("/api/questions", { key: other })).json.questions.length, 1);
+  assert.equal((await call(`/api/files/${filed.id}`, { key: DAJ })).body.equals(jpeg), true, "the spare copy stays for the 30 days");
+  assert.deepEqual((await call("/api/wipe", { method: "POST", body: { everything: true } })).json.files, []);
+  assert.equal((await call("/api/questions")).json.questions.length, 0);
+  assert.deepEqual((await call("/api/inbox", { key: DAJ })).json.files, [], "DAJ doesn't get what was deleted");
+  assert.equal((await call("/api/mine", { key: other })).json.files.length, 1);
+});
+
 test("Voice Memos files are turned into WAV when the box has ffmpeg", { skip: !hasFfmpeg && "no ffmpeg here" }, async (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "daj-m4a-"));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));

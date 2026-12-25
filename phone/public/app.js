@@ -85,10 +85,12 @@
       if (!i.problem) return row(title(i.meta), i.at, sent ? `Sending, ${Math.round(100 * sent / i.bytes)}%` : "Waiting on this phone");
       return row(title(i.meta), i.at, i.problem, true, make("button", { type: "button", textContent: "Try again", onclick: () => DajOutbox.retry(i.id) }), make("button", { type: "button", textContent: "Delete", onclick: () => { if (confirm("Delete this from the phone? DAJ doesn't have it.")) DajOutbox.drop(i.id).then(showLately); } }));
     });
-    const there = box.files.filter((f) => !waiting.some((i) => i.up === f.id)).slice(0, 12).map((f) => row(title(f), f.takenAt,
-      f.state === "confirmed" ? `Saved in ${place(f) || "DAJ"}` : f.state === "ready" ? `Safe on your server${f.partial ? ", but it stopped early" : ""}. DAJ files it when your laptop is open.` : f.state === "rejected" ? f.error : "On its way", f.state === "rejected"));
+    const sorted = box.files.filter((f) => f.state === "confirmed"); // these are off the list by themselves
+    const there = box.files.filter((f) => f.state !== "confirmed" && !waiting.some((i) => i.up === f.id)).slice(0, 12).map((f) => row(title(f), f.takenAt,
+      f.state === "ready" ? `Safe on your server${f.partial ? ", but it stopped early" : ""}. DAJ files it when your laptop is open.` : f.state === "rejected" ? f.error : "On its way", f.state === "rejected"));
     $("recent").replaceChildren(...mine, ...there);
-    $("lately").hidden = !mine.length && !there.length;
+    $("sorted").textContent = sorted.length ? `Sorted by DAJ: ${sorted.length}. The newest is in ${place(sorted[0]) || "DAJ"}.` : "";
+    $("lately").hidden = !box.files.length && !waiting.length && !talk.length;
     showState();
   }
   async function refresh() {
@@ -97,6 +99,20 @@
     catch (e) { if (e.status === 401) return unpaired(); if (!DajOutbox.error) DajOutbox.error = e; }
     showLately();
   }
+
+  $("wipe").onclick = async () => {
+    const open = new Set([...waiting.map((i) => i.up), ...box.files.filter((f) => !["confirmed", "rejected"].includes(f.state)).map((f) => f.id), ...talk.filter((q) => q.state !== "done").map((q) => q.id)]).size;
+    if (!confirm("Wipe what DAJ has sorted and answered from here? It stays in DAJ on your laptop.")) return;
+    const everything = open > 0 && !item && confirm(`DAJ doesn't have ${open === 1 ? "1 thing" : `${open} things`} yet. Delete ${open === 1 ? "it" : "them"} for good too? Cancel keeps ${open === 1 ? "it" : "them"}.`);
+    try {
+      box = await api("/api/wipe", { method: "POST", body: { everything } });
+      if (everything) for (const i of waiting) await DajOutbox.drop(i.id);
+      talk = everything ? [] : talk.filter((q) => q.state !== "done");
+      store.setItem("daj-lately", JSON.stringify(box)); store.setItem("daj-talk", JSON.stringify(talk));
+      say("Wiped.");
+    } catch (e) { say(e.message, true); }
+    showLately(); showTalk();
+  };
 
   // ---------- Scan ----------
   const pages = []; // { file, turns, jpeg, url, taken }
@@ -278,7 +294,10 @@
   for (const b of document.querySelectorAll("nav button")) b.onclick = () => open(b.dataset.tab);
 
   const atHome = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-  function unpaired() { $("pair").hidden = false; $("app").hidden = true; $("pair-home").hidden = atHome || !/iPhone|iPad/.test(navigator.userAgent); }
+  function unpaired() {
+    talk = []; box = { dajAt: 0, files: [] }; store.removeItem("daj-talk"); store.removeItem("daj-lately"); // so a lost phone shows nothing after Forget on the laptop. What it hasn't sent yet stays
+    $("pair").hidden = false; $("app").hidden = true; $("pair-home").hidden = atHome || !/iPhone|iPad/.test(navigator.userAgent);
+  }
   $("pair-form").onsubmit = async (e) => {
     e.preventDefault();
     $("pair-note").textContent = "Pairing…";

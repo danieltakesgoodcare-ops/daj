@@ -390,8 +390,18 @@ function createBox({ dir, dajHash, now = () => Date.now(), freeBytes = null, lim
     return out;
   }
   async function mine(phone) {
-    const list = (await all()).filter((m) => m.phone === phone).slice(-30).reverse();
+    const list = (await all()).filter((m) => m.phone === phone && !m.wiped).slice(-30).reverse();
     return { dajAt, files: list.map(({ id, kind, course, label, takenAt, state, partial, error, filedAs }) => ({ id, kind, course, label, takenAt, state, partial, error, filedAs })) };
+  }
+  /** The phone's Wipe button. What DAJ has filed or answered is gone from that phone, and the box keeps its spare copies for the 30 days. What DAJ doesn't have yet goes only when the person says so. */
+  async function wipe(phone, everything) {
+    for (const { id, state } of (await all()).filter((m) => m.phone === phone && !m.wiped)) {
+      if (state === "confirmed" || state === "rejected") await locked(id, async () => store(Object.assign(await load(id), { wiped: true })));
+      else if (everything) await locked(id, () => fsp.rm(folder(id), { recursive: true, force: true }));
+    }
+    questions = questions.filter((q) => q.phone !== phone || !(everything || q.state === "done"));
+    write("questions.json", questions);
+    return mine(phone);
   }
   async function status() {
     const list = await all();
@@ -452,6 +462,7 @@ function createBox({ dir, dajHash, now = () => Date.now(), freeBytes = null, lim
       if (is("GET", "classes")) return send(res, 200, await classes());
       if (!daj) {
         if (is("GET", "mine")) return send(res, 200, await mine(phone));
+        if (is("POST", "wipe")) return send(res, 200, await wipe(phone, (await readJson(req)).everything === true));
         if (is("POST", "uploads")) return send(res, 200, await create(await readJson(req), phone));
         if (is("GET", "uploads", "*")) return send(res, 200, await received(id, phone));
         if (is("PUT", "uploads", "*")) return send(res, 200, await append(id, Number(url.searchParams.get("offset")), await readRaw(req, MAX_PIECE), phone));
