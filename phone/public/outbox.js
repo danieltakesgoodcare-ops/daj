@@ -71,6 +71,7 @@
     if (item.meta.kind === "question") { await api("/api/questions", { method: "POST", body: { ...item.meta, id: item.up } }); return outbox.drop(item.id); }
     const pcm = item.meta.type === "pcm";
     const box = await api("/api/uploads", { method: "POST", body: { ...item.meta, id: item.up, ...(pcm ? {} : { size: item.bytes }) } }); // also says how far an earlier try got
+    if (outbox.error) { outbox.error = null; outbox.onChange(); } // the box is there again
     if (box.state === "rejected") throw Object.assign(new Error(box.error), { status: 415 });
     let at = box.received;
     if (box.state === "confirmed" && at < item.bytes) throw Object.assign(new Error("DAJ already filed the first part."), { status: 409 });
@@ -111,7 +112,11 @@
         }
       }
       outbox.error = null;
-    } catch (e) { outbox.error = e; more = false; } finally { busy = false; }
+    } catch (e) {
+      outbox.error = e;
+      if (more) setTimeout(outbox.send, 1000); // asked again meanwhile, for example because the connection is back
+      more = false;
+    } finally { busy = false; }
     outbox.onChange();
   };
   outbox.busy = () => busy;
