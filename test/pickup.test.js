@@ -69,6 +69,14 @@ test("addresses are checked, and DAJ's key never leaves the laptop", async (t) =
   assert.equal((await pickup.connect({ url })).connected, true, "the same box takes it back");
 });
 
+test("the phone gets this semester's classes and the ones you always want to see, not every class since freshman year", async (t) => {
+  const { pickup, url, box } = await setup(t, { config: { classes: [
+    { code: "EEE-302" }, { code: "CHM-113", semester: "Fall Semester - 2024" }, { code: "ENG-105", semester: "Fall Semester - 2024", pinned: true }, { code: "Drone", project: true },
+  ] } });
+  await pickup.connect({ url });
+  assert.deepEqual((await box.classes()).classes.map((c) => c.code), ["EEE-302", "ENG-105"]);
+});
+
 test("connecting sends DAJ's classes with their times, and a code pairs a phone", async (t) => {
   const { pickup, url, box } = await setup(t);
   await pickup.connect({ url });

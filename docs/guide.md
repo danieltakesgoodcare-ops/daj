@@ -240,11 +240,11 @@ Ask your professor first. Some classes and schools don't allow recording.
 
 ## Your phone and tablet
 
-DAJ's own page for iPhone, iPad and Android, with three buttons: **Scan**, **Record** and **Ask**. The class that's on now is picked already.
+DAJ's own page for iPhone, iPad and Android, with three buttons: **Scan**, **Record** and **Ask**. The class that's on now is picked already. It lists this semester's classes, and older ones you ticked **Always show** in DAJ.
 
 - **Scan:** take a picture of each page, or choose photos or a PDF. Several pages become one PDF with white paper. DAJ files it in the class and week by the day you took it, and reads what's written on it, so class chats find it.
 - **Record:** the phone's microphone is closer to your professor than the laptop's. Lay the phone near the front with DAJ open; the screen goes dark after 10 seconds. A call doesn't end the recording. DAJ writes it down like any lecture. A recording from Voice Memos works too. Ask your professor first.
-- **Ask:** type, or tap the microphone on your keyboard, and add a photo if you like. The AI on your laptop answers with your class files. Scan a page, then ask about it.
+- **Ask:** type, or tap the microphone on your keyboard, and add a photo if you like. The AI on your laptop answers with your class files. Scan a page, then ask about it: DAJ brings along what you scanned for that class in the last 15 minutes.
 
 Nothing gets lost: without a connection, everything stays on the phone and goes out when you open the page again.
 

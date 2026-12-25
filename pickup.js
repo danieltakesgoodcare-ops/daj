@@ -180,7 +180,7 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
   /** Sent when they change, and now and then in case the box was set up anew. */
   async function sendClasses() {
     const config = await getConfig();
-    const classes = config.classes.filter((c) => !c.project).map((c) => ({ code: c.code, name: c.name || "", days: c.days || [], start: c.start || "", end: c.end || "" }));
+    const classes = config.classes.filter((c) => !c.project && (!c.semester || c.pinned)).map((c) => ({ code: c.code, name: c.name || "", days: c.days || [], start: c.start || "", end: c.end || "" }));
     const now = JSON.stringify([classes, new Date().getHours()]);
     if (now === classesSent) return;
     await call("/api/classes", { method: "PUT", body: { classes } });
