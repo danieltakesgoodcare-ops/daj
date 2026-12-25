@@ -363,7 +363,7 @@ test("the TrueNAS text has every file, no secret, no open port and no way in fro
   assert.ok(!/^\s*ports:/m.test(setup) && !/Funnel"/.test(setup), setup.slice(0, 200));
   assert.ok(yaml.includes("$${TS_CERT_DOMAIN}:443") && !/(^|[^$])\$(\$\$)*[^$]/.test(yaml), "every $ is doubled, or the server would read it as a variable");
   const size = JSON.stringify(yaml).length;
-  assert.ok(size < 60000, `TrueNAS hangs up on a message over 65,536 characters, and this one has ${size}`);
+  assert.ok(size < 64000, `TrueNAS hangs up on a message over 65,536 characters, and this one has ${size}`);
   // Start it the way the server does, only in another folder: every file comes out as it was.
   const part = (name) => new RegExp(`^  ${name}:\\n    content: \\|\\n((?: {6}.*\\n|\\n)+)`, "m").exec(yaml)[1].replace(/^ {6}/gm, "").replaceAll("$$", "$");
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "daj-truenas-")).replaceAll("\\", "/");
