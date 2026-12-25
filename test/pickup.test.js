@@ -205,6 +205,19 @@ test("pages come before recordings, because a question may be waiting for them",
   assert.deepEqual((await pickup.collect()).files.map((f) => f.name.split(" ")[1]), ["lecture", "notes"], "the newest is on top");
 });
 
+test("DAJ remembers when a page was scanned and for which class, so a question asked right after gets it", async (t) => {
+  const { pickup, url, phone } = await setup(t);
+  await pickup.connect({ url });
+  const before = Date.now();
+  await phone({ kind: "scan", course: "EEE-302", takenAt: "2027-01-13T11:20", name: "scan.pdf" }, Buffer.from(makePdf([jpeg])));
+  await phone({ kind: "scan", takenAt: "2027-01-13T11:25", name: "scan.pdf" }, Buffer.from(makePdf([jpeg, jpeg])));
+  await phone({ kind: "scan", course: "EEE-302", label: "photo", takenAt: "2027-01-13T11:26", name: "photo.jpg" }, jpeg);
+  const { recent, unread } = await pickup.collect();
+  assert.deepEqual(recent.map((s) => s.course), ["EEE-302", ""], "pages only: a photo goes with its own question");
+  assert.deepEqual(unread.map((s) => s.id), recent.map((s) => s.id), "both get read");
+  assert.ok(recent.every((s) => s.sentAt >= before && s.name.endsWith(".pdf")));
+});
+
 test("without a WAV from the box, the recording itself is kept in the class's Lectures folder", async (t) => {
   const { pickup, url, phone, root } = await setup(t);
   await pickup.connect({ url });

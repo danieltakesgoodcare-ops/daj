@@ -120,7 +120,8 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
 
   async function view() {
     const s = await load();
-    return { connected: !!(s.url && keyOf(s)), own: !!s.own, address: s.address || s.url || "", lastAt: last.at, filed: last.filed, problem: last.problem, files: last.files.slice(0, 20), running: !!running, unread: Object.entries(s.collected).filter(([, f]) => f.unread).map(([id, f]) => ({ id, name: path.basename(f.filedAs) })) };
+    const scans = Object.entries(s.collected).filter(([, f]) => f.sentAt);
+    return { connected: !!(s.url && keyOf(s)), own: !!s.own, address: s.address || s.url || "", lastAt: last.at, filed: last.filed, problem: last.problem, files: last.files.slice(0, 20), running: !!running, unread: scans.filter(([, f]) => f.unread).map(([id, f]) => ({ id, name: path.basename(f.filedAs) })), recent: scans.slice(-50).map(([id, f]) => ({ id, name: path.basename(f.filedAs), course: f.course, sentAt: f.sentAt })) };
   }
 
   /** Try the address with DAJ's key, keep it, and send the class list so the phone has buttons. With own, the box runs inside DAJ and address is what Tailscale Serve gives. */
@@ -277,7 +278,7 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
             let done = s.collected[item.id];
             if (!done || done.sha256 !== item.sha256) {
               done = { ...(await fileOne(config, item)), sha256: item.sha256, at: Date.now(), name: item.name };
-              if (item.kind === "scan" && item.ext === ".pdf" && item.course) done.unread = true; // DAJ's page reads it when it has a quiet moment (public/phone-chat.js)
+              if (item.kind === "scan" && item.ext === ".pdf") Object.assign(done, { unread: true, course: item.course, sentAt: item.createdAt }); // DAJ's page reads it when it has a quiet moment, and brings it along to a question asked right after (public/phone-chat.js)
               s.collected[item.id] = done; // remembered before confirming, so a lost answer never files it twice
               await save();
               last.filed++;

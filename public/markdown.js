@@ -46,14 +46,14 @@
   /** **bold**, *italic*, `code` and [links](https://…) in one line, as [{ text, bold, italic, code, href }]. */
   function inline(text) {
     const runs = [];
-    const re = /`([^`\n]+)`|\*\*([\s\S]+?)\*\*|(?<![\w*])\*([^*\s](?:[^*\n]*[^*\s])?)\*(?![\w*])|\[([^\]\n]{1,200})\]\((https:\/\/[^\s()<>"']{1,500})\)/g;
+    const re = /`([^`\n]+)`|\*\*([\s\S]+?)\*\*|(?<![\w*])\*([^*\s](?:[^*\n]*[^*\s])?)\*(?![\w*])|\[([^\]\n]{1,200})\]\((https:\/\/[^\s()<>"']{1,500}|[a-z][a-z0-9+.-]{1,20}:[^\s()<>"']{1,500})\)/g;
     let at = 0;
     for (const m of text.matchAll(re)) {
       if (m.index > at) runs.push({ text: text.slice(at, m.index) });
       if (m[1] !== undefined) runs.push({ text: m[1], code: true });
       else if (m[2] !== undefined) runs.push(...inline(m[2]).map((r) => ({ ...r, bold: true })));
       else if (m[3] !== undefined) runs.push({ text: m[3], italic: true });
-      else runs.push({ text: m[4], href: m[5] });
+      else runs.push(m[5].startsWith("https://") ? { text: m[4], href: m[5] } : { text: m[4] }); // small models make up file links, which lead nowhere
       at = m.index + m[0].length;
     }
     if (at < text.length) runs.push({ text: text.slice(at) });

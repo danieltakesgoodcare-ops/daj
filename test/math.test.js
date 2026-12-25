@@ -13,6 +13,12 @@ vm.createContext(page);
 for (const f of ["vendor/katex/katex.min.js", "public/markdown.js", "public/cite.js"]) vm.runInContext(fs.readFileSync(path.join(root, f), "utf8"), page);
 const html = (t) => page.dajMarkdown.toHtml(t, { math: true });
 
+test("a file link the AI made up shows as its name, a web link stays a link, and formulas like h[n](x) stay as they are", () => {
+  assert.match(html("See [Lab 3.pdf](file://localhost/Users/someone/Lab%203.pdf#page=1)."), /See Lab 3\.pdf\./);
+  assert.match(html("See [the guide](https://example.com/a)."), /<a href="https:\/\/example\.com\/a"[^>]*>the guide<\/a>/);
+  assert.match(html("The output is h[n](x)."), /h\[n\]\(x\)/);
+});
+
 test("formulas are typeset inline and on their own line", () => {
   assert.match(html("The cutoff is $f_c = \\frac{1}{2\\pi RC}$."), /^<p>The cutoff is <span class="katex">.*mfrac.*<\/span>\.<\/p>$/s);
   assert.match(html("$$\nV = \\begin{bmatrix} 1 \\\\ 2 \\end{bmatrix}\n$$"), /katex-display/);

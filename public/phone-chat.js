@@ -15,15 +15,25 @@
     return state.current?.id === chat.id ? state.current : chat;
   }
 
+  /** Pages scanned for the class in the quarter of an hour before the question go along with it: "what's on the page I just scanned" has no word that a search in the class files could find. */
+  async function pagesFor(q, chat) {
+    const { recent = [] } = await api("/api/phone").catch(() => ({})), had = chat.messages.flatMap((m) => m.files || []).map((f) => f.name), files = [];
+    for (const { id, name } of recent.filter((s) => s.course === q.course && s.sentAt <= q.at && q.at - s.sentAt < 15 * 60000 && !had.includes(s.name)).slice(-3)) {
+      const page = await fetch(`/api/phone/picture?id=${id}`).then((r) => r.blob()).catch(() => null);
+      const r = page && await api("/api/extract", { method: "POST", body: page, headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(name) } }).catch(() => null); // what DAJ has read of it
+      files.push({ name, text: r?.text || "[A page scanned on the phone. DAJ couldn't read the writing on it. Say so, and suggest a brighter, closer photo.]", truncated: !!r?.truncated, totalChars: r?.totalChars || 0 });
+    }
+    return files;
+  }
+
   async function answer(q) {
     await reply(q, { html: "" }); // the phone can say that DAJ is at it: an engineering question gets a minute of thinking first
-    if (q.course) { // the page you scanned a moment ago belongs to the answer
-      hurry = true;
-      await Promise.race([api("/api/phone/collect", { method: "POST", body: "{}" }).catch(() => {}).then(readScans), nap(90000)]); // a long recording on a slow connection doesn't hold it up
-      hurry = false;
-    }
+    hurry = true; // the page you scanned a moment ago belongs to the answer
+    await Promise.race([api("/api/phone/collect", { method: "POST", body: "{}" }).catch(() => {}).then(readScans), nap(150000)]); // many pages, or a long recording on a slow connection, don't hold it up for ever
+    hurry = false;
     const files = q.picture ? [{ name: "photo.jpg", ...(await pictureOf(await (await fetch(`/api/phone/picture?id=${q.picture}`)).blob())) }] : [];
     const chat = await chatFor(q);
+    files.push(...await pagesFor(q, chat));
     const user = { id: uid(), role: "user", content: q.text, files, createdAt: q.at };
     const history = [...chat.messages, user];
     if (q.course) {
@@ -31,8 +41,8 @@
       const r = await streamLines("/api/course/context", { course: q.course, query: [q.text, ...before].join("\n") }, () => {}).catch(() => null);
       if (r && (r.total || r.dueDates || r.memory)) user.context = { course: q.course, classes: r.classes, files: r.files, list: r.list, total: r.total, dueDates: r.dueDates || "", memory: r.memory || "" };
     }
-    const vision = files.length ? (await api("/api/vision").catch(() => ({}))).model || "" : "";
-    const { model, note } = window.dajAuto.chooseModel({ text: q.text, pictures: files.length, fileChars: 0, classFiles: !!q.course, installed: state.status.models, visionModel: vision, fallback: state.settings.model });
+    const vision = q.picture ? (await api("/api/vision").catch(() => ({}))).model || "" : "";
+    const { model, note } = window.dajAuto.chooseModel({ text: q.text, pictures: files.filter((f) => f.image).length, fileChars: files.reduce((n, f) => n + f.text.length, 0), classFiles: !!q.course, installed: state.status.models, visionModel: vision, fallback: state.settings.model });
     if (!model) throw new Error("No AI is running on your laptop. Open DAJ there and pick one.");
     const a = { model, auto: note, content: "", state: "streaming", error: null };
     const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, messages: wireFor(model, history), think: isEngineering(history) }) });
@@ -74,7 +84,7 @@
   const readScans = () => (reading ||= (async () => {
     const { unread = [] } = await api("/api/phone").catch(() => ({}));
     if (!unread.length || !(await api("/api/vision").catch(() => ({}))).model) return;
-    for (const { id, name } of unread) {
+    for (const { id, name } of unread.reverse()) { // the newest first: that's the one a question is about
       for (let calm = 0; !hurry && calm < 15; calm = state.busy ? 0 : calm + 1) await nap(1000); // else when nobody is chatting on the laptop
       const r = await fetch(`/api/phone/picture?id=${id}`).catch(() => ({}));
       if (r.ok) await readPickedFile(new File([await r.blob()], name), () => {}).catch(() => {}); // DAJ remembers the text by the file's fingerprint
