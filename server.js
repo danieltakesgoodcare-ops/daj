@@ -756,6 +756,10 @@ async function handleApi(req, res, url) {
   if (p === "/api/online" || p.startsWith("/api/online/")) return handleOnline(req, res, p);
   if (p === "/api/find" && req.method === "POST") return handleFind(req, res);
   if (p === "/api/reviews" || p.startsWith("/api/reviews/")) return handleReviews(req, res, p);
+  if (p === "/api/picture/taken" && req.method === "POST") {
+    // When a photo picked for chat was taken, so DAJ can tell which class it's from. Nothing is kept.
+    return send(res, 200, organizer.photoDate(await readRaw(req, 50 * 1024 * 1024), path.extname(fileNameOf(req))) || {});
+  }
   if (p === "/api/picture" && req.method === "POST") {
     // An iPhone or TIFF picture picked for chat. The browser can't open these, so a JPEG copy is made and the temporary file removed.
     const ext = path.extname(fileNameOf(req)).toLowerCase();
@@ -835,6 +839,20 @@ async function handleApi(req, res, url) {
     const next = organizer.normalizeConfig({ classes: config.classes.map((c) => (c.code === code ? { ...c, pinned: !!pinned } : c)) }, config);
     await saveJson(ORGANIZER_FILE, next);
     return send(res, 200, { config: next });
+  }
+  if (p === "/api/course/guess" && req.method === "POST") {
+    // A picture or document added in a general chat: which class is it from? The page asks you before anything is saved there.
+    const { image, size, ...file } = await readBody(req);
+    const config = await readOrganizer();
+    let found = organizer.guessCourse(config, file);
+    const { model } = found.course || !image || !config.classes.length ? {} : await visionModels();
+    if (model) {
+      const gone = new AbortController();
+      res.on("close", () => gone.abort()); // you chose a class yourself, or sent your message, which comes first
+      const answer = await askLocalJson(organizer.pictureRequest(config, image), model, { signal: gone.signal, timeoutMs: 60000 });
+      found = organizer.readLook(config, { path: file.name, date: file.taken?.date }, answer);
+    }
+    return send(res, 200, { course: found.course, reason: found.reason, filed: !!found.course && await organizer.isFiled(config, found.course, file.name, size) });
   }
   if (p === "/api/course/keep" && req.method === "POST") {
     let code = "";

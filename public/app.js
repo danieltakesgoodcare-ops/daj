@@ -860,6 +860,7 @@ function setBusy(b) {
   $("stopBtn").classList.toggle("hidden", !b);
   $("sendBtn").classList.toggle("hidden", b);
   renderNote();
+  window.dajKeep?.busy(b);
 }
 
 // ---------- attachments ----------
@@ -965,17 +966,20 @@ async function attachBrowserFiles(fileList) {
     if (!types.text.includes(extOf(f.name))) $("sendNote").textContent = `Reading ${f.name}…`;
     try {
       const { scanNote, ...r } = await readPickedFile(f);
-      state.attachments.push({ name: f.name, ...r, excerpt: false });
+      const attached = { name: f.name, ...r, excerpt: false };
+      state.attachments.push(attached);
       if (scanNote) scanNotes.push(scanNote);
-      read.push(f);
+      read.push({ file: f, attached, scan: !!scanNote });
     } catch (e) {
       skipped.push(`${f.name} (${e.message})`);
     }
   }
-  const kept = await keepInClass(read);
+  const inClass = !!state.course && !state.course.startsWith("@");
+  const kept = await keepInClass(read.map((r) => r.file));
   state.fileWarning = [skipped.length && `Not attached: ${skipped.join(" ")}`, ...scanNotes, kept].filter(Boolean).join(" ");
   $("fileInput").value = "";
   renderAttachments();
+  if (!inClass) window.dajKeep.offer(read); // which class is it from? You decide, see keep.js
 }
 function renderAttachments() {
   $("attachList").innerHTML = state.attachments.map((f, i) => `
@@ -1250,7 +1254,7 @@ function bind() {
     const ed = e.target.closest("[data-edit]")?.dataset.edit;
     const rm = e.target.closest("[data-remove]")?.dataset.remove;
     if (ed !== undefined) openEditor(Number(ed));
-    if (rm !== undefined) { state.attachments.splice(Number(rm), 1); renderAttachments(); }
+    if (rm !== undefined) { window.dajKeep.drop(state.attachments.splice(Number(rm), 1)[0]); renderAttachments(); }
   });
   $("editCancel").addEventListener("click", () => $("editDialog").close());
   $("editSave").addEventListener("click", () => {

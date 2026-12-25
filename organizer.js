@@ -551,6 +551,14 @@ function exifDate(buf) {
   return null;
 }
 
+/** When a photo was taken, from the details inside it, or null when it has none. */
+const photoDate = (buf, ext) => (/^\.jpe?g$/i.test(ext) ? exifDate(buf) : /^\.hei[cf]$/i.test(ext) ? heicDate(buf) : null);
+/** The same for a file. Only as much of it is read as its kind needs. */
+async function takenOn(full, ext, size) {
+  if (/^\.jpe?g$/i.test(ext)) return photoDate(await readHead(full, 131072), ext);
+  return /^\.hei[cf]$/i.test(ext) && size <= 50 * 1024 * 1024 ? photoDate(await fsp.readFile(full), ext) : null;
+}
+
 async function readHead(file, bytes) {
   const handle = await fsp.open(file, "r");
   try {
@@ -613,6 +621,22 @@ function matchCourse(config, relPath, snippet, when, isImage) {
     if (during.length > 1) return { course: "", confidence: "none", reason: `Taken between ${during.map((c) => c.code).join(" and ")}` };
   }
   return { course: "", confidence: "none", reason: config.classes.some((c) => c.project) ? "No class or project found" : "No class found" };
+}
+
+/**
+ * Which class a picture or document added in a general chat belongs to: its name, its text, or the time a photo was taken.
+ * It's only a suggestion, so the page always asks before anything is saved in that class.
+ */
+function guessCourse(config, { name = "", text = "", taken = null, modified = 0, picture = false } = {}) {
+  const clean = path.basename(String(name));
+  const saved = new Date(Number(modified) || NaN);
+  const photo = taken && validDate(taken.date) && Number.isInteger(taken.minutes) ? { date: taken.date, minutes: taken.minutes } : null;
+  const named = dateFromName(clean);
+  const when = photo || named || (Number.isNaN(saved.getTime()) ? { date: "", minutes: null } : { date: toIsoDate(saved), minutes: saved.getHours() * 60 + saved.getMinutes() });
+  const found = matchCourse(config, clean, String(text).slice(0, 4096), when, !!picture);
+  // A screenshot has no details inside, only the time it was saved. A photo sent by someone else has that too, so say what it is.
+  if (found.byTime && !photo && !named) found.reason = found.reason.replace(/^Taken/, "Saved");
+  return found;
 }
 
 // ---------- scanning ----------
@@ -755,8 +779,7 @@ async function scan(config, { protect = [], only = null } = {}) {
     let when = null;
     try {
       snippet = await readSnippet(f.full, f);
-      if (ext === ".jpg" || ext === ".jpeg") when = exifDate(await readHead(f.full, 131072));
-      if ((ext === ".heic" || ext === ".heif") && f.size <= 50 * 1024 * 1024) when = heicDate(await fsp.readFile(f.full));
+      when = await takenOn(f.full, ext, f.size);
     } catch {
       found.skipped.unreadable++;
       continue;
@@ -1169,45 +1192,58 @@ async function addFile(config, name, stream) {
 }
 
 /**
- * Save a copy of a file attached in a class chat into that class's folder, named and placed like organized files.
- * If the same file is already in that folder, nothing new is written. Returns the copy's path inside the destination.
+ * Save a copy of a file attached in a class chat into that class's folder, named and placed like organized files: by the day
+ * a photo was taken or the date in its name, else by today. `taken` ({ date }) is for a file that can't say it itself, such
+ * as a PDF made out of photos. If the same file is already in that folder, nothing new is written.
+ * Returns the copy's path inside the destination.
  */
-async function fileInto(config, code, name, stream, today = toIsoDate(new Date())) {
+async function fileInto(config, code, name, stream, today = toIsoDate(new Date()), taken = null) {
   if (!config.classes.some((c) => c.code === code)) throw bad("Choose a class first.");
   const clean = cleanName(path.basename(String(name || "")), "file");
   const ext = path.extname(clean).toLowerCase();
   if (SKIP_EXT.has(ext)) throw bad(`DAJ doesn't organize ${ext} files.`);
   const destination = await destinationRoot(config);
   const kind = guessKind(clean);
-  const place = await placeFile(config, destination, { course: code, kind, date: today }, clean);
-  const dir = path.join(place.dir, ...place.folder.split("/"));
-  await safeMkdir(destination, dir);
-  const part = path.join(dir, `.daj-${crypto.randomUUID()}.part`);
+  // It's written into the class folder first, because a photo has to be there before DAJ can read when it was taken.
+  const home = path.join(destination, ...folderFor(config, code));
+  await safeMkdir(destination, home);
+  const part = path.join(home, `.daj-${crypto.randomUUID()}.part`);
   const hash = crypto.createHash("sha256");
   let size = 0;
   const output = await fsp.open(part, "wx");
   try {
     await pipeline(stream, async function* (source) { for await (const chunk of source) { hash.update(chunk); size += chunk.length; yield chunk; } }, output.createWriteStream());
+    const when = await takenOn(part, ext, size).catch(() => null) || (taken && validDate(taken.date) && { date: taken.date, source: "photo" }) || dateFromName(clean) || { date: today };
+    const item = { course: code, kind, date: when.date, dateSource: when.source };
+    const place = await placeFile(config, destination, item, clean);
+    const dir = path.join(place.dir, ...place.folder.split("/"));
+    await safeMkdir(destination, dir);
+    const sha = hash.digest("hex");
+    for (const other of await fsp.readdir(dir, { withFileTypes: true })) {
+      const full = path.join(dir, other.name);
+      if (!other.isFile() || full === part || path.extname(other.name).toLowerCase() !== ext) continue;
+      if ((await fsp.stat(full)).size === size && (await hashFile(full)) === sha) {
+        await fsp.rm(part, { force: true });
+        return { path: path.relative(destination, full), already: true };
+      }
+    }
+    const wanted = buildName(config.templates[kind], item, clean);
+    const stem = wanted.slice(0, wanted.length - path.extname(wanted).length);
+    let target = path.join(dir, wanted);
+    for (let n = 2; fs.existsSync(target); n++) target = path.join(dir, `${stem}-${n}${path.extname(wanted)}`);
+    await fsp.rename(part, target);
+    return { path: path.relative(destination, target), already: false };
   } catch (err) {
     await output.close().catch(() => {});
     await fsp.rm(part, { force: true });
     throw err;
   }
-  const sha = hash.digest("hex");
-  for (const other of await fsp.readdir(dir, { withFileTypes: true })) {
-    const full = path.join(dir, other.name);
-    if (!other.isFile() || full === part || path.extname(other.name).toLowerCase() !== ext) continue;
-    if ((await fsp.stat(full)).size === size && (await hashFile(full)) === sha) {
-      await fsp.rm(part, { force: true });
-      return { path: path.relative(destination, full), already: true };
-    }
-  }
-  const wanted = buildName(config.templates[kind], { course: code, kind, date: today }, clean);
-  const stem = wanted.slice(0, wanted.length - path.extname(wanted).length);
-  let target = path.join(dir, wanted);
-  for (let n = 2; fs.existsSync(target); n++) target = path.join(dir, `${stem}-${n}${path.extname(wanted)}`);
-  await fsp.rename(part, target);
-  return { path: path.relative(destination, target), already: false };
+}
+
+/** Is this file, by its name and size, in the class folder already? Then nobody has to be asked about it. */
+async function isFiled(config, code, name, size) {
+  const home = path.join(await destinationRoot(config), ...folderFor(config, code));
+  return (await walk(home)).files.some((f) => f.size === size && path.basename(f.full) === name);
 }
 
 /** Accept only answers that name a real class and type. */
@@ -1235,6 +1271,11 @@ const LOOKS_LIKE = {
 /** Build the request for one picture. `image` is a small JPEG data URL made by DAJ's page. */
 async function lookRequest(config, rel, image) {
   await inboxFile(await resolveRoots(config), rel);
+  return pictureRequest(config, image);
+}
+
+/** The same question for a picture that isn't in a folder DAJ sorts, such as one added in a chat. */
+function pictureRequest(config, image) {
   if (typeof image !== "string" || image.length > 8e6 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(image)) throw bad("DAJ couldn't prepare that picture.");
   const codes = config.classes.map((c) => c.code);
   const projects = config.classes.some((c) => c.project) ? ", and anything that shows work on one of the listed projects" : "";
@@ -1294,6 +1335,6 @@ function readLook(config, { path: rel = "", timeCourse = "", date = "" }, text) 
 
 module.exports = {
   KINDS, ENGINEERING_EXT, DAYS, DEFAULT_CONFIG, LOG_NAME, setLogDir, mirror, mirrorList, NOT_MIRRORED, normalizeConfig, resolveRoots, buildName, exampleNames, courseRegex, guessKind, guessNumbers, dateFromName,
-  exifDate, estimateLecture, scan, makePlan, applyPlan, parseSchedule, parseTerms, classesFromDocument, suggestRequest, readSuggestion, inboxFile, lookRequest, readLook,
-  matchCourse, validDate, heicDate, walkSources, idOf, readOnly, weekFolder, folderFor, foldersFor, addFile, fileInto, destinationRoot, classNow, copyOne, safeMkdir, hashFile, walk, within, realish, toIsoDate, words,
+  exifDate, estimateLecture, scan, makePlan, applyPlan, parseSchedule, parseTerms, classesFromDocument, suggestRequest, readSuggestion, inboxFile, lookRequest, pictureRequest, readLook,
+  matchCourse, guessCourse, validDate, heicDate, photoDate, walkSources, idOf, readOnly, weekFolder, folderFor, foldersFor, addFile, fileInto, isFiled, destinationRoot, classNow, copyOne, safeMkdir, hashFile, walk, within, realish, toIsoDate, words,
 };

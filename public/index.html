@@ -81,6 +81,13 @@
 
       <form id="composer" class="composer">
         <ul id="attachList" class="attach-list"></ul>
+        <div id="keepBar" class="keep-bar hidden" role="group" aria-label="Save a copy in a class folder">
+          <span id="keepWhat" aria-live="polite"></span>
+          <select id="keepClass" aria-label="Class"></select>
+          <button type="button" id="keepYes" class="btn btn-primary sm">Save</button>
+          <button type="button" id="keepNo" class="btn btn-ghost sm">Don't save</button>
+          <span id="keepWhy" class="hint" aria-live="polite"></span>
+        </div>
         <textarea id="input" rows="2" placeholder="Ask anything…" aria-label="Message"></textarea>
         <div class="composer-row">
           <div>
@@ -343,6 +350,7 @@
   <script src="/working.js"></script>
   <script src="/cite.js"></script>
   <script src="/app.js"></script>
+  <script src="/keep.js"></script>
   <script src="/circuits.js"></script>
   <script src="/make.js"></script>
   <script src="/exam.js"></script>

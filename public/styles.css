@@ -115,6 +115,11 @@ select, input[type="text"], input[type="search"], input[type="password"], input[
 .attach-list li { display: flex; align-items: center; gap: 4px; font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 4px 2px 10px; }
 .attach-list li button { background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; padding: 2px 4px; }
 .attach-list li .meta { color: var(--muted); }
+.keep-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 14px 0; font-size: 13px; }
+.keep-bar span { min-width: 0; overflow-wrap: anywhere; }
+.keep-bar select { font-size: 13px; padding: 4px 6px; max-width: 100%; }
+.keep-bar .hint { flex-basis: 100%; margin: 0; }
+.keep-bar .hint:empty { display: none; }
 .send-note { max-width: 780px; width: calc(100% - 40px); margin: 6px auto 12px; font-size: 12px; color: var(--muted); }
 .send-note .warn { color: var(--warn); display: block; }
 
