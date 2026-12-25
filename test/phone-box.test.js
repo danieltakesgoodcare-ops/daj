@@ -325,14 +325,24 @@ test("the microphone's sound becomes 16 kHz without noise from high tones", () =
   }
 });
 
-test("the TrueNAS text has every file, no secret, no open port and no way in from the internet", async () => {
+test("the TrueNAS text has every file, no secret, no open port and no way in from the internet", async (t) => {
   const yaml = await trueNasApp({ dajHash: sha(DAJ) });
   const files = fs.readdirSync(path.join(__dirname, "..", "phone"), { recursive: true }).map((f) => String(f).replace(/\\/g, "/")).filter((f) => /\.\w+$/.test(f) && f !== "truenas.js").sort();
   assert.deepEqual([...FILES].sort(), files, "a new file in phone/ has to go into FILES too");
   assert.ok(yaml.includes(sha(DAJ)) && !yaml.includes(DAJ));
-  const setup = yaml.slice(0, yaml.indexOf("  f0:"));
+  const setup = yaml.slice(0, yaml.indexOf("  app:\n"));
   assert.ok(!/^\s*ports:/m.test(setup) && !/Funnel"/.test(setup), setup.slice(0, 200));
   assert.ok(yaml.includes("$${TS_CERT_DOMAIN}:443") && !/(^|[^$])\$(\$\$)*[^$]/.test(yaml), "every $ is doubled, or the server would read it as a variable");
+  const size = JSON.stringify(yaml).length;
+  assert.ok(size < 60000, `TrueNAS hangs up on a message over 65,536 characters, and this one has ${size}`);
+  // Start it the way the server does, only in another folder: every file comes out as it was.
+  const part = (name) => new RegExp(`^  ${name}:\\n    content: \\|\\n((?: {6}.*\\n|\\n)+)`, "m").exec(yaml)[1].replace(/^ {6}/gm, "").replaceAll("$$", "$");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "daj-truenas-")).replaceAll("\\", "/");
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(`${root}/app.b64`, part("app"));
+  fs.writeFileSync(`${root}/start.js`, part("start").replaceAll('"/app', `"${root}/app`));
+  require("child_process").execFileSync(process.execPath, [`${root}/start.js`]);
+  for (const f of FILES) assert.equal(fs.readFileSync(`${root}/app/phone/${f}`, "utf8"), fs.readFileSync(path.join(__dirname, "..", "phone", f), "utf8").replace(/\r/g, ""), f);
 });
 
 test("the offline part keeps every file the page needs", () => {
