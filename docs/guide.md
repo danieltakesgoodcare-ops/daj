@@ -19,7 +19,7 @@ Only needed after changing the code. Download and unzip these files, then run `t
 powershell -ExecutionPolicy Bypass -File tools\build-windows.ps1 -Electron <folder> -Llama <folder> -Whisper <folder> -Voice <folder> -Shortcut
 ```
 
-Then run **Get the AI model** in the new folder. To add other models, put each one in its own folder inside `models`, for example `models\qwen3.5-4b\qwen3.5-4b.gguf`. Models that can see pictures also need their `mmproj.gguf` file there.
+Then open DAJ in the new folder and press **Download** on its first page. To add other models, put each one in its own folder inside `models`, for example `models\qwen3.5-4b\qwen3.5-4b.gguf`. Models that can see pictures also need their `mmproj.gguf` file there.
 
 Developers can still run `node server.js` (Node.js 22.13 or newer) with LM Studio or Ollama and open http://127.0.0.1:4747.
 

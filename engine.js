@@ -24,7 +24,8 @@ function createEngine({ exe, modelsDir, logFile }) {
     for (const name of fs.existsSync(modelsDir) ? fs.readdirSync(modelsDir) : []) {
       const dir = path.join(modelsDir, name);
       if (!fs.statSync(dir).isDirectory()) continue;
-      const size = fs.readdirSync(dir).filter((f) => f.endsWith(".gguf")).reduce((n, f) => n + fs.statSync(path.join(dir, f)).size, 0);
+      const files = fs.readdirSync(dir).filter((f) => f.endsWith(".gguf"));
+      const size = files.some((f) => !f.startsWith("mmproj")) && files.reduce((n, f) => n + fs.statSync(path.join(dir, f)).size, 0); // mmproj alone is only the part that sees pictures
       if (size) sizes.push({ name, size });
     }
     return sizes.sort((a, b) => a.size - b.size).map((m) => m.name);
@@ -32,7 +33,7 @@ function createEngine({ exe, modelsDir, logFile }) {
 
   async function launch() {
     if (!fs.existsSync(exe)) throw new Error("DAJ's AI engine is missing from its folder.");
-    if (!models().length) throw new Error(`No AI models found in ${modelsDir}.`);
+    if (!models().length) throw new Error("DAJ's AI model isn't on this computer yet. Download it once on the Today page (3.3 GB). After that, DAJ works without internet.");
     const port = await freePort();
     const log = fs.openSync(logFile, "w");
     const proc = spawn(exe, [

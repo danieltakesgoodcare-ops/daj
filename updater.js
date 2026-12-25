@@ -115,8 +115,8 @@ function createUpdater({ current, engines, appDir, dataDir, platform, exe, pid =
         `if (Test-Path ${q(old)}) { Remove-Item -Recurse -Force ${q(old)} }`,
         `Rename-Item ${q(appDir)} ${q(path.basename(old))}`,
         // Without Stop, PowerShell doesn't count a failed rename as an error, and the old version below would be deleted.
-        `try { Rename-Item ${q(next)} ${q(path.basename(appDir))} -ErrorAction Stop } catch { Rename-Item ${q(old)} ${q(path.basename(appDir))} }`,
-        `Remove-Item -Recurse -Force ${q(old)} -ErrorAction SilentlyContinue`,
+        `try { Rename-Item ${q(next)} ${q(path.basename(appDir))} -ErrorAction Stop } catch { foreach ($i in 1..30) { if (Test-Path -LiteralPath ${q(appDir)}) { break }; Rename-Item ${q(old)} ${q(path.basename(appDir))}; Start-Sleep 1 } }`,
+        `if (Test-Path -LiteralPath ${q(appDir)}) { Remove-Item -Recurse -Force ${q(old)} -ErrorAction SilentlyContinue }`,
         restart ? `Start-Process ${q(exe)}` : "",
       ].filter(Boolean).join("; ");
       // PowerShell started straight from DAJ never runs (detached) or is closed along with DAJ (attached), so the
@@ -141,7 +141,7 @@ function createUpdater({ current, engines, appDir, dataDir, platform, exe, pid =
         `while kill -0 ${Number(pid)} 2>/dev/null; do sleep 0.3; done`,
         `rm -rf ${q(old)}`,
         `mv ${q(appDir)} ${q(old)} && (mv ${q(next)} ${q(appDir)} || mv ${q(old)} ${q(appDir)})`,
-        `rm -rf ${q(old)}`,
+        `[ ! -e ${q(appDir)} ] || rm -rf ${q(old)}`,
         restart ? `open ${q(exe)}` : "",
       ].filter(Boolean).join("; ");
       spawn("/bin/sh", ["-c", script], { detached: true, stdio: "ignore" }).unref();

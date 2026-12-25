@@ -1,4 +1,4 @@
-// More AI models to download into DAJ's models folder, from different companies, all free to use and run on this computer.
+// AI models to download into DAJ's models folder: DAJ's own one first, then more from other companies. All free to use and run on this computer.
 // Each file comes from Ollama's public library and is checked against a fixed fingerprint before DAJ uses it.
 "use strict";
 
@@ -10,6 +10,10 @@ const { once } = require("events");
 
 const FROM = "https://registry.ollama.ai/v2/library/";
 const MODELS = [
+  { id: "qwen3.5-4b", own: true, name: "Qwen 3.5 4B", maker: "Alibaba", license: "Apache 2.0", about: "DAJ's own model. It answers from your files and can read photos and scans.", repo: "qwen3.5", size: 3324162336, files: [
+    { name: "mmproj.gguf", size: 675569120, hash: "e56a899b1540860385465756dd308c84417410b94dbc1c380adffd20a921ca60" }, // the part that sees pictures
+    { name: "qwen3.5-4b.gguf", size: 2648593216, hash: "a9d0a3e1d8c91732a3812becd31f8d4a8ff57414903f226306069f0437e2ac50" }, // last, so the model only counts as installed when it's complete
+  ] },
   { id: "deepseek-r1-8b", name: "DeepSeek R1 8B", maker: "DeepSeek", license: "MIT", about: "Thinks step by step before it answers. Good for math and engineering problems, but slower.", repo: "deepseek-r1", size: 5225373760, hash: "e6a7edc1a4d7d9b2de136a221a57336b76316cfe53a252aeba814496c5ae439d" },
   { id: "nemotron-3-nano-4b", name: "Nemotron 3 Nano 4B", maker: "NVIDIA", license: "NVIDIA Open Model License", about: "NVIDIA's small model. Quick, with a different style from Qwen and Gemma.", repo: "nemotron-3-nano", size: 2837586496, hash: "527db2cf6c705d8fabb95693d038d9c06b4a2b0b8b0a4bbdbd01212d37242970" },
   { id: "phi4-mini", name: "Phi-4 mini", maker: "Microsoft", license: "MIT", about: "Microsoft's small model. Good at reasoning for its size.", repo: "phi4-mini", size: 2491874624, hash: "3c168af1dea0a414299c7d9077e100ac763370e5a98b3c53801a958a47f0a5db" },
@@ -23,7 +27,7 @@ function createCatalog({ dir, onChange = () => {} }) {
   const fileOf = (m) => path.join(dir, m.id, `${m.id}.gguf`);
 
   function view() {
-    return MODELS.map(({ repo, hash, ...m }) => {
+    return MODELS.map(({ repo, hash, files, ...m }) => {
       const job = jobs.get(m.id);
       const installed = fs.existsSync(fileOf(m));
       return { ...m, installed, downloading: !!job && !job.error && !installed, done: job?.done || 0, error: job?.error || "" };
@@ -31,15 +35,23 @@ function createCatalog({ dir, onChange = () => {} }) {
   }
 
   async function download(m, job) {
-    const file = fileOf(m);
+    let before = 0; // what the finished files weigh, so the bar shows the whole model
+    for (const f of m.files || [{ name: `${m.id}.gguf`, size: m.size, hash: m.hash }]) {
+      const file = path.join(dir, m.id, f.name);
+      if (!fs.existsSync(file)) await downloadFile(m.repo, f, file, job, before);
+      before += f.size;
+    }
+  }
+
+  async function downloadFile(repo, f, file, job, before) {
     const part = `${file}.part`;
     await fsp.mkdir(path.dirname(file), { recursive: true });
     for (let attempt = 0; attempt < 5; attempt++) {
       const have = (await fsp.stat(part).catch(() => null))?.size || 0;
-      job.done = have;
-      if (have >= m.size) break;
+      job.done = before + have;
+      if (have >= f.size) break;
       try {
-        const r = await fetch(FROM + m.repo + "/blobs/sha256:" + m.hash, { headers: have ? { Range: `bytes=${have}-` } : {}, signal: job.abort.signal });
+        const r = await fetch(FROM + repo + "/blobs/sha256:" + f.hash, { headers: have ? { Range: `bytes=${have}-` } : {}, signal: job.abort.signal });
         if (!r.ok || !r.body) throw new Error(`The download server said ${r.status}.`);
         if (have && r.status !== 206) await fsp.rm(part, { force: true }); // it started over, so the old piece goes
         const out = fs.createWriteStream(part, { flags: have && r.status === 206 ? "a" : "w" });
@@ -62,7 +74,7 @@ function createCatalog({ dir, onChange = () => {} }) {
     }
     const hash = crypto.createHash("sha256");
     for await (const chunk of fs.createReadStream(part)) hash.update(chunk);
-    if (hash.digest("hex") !== m.hash) {
+    if (hash.digest("hex") !== f.hash) {
       await fsp.rm(part, { force: true });
       throw fail("The file didn't download correctly, so it was removed. Try again.");
     }

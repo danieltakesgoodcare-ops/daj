@@ -204,6 +204,12 @@ function normalizeClass(c) {
   };
 }
 
+/** The semester most students are in on a day. From December 21 on, that's the next one. */
+function semesterOn(d) {
+  const month = d.getMonth() + 1, next = month === 12 && d.getDate() > 20;
+  return `${next || month < 6 ? "Spring" : month < 8 ? "Summer" : "Fall"} Semester - ${d.getFullYear() + (next ? 1 : 0)}`;
+}
+
 function normalizeConfig(body, current = DEFAULT_CONFIG) {
   const next = { ...DEFAULT_CONFIG, ...current, templates: { ...DEFAULT_CONFIG.templates, ...current.templates } };
   for (const key of ["inbox", "destination", "reference", "mirror"]) {
@@ -246,6 +252,7 @@ function normalizeConfig(body, current = DEFAULT_CONFIG) {
       seen.add(c.code.toLowerCase());
       if (c.start && c.end && c.end <= c.start) throw bad(`${c.code} ends before it starts.`);
     }
+    if (!next.semester && next.classes.some((c) => !c.project && !c.semester)) next.semester = semesterOn(new Date()); // you can rename it in step 1
   }
   // An older class whose semester is the one you're in now is just a class.
   next.classes = next.classes.map((c) => { if (!c.semester || c.semester !== next.semester) return c; const { semester, ...rest } = c; return rest; });
@@ -1334,7 +1341,7 @@ function readLook(config, { path: rel = "", timeCourse = "", date = "" }, text) 
 }
 
 module.exports = {
-  KINDS, ENGINEERING_EXT, DAYS, DEFAULT_CONFIG, LOG_NAME, setLogDir, mirror, mirrorList, NOT_MIRRORED, normalizeConfig, resolveRoots, buildName, exampleNames, courseRegex, guessKind, guessNumbers, dateFromName,
+  KINDS, ENGINEERING_EXT, DAYS, DEFAULT_CONFIG, LOG_NAME, setLogDir, mirror, mirrorList, NOT_MIRRORED, normalizeConfig, semesterOn, resolveRoots, buildName, exampleNames, courseRegex, guessKind, guessNumbers, dateFromName,
   exifDate, estimateLecture, scan, makePlan, applyPlan, parseSchedule, parseTerms, classesFromDocument, suggestRequest, readSuggestion, inboxFile, lookRequest, pictureRequest, readLook,
   matchCourse, guessCourse, validDate, heicDate, photoDate, walkSources, idOf, readOnly, weekFolder, folderFor, foldersFor, addFile, fileInto, isFiled, destinationRoot, classNow, copyOne, safeMkdir, hashFile, walk, within, realish, toIsoDate, words,
 };

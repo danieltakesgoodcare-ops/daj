@@ -80,6 +80,18 @@ test("on Windows the old version stays when the new one can't be moved in", { sk
   assert.equal(swap(), "0.3.0", "once the file is free, the new version goes in");
 });
 
+for (const [refused, then] of [[99, "is kept"], [3, "comes back"]]) {
+  test(`when Windows refuses to move the new version in and the old one back ${refused} times, the old one ${then}`, { skip: process.platform !== "win32" }, async (t) => {
+    const { appDir, updater, spawned } = setup(t, github());
+    await updater.check();
+    updater.install();
+    const script = Buffer.from(spawned[0][1].join(" ").split("-EncodedCommand ")[1], "base64").toString("utf16le");
+    const windows = `$n = ${refused}; function Start-Sleep {}; function Rename-Item { if ($args[0] -like '*-next' -or ($args[0] -like '*-old' -and $global:n-- -gt 0)) { if ($args -contains 'Stop') { throw 'held' }; return }; Microsoft.PowerShell.Management\\Rename-Item $args[0] $args[1] }; `;
+    spawnSync("powershell.exe", ["-NoProfile", "-EncodedCommand", Buffer.from(windows + script, "utf16le").toString("base64")]);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(refused > 30 ? `${appDir}-old` : appDir, "package.json"))).version, "0.2.4");
+  });
+}
+
 test("nothing happens when DAJ is up to date", async (t) => {
   const gh = github({ version: "0.2.4" });
   const { updater } = setup(t, gh);

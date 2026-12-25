@@ -49,7 +49,7 @@ test("a scan can't be read without a model that sees, and bad input is refused",
   const scans = createScans({ dir: tempDir(t) });
   const hash = sha256(Buffer.from("x"));
   const ask = async () => assert.fail("no model should be asked");
-  await assert.rejects(scans.read({ hash, page: 1, pages: 1, image: IMAGE }, "", ask), /can't read scans yet.*Get the AI model/);
+  await assert.rejects(scans.read({ hash, page: 1, pages: 1, image: IMAGE }, "", ask), /can't read scans yet.*More AI models/);
   await assert.rejects(scans.read({ hash, page: 1, pages: 1 }, "m", ask), /couldn't prepare a picture/);
   await assert.rejects(scans.read({ hash, page: 1, pages: 1, image: "data:text/html;base64,AA" }, "m", ask), /couldn't prepare a picture/);
   await assert.rejects(scans.read({ hash, page: 21, pages: 30, image: IMAGE }, "m", ask), /first 20 pages/);

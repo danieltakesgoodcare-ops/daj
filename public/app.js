@@ -543,7 +543,7 @@ function citedIn(a, mi) {
   const kept = citing.get(a);
   if (kept?.content === a.content) return kept.result;
   const sources = sourcesFor(mi);
-  const result = sources.length ? { ...window.dajCite.cite(window.dajMarkdown.parse(a.content, { math: true }), sources), sources } : null;
+  const result = sources.length ? { ...window.dajCite.cite(window.dajMarkdown.parse(a.content, { math: true }), sources), sources, asked: state.current.messages.slice(0, mi).findLast((m) => m.role === "user") } : null;
   citing.set(a, { content: a.content, result });
   return result;
 }
@@ -556,7 +556,8 @@ function citedHtml(c, key) {
 }
 function citedNote(c) {
   if (c.matched) return `<p class="hint">Press a number to open the part of your file that matches. DAJ adds the numbers by comparing words and figures, not the AI. No number means DAJ didn't find that sentence in the text it read, so check it yourself.</p>`;
-  return c.checked >= 3 ? `<p class="hint">DAJ couldn't match any sentence here to the text it read from your files, so check this answer yourself.</p>` : "";
+  const plan = c.asked?.nextStep && !QUICK_QUESTION.test(c.asked.content.trim()); // steps like "Open your notes (5 min)" have nothing to match
+  return c.checked >= 3 && !plan ? `<p class="hint">DAJ couldn't match any sentence here to the text it read from your files, so check this answer yourself.</p>` : "";
 }
 /** Open what a number points at. */
 function openCite(key) {
@@ -900,7 +901,7 @@ async function readPickedFile(f, say = (text) => { $("sendNote").textContent = t
 const SCAN_PAGES = 20;
 async function readScan(bytes, name, again, say = (text) => { $("sendNote").textContent = text; }) {
   const vision = await api("/api/vision").catch(() => ({}));
-  if (!vision.model) throw new Error("It's a scan, a photo, or handwriting, and none of the models on this computer can look at pictures. Qwen 3.5 4B, DAJ's own model, can: double-click Get the AI model in the DAJ folder, then open DAJ again.");
+  if (!vision.model) throw new Error("It's a scan, a photo, or handwriting, and none of the models on this computer can look at pictures. Qwen 3.5 4B, DAJ's own model, can: download it in Settings and privacy, under More AI models.");
   const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const pdf = await openPdf(bytes.slice()); // pdf.js takes over the bytes it's given
   const unread = [];

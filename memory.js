@@ -65,10 +65,19 @@ function createMemory({ file, ask, wait = 60000 }) {
   const load = () => (kept ||= fsp.readFile(file, "utf8").then(JSON.parse).catch(() => ({})).then((d) => ({ on: d.on !== false, classes: new Map(Object.entries(d.classes || {})), read: new Map(Object.entries(d.read || {})) })));
   const store = (d) => saveJson(file, () => ({ on: d.on, classes: Object.fromEntries(d.classes), read: Object.fromEntries(d.read) }));
 
+  // `study` marks a request DAJ typed itself, such as "Make a study guide".
+  const typedIn = (chat) => chat.messages.filter((m) => m.role === "user" && !m.study).map((m) => String(m.content || ""));
+  /** What you type while DAJ keeps no notes stays unread, also once it's on again. */
+  async function skip(chat) {
+    const d = await load();
+    if (d.on) return;
+    d.read.set(chat.id, typedIn(chat).length);
+    await store(d);
+  }
+
   async function note(chat) {
     const d = await load();
-    // `study` marks a request DAJ typed itself, such as "Make a study guide".
-    const typed = chat.messages.filter((m) => m.role === "user" && !m.study).map((m) => String(m.content || ""));
+    const typed = typedIn(chat);
     const said = typed.slice(d.read.get(chat.id) || 0).join("\n\n").slice(-MAX_SAID);
     if (d.on && said.trim()) {
       const known = (d.classes.get(chat.course) || []).map((n) => `- ${n.text}`).join("\n");
@@ -77,7 +86,7 @@ function createMemory({ file, ask, wait = 60000 }) {
       const messages = [{ role: "system", content: REQUEST.system + (known && `\nAlready noted, so don't repeat:\n${known}`) },
         ...REQUEST.examples.flatMap(([words, notes]) => [typedBy(words), { role: "assistant", content: JSON.stringify({ notes: notes.map(([quote, about, note]) => ({ quote, about: ABOUT[about], note })) }) }]), typedBy(said)];
       const found = notesFrom(await ask({ messages, schema: REQUEST.schema }, model, { signal: abort.signal, timeoutMs: 60000 }), said);
-      if (!pending.has(chat.id)) return; // deleted meanwhile
+      if (!d.on || !pending.has(chat.id)) return; // turned off or deleted meanwhile
       const list = d.classes.get(chat.course) || [];
       for (const text of found) {
         const same = list.findIndex((n) => alike(n.text, text));
@@ -104,7 +113,7 @@ function createMemory({ file, ask, wait = 60000 }) {
   return {
     /** A chat was saved. DAJ reads it once nothing has happened for a while. */
     after(chat) {
-      if (chat?.id && chat.course && Array.isArray(chat.messages)) pending.set(chat.id, chat);
+      if (chat?.id && chat.course && Array.isArray(chat.messages)) { pending.set(chat.id, chat); skip(chat).catch(() => {}); }
       clearTimeout(timer);
       if (pending.size) (timer = setTimeout(run, wait)).unref();
     },

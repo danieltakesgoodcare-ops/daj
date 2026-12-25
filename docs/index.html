@@ -19,6 +19,8 @@
 <main>
   <h1>DAJ</h1>
   <p>A free, open-source assistant for your class files. It sorts them, finds things in your notes, and runs its AI on your own computer.</p>
+  <a class="button" id="get" href="https://github.com/danieltakesgoodcare-ops/daj/releases/latest">Download DAJ</a>
+  <p><span id="how">For Windows, Mac (preview), Linux and Chromebooks (preview).</span> <a href="https://github.com/danieltakesgoodcare-ops/daj#get-daj-windows">How to install it</a></p>
   <h2>This month's updates</h2>
   <h3>0.4.0: it tells you what to study, tutors you, and tests you</h3>
   <video controls preload="metadata" poster="updates/0.4.0.jpg" src="updates/0.4.0.mp4"></video>
@@ -45,12 +47,29 @@
   <video controls preload="metadata" poster="diy.jpg" src="diy.mp4"></video>
   <p><a href="diy.html">The written guide: use your class folders in NotebookLM, Perplexity, ChatGPT, Claude, Claude Code, Codex and Gemini →</a></p>
   <p><a href="automation.html">Automate your study files, step by step →</a></p>
-  <a class="button" href="https://github.com/danieltakesgoodcare-ops/daj/releases/latest">Download DAJ</a>
-  <p>For Windows, for Mac (preview), and for Linux and Chromebooks (preview). On a Chromebook, start with the <a href="https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/chromebook.md">Chromebook guide</a>.</p>
   <a href="https://github.com/danieltakesgoodcare-ops/daj">Code and instructions</a>
   &nbsp;·&nbsp; <a href="https://discord.gg/xYjCWYP59t">Discord</a>
   &nbsp;·&nbsp; <a href="https://github.com/danieltakesgoodcare-ops/daj#credits">Credits</a>
   &nbsp;·&nbsp; <a href="privacy.html">Privacy</a>
 </main>
+<script>
+  /** What the button says, where it leads and what to do next, for one computer. null: leave it on the list of all files. */
+  function pick(agent, touch, files) {
+    const file = (name, end, next) => { const f = files.find((x) => x.name.endsWith(end)); return f ? [`Download for ${name} (${Math.round(f.size / 1e6)} MB)`, f.browser_download_url, next] : null; };
+    if (/iPhone|iPad|Android/.test(agent) || (/Macintosh/.test(agent) && touch)) return ["Email myself the link", "mailto:?subject=DAJ%20for%20my%20laptop&body=https%3A%2F%2Fdanieltakesgoodcare-ops.github.io%2Fdaj%2F", "DAJ runs on a laptop, not on a phone or tablet. Send yourself this page and open it there."];
+    if (/CrOS/.test(agent)) return ["Get DAJ on a Chromebook", "https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/chromebook.md", "It's a few clicks. Chromebooks with an ARM processor can't run it yet."];
+    if (/Windows/.test(agent)) return file("Windows", "-windows.zip", "Then right-click the zip, choose Extract All, and double-click DAJ in the new folder.");
+    if (/Macintosh/.test(agent)) return file("Mac", "-mac.zip", "For Macs with an M1 chip or newer. Open the zip and drag DAJ into your Applications folder.");
+    return /Linux/.test(agent) ? file("Linux", "-linux.deb", "For Debian and Ubuntu. Open the file to install it.") : null;
+  }
+  const show = (files) => {
+    const [label, link, next] = pick(navigator.userAgent, navigator.maxTouchPoints > 1, files) || [];
+    if (!link) return;
+    document.getElementById("get").textContent = label;
+    document.getElementById("get").href = link;
+    document.getElementById("how").textContent = next;
+  };
+  fetch("https://api.github.com/repos/danieltakesgoodcare-ops/daj/releases/latest").then((r) => r.json()).then((r) => show(r.assets || [])).catch(() => show([]));
+</script>
 </body>
 </html>

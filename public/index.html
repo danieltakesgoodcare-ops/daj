@@ -62,12 +62,10 @@
       <div id="scroll" class="scroll">
         <div id="messages" class="messages"></div>
         <div id="empty" class="empty">
-          <div id="today" class="today hidden"></div>
-          <h1 id="emptyTitle">What are you working on?</h1>
-          <p id="emptyText">Ask a question, plan a project, or attach a file. Answers come from a model running on your own computer, unless you pick an online one.</p>
           <div id="setupCard" class="card hidden">
-            <h2>DAJ can't reach a local model yet</h2>
+            <h2>DAJ needs an AI model first</h2>
             <p id="setupDetail"></p>
+            <div id="firstModel"></div>
             <ol id="setupSteps">
               <li>Install <b>LM Studio</b> or <b>Ollama</b> and download a chat model.</li>
               <li>LM Studio: open the Developer tab and start the server (port 1234). Ollama: it runs on port 11434 once installed.</li>
@@ -75,6 +73,9 @@
             </ol>
             <button id="retry" class="btn btn-primary">Try again</button>
           </div>
+          <div id="today" class="today hidden"></div>
+          <h1 id="emptyTitle">What are you working on?</h1>
+          <p id="emptyText">Ask a question, plan a project, or attach a file. Answers come from a model running on your own computer, unless you pick an online one.</p>
           <div id="starters" class="starters"></div>
         </div>
       </div>

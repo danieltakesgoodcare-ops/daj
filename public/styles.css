@@ -82,6 +82,7 @@ select, input[type="text"], input[type="search"], input[type="password"], input[
 .empty > p { color: var(--muted); max-width: 560px; margin: 0; }
 .card { margin-top: 24px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
 .card h2 { margin: 0 0 6px; font-size: 18px; }
+#setupCard { margin: 0 0 28px; }
 .card p { color: var(--muted); margin: 0 0 8px; font-size: 14px; }
 .card ol { padding-left: 20px; font-size: 14px; }
 .starters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 24px; }

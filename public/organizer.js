@@ -75,12 +75,13 @@
   // ---------- screens ----------
   const sourceHtml = (folder) => `<div class="org-source"><input type="text" data-source aria-label="Another folder to organize" value="${esc(folder)}" placeholder="C:\\Users\\you\\My Drive\\Notes" /><button type="button" class="btn btn-ghost" data-act="removeSource">Remove</button></div>`;
   const referenceHtml = (folder) => `<div class="org-source"><input type="text" data-reference aria-label="Another reference folder" value="${esc(folder)}" placeholder="C:\\Users\\you\\Documents\\Junior Year" /><button type="button" class="btn btn-ghost" data-act="removeSource">Remove</button></div>`;
+  const usualInbox = (c) => c.inbox || /^(.*[\\/]Downloads)[\\/]DAJ$/.exec(c.destination)?.[1] || ""; // someone new: suggest Downloads, where most files land
   const allSources = () => [org.config.inbox, ...org.config.sources].filter(Boolean);
   function foldersHtml() {
     const c = org.config;
     return `<div class="org-form">
       <label class="field">Folder to organize
-        <input type="text" id="orgInbox" value="${esc(c.inbox)}" placeholder="C:\\Users\\you\\Downloads" /></label>
+        <input type="text" id="orgInbox" value="${esc(usualInbox(c))}" placeholder="C:\\Users\\you\\Downloads" /></label>
       <div id="orgSources">${c.sources.map(sourceHtml).join("")}</div>
       <div class="org-add-source"><button type="button" class="btn btn-outline" data-act="addSource">Add another folder</button></div>
       <p class="hint">You can add cloud folders that sync to this computer, such as Google Drive or OneDrive. Files you drop on DAJ go in the first folder.</p>
@@ -463,7 +464,6 @@
       run("Saving classes…", async () => {
         if (!classes.length) throw new Error("Add at least one class or project.");
         if (classes.some((c) => !c.code)) throw new Error("Every class needs a code, such as STG-242, and every project needs a name.");
-        if (!org.config.semester && classes.some((c) => !c.project && !c.semester)) throw new Error("Name the semester in step 1 first, for example Spring Semester - 2027.");
         await save({ classes });
         clearScan();
         forgetLooks();
@@ -585,7 +585,6 @@
     const known = org.config.classes.find((c) => [c.code, c.name, ...String(c.aka || "").split(",")].some((n) => plain(n) && plain(n) === plain(typed)));
     if (known) return known.code;
     const code = /^([a-z]{2,4})[\s-]?(\d{3}[a-z]?)$/i.exec(typed);
-    if (code && !org.config.semester) throw new Error("Name the semester in step 1 first, for example Spring Semester - 2027.");
     const before = org.config.classes.map((c) => c.code);
     await save({ classes: [...org.config.classes, code ? { code: `${code[1]}-${code[2]}`.toUpperCase(), name: "" } : { code: typed, name: "", project: true }] });
     const added = org.config.classes.find((c) => !before.includes(c.code));

@@ -59,6 +59,27 @@ test("chats without a class, or answered while the memory is off, are left alone
   assert.equal(await memory.forChat("EEE-315"), "", "off means the notes aren't used either");
 });
 
+test("turning the memory off while the AI writes a note keeps that note out", async () => {
+  let memory;
+  ({ memory } = withAi(async () => { await memory.save("EEE-315", { on: false }); return JSON.stringify({ notes: [{ note: "Finished lab 3", quote: "finished lab 3" }] }); }));
+  memory.after(chat("a", "EEE-315", said));
+  await memory.idle();
+  assert.deepEqual(await texts(memory), []);
+});
+
+test("words typed while the memory is off stay unread, also after it's on again", async () => {
+  const { memory, again, asked } = withAi([]);
+  await memory.save("EEE-315", { on: false });
+  memory.after(chat("a", "EEE-315", said));
+  await new Promise((r) => setTimeout(r, 50)); // DAJ is closed and opened again
+  const later = again();
+  await later.save("EEE-315", { on: true });
+  later.after(chat("a", "EEE-315", said, "What is a mesh current?"));
+  await later.idle();
+  const seen = JSON.stringify(asked.map((a) => a.request.messages.at(-1)));
+  assert.ok(seen.includes("What is a mesh current?") && !seen.includes("finished lab 3"), seen);
+});
+
 test("the same thing said again replaces the old note, and a chat is not noted twice", async () => {
   const { memory, asked } = withAi([{ note: "Finds Bode plots hard", quote: "Bode plots still confuse me" }], [{ note: "Finds Bode plots very hard", quote: "Bode plots still confuse me" }]);
   memory.after(chat("a", "EEE-315", said));
