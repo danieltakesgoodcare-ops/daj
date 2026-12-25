@@ -46,6 +46,7 @@
       item.bytes = blob?.size || 0;
       await save(item);
     } catch (e) { await outbox.drop(item.id).catch(() => {}); throw e; } // half a file would only keep the phone full
+    added = true;
     outbox.send();
     return item;
   };
@@ -91,6 +92,7 @@
     const keys = await tx("readonly", (_, pieces) => pieces.getAllKeys(range(item.id)));
     const part = (key) => tx("readonly", (_, pieces) => pieces.get(key)).then((b) => new Uint8Array(b));
     for (const [n, key] of keys.entries()) {
+      if (added && item.meta.kind === "lecture") return; // a page or a question goes first, then it goes on from here
       if (keys[n + 1]?.[1] <= at) continue;
       const bytes = (await part(key)).subarray(at - key[1]);
       if (!bytes.length) continue;
@@ -105,15 +107,15 @@
     await outbox.drop(item.id);
   }
 
-  let busy = false, more = false;
+  let busy = false, more = false, added = false;
   outbox.send = async () => {
     more = true;
     if (busy || !outbox.api) return;
     busy = true;
     try {
       while (more) {
-        more = false;
-        for (const item of await outbox.list()) {
+        more = added = false;
+        for (const item of (await outbox.list()).sort((a, b) => (a.meta.kind === "lecture") - (b.meta.kind === "lecture"))) { // recordings are long, so they go last
           if (item.problem || (item.open && !live.has(item.id))) continue; // open but not ours: another tab is recording it
           try { await sendOne(item); } catch (e) {
             // No connection, a full box or a key it doesn't know: everything waits. Anything else is about this one item.
