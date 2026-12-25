@@ -238,7 +238,7 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
             }
           } finally { await handle.close(); }
           const meta = await lectures.finish(rec.id, { course: known ? item.course : "" });
-          return { filedAs: path.relative(meta.root, meta.audio), how: meta.state === "waiting" ? "writing it down" : "audio only" };
+          return { filedAs: path.relative(meta.root, meta.audio), how: meta.state === "waiting" ? "DAJ writes it down" : "audio only" };
         } catch (err) {
           await lectures.discard(rec.id).catch(() => {});
           throw err;
