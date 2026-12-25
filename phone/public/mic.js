@@ -14,9 +14,9 @@
         .catch((e) => { throw new Error(e.name === "NotAllowedError" ? "DAJ may not use the microphone. Allow it in the phone's settings for this page, then try again." : "The phone didn't give DAJ the microphone. Is another app using it?"); });
       const mic = { context, stream, track: stream.getAudioTracks()[0], flushed: null };
       await context.audioWorklet.addModule("/mic-worklet.js");
-      mic.node = new AudioWorkletNode(context, "daj-phone-recorder", { numberOfOutputs: 0, channelCount: 1, channelCountMode: "explicit" });
+      mic.node = new AudioWorkletNode(context, "daj-phone-recorder", { channelCount: 1, channelCountMode: "explicit" });
       mic.node.port.onmessage = ({ data }) => (data.flushed ? mic.flushed?.() : hear(data));
-      context.createMediaStreamSource(stream).connect(mic.node);
+      context.createMediaStreamSource(stream).connect(mic.node).connect(context.destination); // it plays nothing, but Safari may skip a node that leads nowhere
       await context.resume();
       return mic;
     } catch (e) { context.close().catch(() => {}); throw e; }

@@ -122,8 +122,8 @@
     for (const file of files) {
       try {
         if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) { await DajOutbox.add({ kind: "scan", course, label: kind, takenAt: stamp(new Date(file.lastModified || Date.now())), name: "scan.pdf" }, file); say("The PDF is safe on this phone."); continue; }
-        const head = new Uint8Array(await file.slice(0, 131072).arrayBuffer());
-        const page = { file, turns: 0, taken: DajScan.takenAt(head, fromCamera ? Date.now() : file.lastModified) };
+        const bytes = await file.arrayBuffer(); // an own copy: an iPhone can take a picked file away again after a minute, and you may turn the page later
+        const page = { file: new Blob([bytes], { type: file.type }), turns: 0, taken: DajScan.takenAt(new Uint8Array(bytes).subarray(0, 131072), fromCamera ? Date.now() : file.lastModified) };
         await develop(page);
         pages.push(page);
       } catch (e) { say(e.message, true); }
