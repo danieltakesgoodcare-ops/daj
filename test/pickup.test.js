@@ -13,11 +13,10 @@ const { createBox } = require("../phone/box");
 const { makePdf } = require("../phone/public/scan");
 const { createPickup, cleanUrl, wavData } = require("../pickup");
 
-const KEYS = { phone: "phone-key-for-tests-0001", daj: "daj-key-for-tests-0000001" };
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
 const jpeg = fs.readFileSync(path.join(__dirname, "sample-photos", "notes.jpg"));
 
-async function setup(t, { config = {}, fetchImpl } = {}) {
+async function setup(t, { config = {}, fetchImpl, lock, ownPort } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "daj-pickup-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
   fs.mkdirSync(path.join(root, "Inbox"));
@@ -25,44 +24,103 @@ async function setup(t, { config = {}, fetchImpl } = {}) {
     inbox: path.join(root, "Inbox"), destination: path.join(root, "DAJ"), semester: "Spring Semester - 2027",
     classes: [{ code: "EEE-302", name: "Electronics", days: ["Wed"], start: "10:00", end: "11:15" }], ...config,
   });
-  const box = createBox({ dir: path.join(root, "box"), keys: KEYS, freeBytes: async () => 50e9 });
+  const lectures = l.createLectures({ dir: path.join(root, "data", "lectures"), getConfig: async () => settings });
+  const pickup = createPickup({ file: path.join(root, "data", "pickup.json"), workDir: path.join(root, "data", "pickup"), getConfig: async () => settings, getLectures: () => lectures, fetchImpl, every: 0, ownPort });
+  fs.mkdirSync(path.join(root, "data"), { recursive: true });
+  pickup.setLock(lock || null);
+  // The box gets DAJ's fingerprint the way it does in real life: out of the text for the server.
+  const dajHash = /BOX_DAJ_KEY_SHA256: "([0-9a-f]{64})"/.exec((await pickup.app()).yaml)[1];
+  const box = createBox({ dir: path.join(root, "box"), dajHash, freeBytes: async () => 50e9 });
   const server = http.createServer(box.handle);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  t.after(() => server.close());
+  t.after(() => { pickup.stop(); server.close(); server.closeAllConnections(); });
   const url = `http://127.0.0.1:${server.address().port}`;
-  const lectures = l.createLectures({ dir: path.join(root, "data", "lectures"), getConfig: async () => settings });
-  const pickup = createPickup({ file: path.join(root, "data", "pickup.json"), workDir: path.join(root, "data", "pickup"), getConfig: async () => settings, getLectures: () => lectures, fetchImpl, every: 0 });
-  fs.mkdirSync(path.join(root, "data"), { recursive: true });
   const phone = async (body, bytes) => {
-    const up = await box.create({ ...body, size: body.type === "pcm" ? undefined : bytes.length });
+    const up = await box.create({ id: crypto.randomBytes(16).toString("hex"), ...body, size: body.type === "pcm" ? undefined : bytes.length });
     await box.append(up.id, 0, bytes);
     return box.done(up.id, {});
   };
   return { root, settings, box, url, lectures, pickup, phone };
 }
 
-test("addresses and keys are checked before they're kept", async (t) => {
+test("addresses are checked, and DAJ's key never leaves the laptop", async (t) => {
   assert.equal(cleanUrl("https://box.tail1234.ts.net:8790/some/path"), "https://box.tail1234.ts.net:8790");
   assert.throws(() => cleanUrl("file:///etc"), /http/);
   assert.throws(() => cleanUrl("https://user:pw@x"), /http/);
-  const { pickup, url } = await setup(t);
-  await assert.rejects(pickup.connect({ url, key: KEYS.phone }), /phone's key/);
-  await assert.rejects(pickup.connect({ url, key: "short" }), /key/);
+  const lock = { lock: (x) => Buffer.from(x).toString("base64"), unlock: (x) => Buffer.from(x, "base64").toString() };
+  const { pickup, url, root } = await setup(t, { lock });
   assert.equal((await pickup.view()).connected, false);
-  const v = await pickup.connect({ url, key: KEYS.daj, phoneKey: KEYS.phone });
+  const v = await pickup.connect({ url });
   assert.equal(v.connected, true);
-  assert.equal(v.phoneLink, `${url}/#key=${KEYS.phone}`);
+  const { key, locked } = JSON.parse(fs.readFileSync(path.join(root, "data", "pickup.json"), "utf8"));
+  assert.equal(locked, true, "kept with the computer's own protection");
+  for (const secret of [key, lock.unlock(key)]) assert.ok(![JSON.stringify(v), (await pickup.app()).yaml].some((x) => x.includes(secret)), "neither the page nor the server's text has it");
+  const other = await setup(t);
+  await assert.rejects(other.pickup.connect({ url }), /another DAJ/);
+  assert.equal((await other.pickup.view()).connected, false);
+  assert.equal((await pickup.disconnect()).connected, false);
+  assert.equal((await pickup.connect({ url })).connected, true, "the same box takes it back");
 });
 
-test("connecting sends DAJ's classes to the box", async (t) => {
+test("connecting sends DAJ's classes with their times, and a code pairs a phone", async (t) => {
   const { pickup, url, box } = await setup(t);
-  await pickup.connect({ url, key: KEYS.daj });
-  assert.deepEqual((await box.classes()).classes, [{ code: "EEE-302", name: "Electronics" }]);
+  await pickup.connect({ url });
+  assert.deepEqual((await box.classes()).classes, [{ code: "EEE-302", name: "Electronics", days: ["Wed"], start: "10:00", end: "11:15" }]);
+  const { code, address } = await pickup.pair(15);
+  assert.equal(address, url);
+  box.pair({ code, name: "iPhone" });
+  const { phones } = await pickup.phones();
+  assert.deepEqual(phones.map((p) => p.name), ["iPhone"]);
+  assert.equal((await pickup.forget(phones[0].id)).phones?.length ?? (await pickup.phones()).phones.length, 0);
+});
+
+test("a question from the phone comes to DAJ with its photo, and the answer goes back", async (t) => {
+  const { pickup, url, box, phone } = await setup(t);
+  await pickup.connect({ url });
+  const photo = await phone({ kind: "scan", course: "EEE-302", label: "photo", takenAt: "2027-01-13T14:30", name: "photo.jpg" }, jpeg);
+  await pickup.collect(); // it's filed in the class too
+  box.ask({ id: "a".repeat(32), course: "EEE-302", text: "What is this?", picture: photo.id }, "p1");
+  const [q] = (await pickup.questions(0)).questions;
+  assert.deepEqual([q.text, q.course], ["What is this?", "EEE-302"]);
+  assert.equal(sha(await pickup.picture(q.picture)), sha(jpeg));
+  await pickup.answer(q.id, { html: "<p>A diode.</p>", done: true });
+  assert.equal(box.answers("p1").questions[0].html, "<p>A diode.</p>");
+});
+
+test("what the phone says it is decides the folder, and the week comes from the day it was taken", async (t) => {
+  const { pickup, url, phone, root } = await setup(t, { config: { layout: "weeks", semesterStart: "2027-01-04" } });
+  await pickup.connect({ url });
+  const pdf = (n) => Buffer.from(makePdf(Array(n).fill(jpeg)));
+  await phone({ kind: "scan", course: "EEE-302", label: "notes", takenAt: "2027-01-13T14:30", name: "scan.pdf" }, pdf(1));
+  await phone({ kind: "scan", course: "EEE-302", label: "homework", takenAt: "2027-01-13T14:31", name: "scan.pdf" }, pdf(2));
+  await phone({ kind: "scan", course: "EEE-302", label: "slides", takenAt: "2027-01-05T10:30", name: "scan.pdf" }, pdf(3));
+  const v = await pickup.collect();
+  assert.equal(v.problem, "");
+  const at = Object.fromEntries(v.files.map((f) => [/notes|homework|slides/.exec(f.name)[0], f.filedAs.split(path.sep).join("/")]));
+  t.diagnostic(JSON.stringify(at));
+  assert.match(at.notes, /EEE-302\/.*Week 2\/.*Notes.*01-13/);
+  assert.match(at.homework, /EEE-302\/.*Week 2\/.*homework.*2027-01-13/i);
+  assert.match(at.slides, /EEE-302\/.*Week 1\/.*slides.*2027-01-05/i);
+  assert.ok(Object.values(at).every((f) => fs.existsSync(path.join(root, "DAJ", f))));
+});
+
+test("without a server, the box runs inside DAJ and only on this computer", async (t) => {
+  const { pickup, root } = await setup(t, { ownPort: 18790 });
+  await assert.rejects(pickup.connect({ url: "http://127.0.0.1:1", own: true }), /https address/);
+  const v = await pickup.connect({ url: "https://laptop.tail1234.ts.net:8443", own: true });
+  assert.deepEqual([v.connected, v.own, v.address], [true, true, "https://laptop.tail1234.ts.net:8443"]);
+  assert.match(await (await fetch("http://127.0.0.1:18790/")).text(), /DAJ/);
+  assert.equal((await pickup.pair(15)).address, v.address);
+  assert.ok(fs.existsSync(path.join(root, "data", "pickup", "box")));
+  assert.equal((await pickup.collect()).problem, "");
+  pickup.stop();
+  await assert.rejects(fetch("http://127.0.0.1:18790/"), /fetch failed/);
+  assert.equal((await pickup.collect()).problem, "", "it opens again when DAJ does");
 });
 
 test("a scan is filed in its class with the phone's date, confirmed once, and never filed twice", async (t) => {
   const { pickup, url, box, phone, root } = await setup(t);
-  await pickup.connect({ url, key: KEYS.daj });
+  await pickup.connect({ url });
   const pdf = Buffer.from(makePdf([jpeg, jpeg]));
   const sent = await phone({ kind: "scan", course: "EEE-302", label: "notes", takenAt: "2027-01-13T14:30", name: "scan.pdf" }, pdf);
   const v = await pickup.collect();
@@ -73,7 +131,8 @@ test("a scan is filed in its class with the phone's date, confirmed once, and ne
   assert.match(v.files[0].filedAs, /EEE-302/);
   assert.match(v.files[0].filedAs, /01-13/, "named for the day it was scanned");
   assert.equal((await box.inbox()).files.length, 0, "confirmed");
-  assert.equal((await box.mine()).files.find((f) => f.id === sent.id).state, "confirmed");
+  const seen = (await box.mine("")).files.find((f) => f.id === sent.id);
+  assert.deepEqual([seen.state, seen.filedAs], ["confirmed", v.files[0].filedAs], "the phone can say where it is");
   await pickup.collect();
   assert.equal(fs.readdirSync(path.dirname(filed)).filter((n) => n.endsWith(".pdf")).length, 1);
 });
@@ -86,7 +145,7 @@ test("if the confirm gets lost, the next run only confirms", async (t) => {
     return real(u, opts);
   };
   const { pickup, url, box, phone, root } = await setup(t, { fetchImpl });
-  await pickup.connect({ url, key: KEYS.daj });
+  await pickup.connect({ url });
   await phone({ kind: "scan", course: "EEE-302", label: "homework", takenAt: "2027-01-14T09:05", name: "scan.pdf" }, Buffer.from(makePdf([jpeg])));
   const first = await pickup.collect();
   assert.match(first.problem, /can't reach/);
@@ -99,7 +158,7 @@ test("if the confirm gets lost, the next run only confirms", async (t) => {
 
 test("a scan with no class goes to the folder DAJ organizes", async (t) => {
   const { pickup, url, phone, root } = await setup(t);
-  await pickup.connect({ url, key: KEYS.daj });
+  await pickup.connect({ url });
   await phone({ kind: "scan", course: "", label: "notes", takenAt: "2027-01-13T14:30", name: "scan.pdf" }, Buffer.from(makePdf([jpeg])));
   const v = await pickup.collect();
   assert.equal(v.files[0].how, "to sort");
@@ -108,7 +167,7 @@ test("a scan with no class goes to the folder DAJ organizes", async (t) => {
 
 test("a phone recording becomes a DAJ lecture in its class, dated when it was recorded", async (t) => {
   const { pickup, url, phone, lectures, root } = await setup(t);
-  await pickup.connect({ url, key: KEYS.daj });
+  await pickup.connect({ url });
   const sound = Buffer.alloc(16000 * 2 * 3);
   for (let i = 0; i < sound.length; i += 2) sound.writeInt16LE(Math.round(8000 * Math.sin(i / 20)), i);
   // A recent day, because DAJ only takes a start time from the past year.
@@ -125,12 +184,12 @@ test("a phone recording becomes a DAJ lecture in its class, dated when it was re
   assert.ok(m.audio.endsWith(path.join("Lectures", "Audio", `EEE-302-Lecture-${day.slice(5)}.wav`)), m.audio);
   const saved = fs.readFileSync(m.audio);
   assert.equal(sha(saved.subarray(44)), sha(sound));
-  assert.ok(fs.readdirSync(path.join(root, "data", "pickup")).length === 0, "the work folder is cleaned up");
+  assert.deepEqual(fs.readdirSync(path.join(root, "data", "pickup")), [], "the work folder is cleaned up");
 });
 
 test("without a WAV from the box, the recording itself is kept in the class's Lectures folder", async (t) => {
   const { pickup, url, phone, root } = await setup(t);
-  await pickup.connect({ url, key: KEYS.daj });
+  await pickup.connect({ url });
   const m4a = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypM4A "), Buffer.alloc(200, 7)]);
   await phone({ kind: "lecture", course: "EEE-302", takenAt: "2027-01-13T10:00", name: "file.m4a" }, m4a);
   const v = await pickup.collect();
@@ -150,7 +209,7 @@ test("a damaged download is refused and the box keeps the file", async (t) => {
     return new Response(body, { status: 200 });
   };
   const { pickup, url, box, phone } = await setup(t, { fetchImpl });
-  await pickup.connect({ url, key: KEYS.daj });
+  await pickup.connect({ url });
   await phone({ kind: "scan", course: "EEE-302", label: "notes", takenAt: "2027-01-13T14:30", name: "scan.pdf" }, Buffer.from(makePdf([jpeg])));
   const v = await pickup.collect();
   assert.match(v.problem, /damaged/);

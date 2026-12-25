@@ -1,8 +1,10 @@
 // DAJ phone box: takes scans and lecture recordings from a phone and keeps them until DAJ has filed them.
 // One small Node program with no packages. It runs on an always-on home server (or inside DAJ),
 // so the phone never needs the laptop to be open. DAJ collects new files when it opens, then confirms.
-// Rules: a key for the phone and a key for DAJ; size and type limits; nothing is deleted before DAJ
-// confirms it, and confirmed files stay 30 more days. Never put this on the public internet (no Tailscale Funnel).
+// It also carries questions to DAJ and the answers back: DAJ asks the box, so nothing has to reach the laptop.
+// Rules: a key for each phone and one for DAJ, and the box only knows their fingerprints; size and type limits;
+// nothing is deleted before DAJ confirms it, and confirmed files stay 30 more days. Never put this on the
+// public internet (no Tailscale Funnel).
 "use strict";
 
 const fs = require("fs");
@@ -15,7 +17,7 @@ const { spawn } = require("child_process");
 const VERSION = "1";
 const DAY = 24 * 3600 * 1000;
 const KEEP_CONFIRMED = 30 * DAY;
-const IDLE_LECTURE = 20 * 60 * 1000; // a phone recording that stops sending (screen locked) is saved as it is
+const IDLE_LECTURE = 3 * 3600 * 1000; // a recording that stops sending is saved as it is. The phone keeps its own copy, and can still go on.
 const MAX_PIECE = 8 * 1024 * 1024;
 const LIMITS = { scan: 300 * 1024 * 1024, lecture: 2 * 1024 * 1024 * 1024 };
 const MIN_FREE = 1024 * 1024 * 1024;
@@ -25,14 +27,18 @@ const TYPES = {
   scan: { ".pdf": "pdf", ".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png", ".heic": "ftyp", ".heif": "ftyp" },
   lecture: { ".wav": "wav", ".m4a": "ftyp", ".mp4": "ftyp", ".aac": "aac", ".mp3": "mp3", ".webm": "webm", ".ogg": "ogg" },
 };
-const LABELS = new Set(["notes", "homework", "slides", "handout", "lab"]);
+const LABELS = new Set(["notes", "homework", "slides", "handout", "lab", "photo"]);
+const CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // none that look alike
+const CODE_TRIES = 5;
 const ID = /^[0-9a-f]{32}$/;
 const COURSE = /^[A-Za-z0-9][A-Za-z0-9 &-]{0,19}$/;
 const TAKEN = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)$/;
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const hashKey = (k) => crypto.createHash("sha256").update(String(k)).digest();
-const newKey = () => crypto.randomBytes(24).toString("base64url");
+const newKey = () => crypto.randomBytes(32).toString("base64url");
+const newCode = () => Array.from({ length: 8 }, () => CODE_LETTERS[crypto.randomInt(CODE_LETTERS.length)]).join("");
+const plainCode = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 /** Does a file start the way its kind of file should? */
 function looksLike(head, kind) {
@@ -66,10 +72,6 @@ function nameFor({ kind, course, label, takenAt, ext }) {
 }
 
 /**
- * dir: where files and keys are kept. keys: { phone, daj } (made and saved in dir/keys.json when missing).
- * now: a clock, for tests. freeBytes: how much room is left, for tests.
- */
-/**
  * Turn a phone recording (Voice Memos .m4a and the like) into the 16 kHz mono WAV that DAJ writes down.
  * Needs ffmpeg on the server. Without it DAJ still gets the original file.
  */
@@ -84,22 +86,22 @@ function toWav(ffmpeg, input, output, timeoutMs = 30 * 60 * 1000) {
   });
 }
 
-function createBox({ dir, keys = {}, now = () => Date.now(), freeBytes = null, minFree = MIN_FREE, limits = LIMITS, log = () => {}, ffmpeg = "" }) {
+/**
+ * dir: where files, phones and questions are kept. dajHash: the SHA-256 of DAJ's key, which only DAJ has.
+ * now: a clock, for tests. freeBytes: how much room is left, for tests.
+ */
+function createBox({ dir, dajHash, now = () => Date.now(), freeBytes = null, limits = LIMITS, log = () => {}, ffmpeg = "" }) {
+  if (!/^[0-9a-f]{64}$/.test(String(dajHash || ""))) throw new Error("The box needs the fingerprint of DAJ's key. DAJ makes it: Settings, then Phone.");
+  const dajPrint = Buffer.from(dajHash, "hex");
   const items = path.join(dir, "items");
   fs.mkdirSync(items, { recursive: true });
-  const keyFile = path.join(dir, "keys.json");
-  let saved = {};
-  try { saved = JSON.parse(fs.readFileSync(keyFile, "utf8")); } catch { /* first start */ }
-  const phoneKey = keys.phone || saved.phone || newKey();
-  const dajKey = keys.daj || saved.daj || newKey();
-  if (phoneKey === dajKey) throw new Error("The phone key and the DAJ key must be different.");
-  if (!keys.phone || !keys.daj) {
-    if (saved.phone !== phoneKey || saved.daj !== dajKey) fs.writeFileSync(keyFile, JSON.stringify({ phone: phoneKey, daj: dajKey }, null, 2), { mode: 0o600 });
-  }
-  const phoneHash = hashKey(phoneKey);
-  const dajHash = hashKey(dajKey);
   const classesFile = path.join(dir, "classes.json");
-  const fails = new Map(); // address -> { n, since }
+  const read = (file, empty) => { try { return JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")); } catch { return empty; } };
+  const write = (file, value) => { fs.writeFileSync(path.join(dir, `${file}.tmp`), JSON.stringify(value), { mode: 0o600 }); fs.renameSync(path.join(dir, `${file}.tmp`), path.join(dir, file)); };
+  let phones = read("phones.json", []); // { id, name, print, at }
+  let questions = read("questions.json", []); // { id, phone, course, text, picture, at, state, html, answeredAt }
+  let pairing = null; // the code that is open right now: { print, until, tries }
+  let dajAt = 0; // when DAJ last asked
   const locks = new Map();
 
   const locked = (id, job) => {
@@ -130,29 +132,53 @@ function createBox({ dir, keys = {}, now = () => Date.now(), freeBytes = null, m
     }
     return out.sort((a, b) => a.createdAt - b.createdAt);
   }
-  async function room() {
-    if (freeBytes) return freeBytes();
-    const s = await fsp.statfs(dir);
-    return s.bavail * s.bsize;
+  /** Is there room? The server's other apps need some too, so the last 5% of the disk stays free. */
+  async function room(bytes = 0, share = 1) {
+    const s = freeBytes ? { free: await freeBytes(), size: 0 } : await fsp.statfs(dir).then((d) => ({ free: d.bavail * d.bsize, size: d.blocks * d.bsize }));
+    if (s.free - bytes < Math.max(MIN_FREE, s.size * 0.05) * share) throw fail("The box is almost full. Free up space on the server first.", 507);
+    return s.free;
   }
   const dataBytes = async (m) => Math.max(0, (await fsp.stat(dataFile(m.id))).size - (m.pcm ? HEADER : 0));
 
   // ---------- who is asking ----------
+  // Keys are 32 random bytes, so guessing one is hopeless and nobody gets locked out for trying. Only the short pairing code has a limit.
   function who(req) {
-    const address = req.socket.remoteAddress || "";
-    const f = fails.get(address);
-    if (f && now() - f.since > 10 * 60 * 1000) fails.delete(address);
-    if ((fails.get(address)?.n || 0) >= 30) throw fail("Too many wrong keys. Wait 10 minutes.", 429);
     const m = /^Bearer (.+)$/.exec(String(req.headers.authorization || ""));
     if (m) {
-      const h = hashKey(m[1].trim());
-      if (crypto.timingSafeEqual(h, dajHash)) return "daj";
-      if (crypto.timingSafeEqual(h, phoneHash)) return "phone";
+      const print = hashKey(m[1].trim());
+      if (crypto.timingSafeEqual(print, dajPrint)) { dajAt = now(); return { daj: true }; }
+      const phone = phones.find((p) => crypto.timingSafeEqual(print, Buffer.from(p.print, "hex")));
+      if (phone) return { daj: false, phone: phone.id };
     }
-    const e = fails.get(address) || { n: 0, since: now() };
-    e.n++;
-    fails.set(address, e);
-    throw fail("Pair this phone again: the key is missing or wrong.", 401);
+    throw fail("Pair this phone again: DAJ doesn't know it.", 401);
+  }
+
+  // ---------- pairing: DAJ opens a code, you type it on the phone once ----------
+  function openPairing(minutes) {
+    const code = newCode();
+    pairing = { print: hashKey(code), until: now() + Math.min(24 * 60, Math.max(1, Number(minutes) || 15)) * 60000, tries: 0 };
+    return { code: `${code.slice(0, 4)}-${code.slice(4)}`, until: pairing.until };
+  }
+  function pair({ code, name }) {
+    if (!pairing || now() > pairing.until) { pairing = null; throw fail("That code has run out. Make a new one in DAJ: Settings, then Phone.", 403); }
+    if (!crypto.timingSafeEqual(hashKey(plainCode(code)), pairing.print)) {
+      if (++pairing.tries >= CODE_TRIES) pairing = null;
+      throw fail(pairing ? "That isn't the code. Check it in DAJ." : "Too many wrong tries. Make a new code in DAJ.", 403);
+    }
+    pairing = null; // a code works once
+    const key = newKey();
+    const phone = { id: crypto.randomBytes(8).toString("hex"), name: String(name || "Phone").replace(/[^\p{L}\p{N} .'-]/gu, "").trim().slice(0, 40) || "Phone", print: hashKey(key).toString("hex"), at: now() };
+    write("phones.json", [...phones, phone]);
+    phones = [...phones, phone];
+    log(`paired ${phone.name}`);
+    return { key, name: phone.name };
+  }
+  const listPhones = () => ({ phones: phones.map(({ id, name, at }) => ({ id, name, at })) });
+  function forget(id) {
+    const left = phones.filter((p) => p.id !== id);
+    write("phones.json", left);
+    phones = left; // what it sent stays until DAJ has it
+    return listPhones();
   }
 
   // ---------- classes, sent by DAJ so the phone has buttons while the laptop is closed ----------
@@ -165,7 +191,8 @@ function createBox({ dir, keys = {}, now = () => Date.now(), freeBytes = null, m
     for (const c of list) {
       const code = String(c?.code || "").trim();
       if (!COURSE.test(code)) continue;
-      clean.push({ code, name: String(c.name || "").slice(0, 60) });
+      const time = (v) => (/^\d\d:\d\d$/.test(String(v || "")) ? v : "");
+      clean.push({ code, name: String(c.name || "").slice(0, 60), days: (Array.isArray(c.days) ? c.days : []).filter((d) => /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/.test(d)), start: time(c.start), end: time(c.end) });
     }
     const value = { classes: clean, at: now() };
     await fsp.writeFile(`${classesFile}.tmp`, JSON.stringify(value, null, 2), "utf8");
@@ -174,14 +201,15 @@ function createBox({ dir, keys = {}, now = () => Date.now(), freeBytes = null, m
   }
 
   // ---------- uploads ----------
-  async function create(body) {
+  /** The phone makes the ID, so asking twice for the same item never makes two of it. */
+  const create = (body, phone = "") => locked(ID.test(String(body.id)) ? body.id : "", async () => {
+    if (!ID.test(String(body.id))) throw fail("That upload has no ID.");
+    const before = await load(body.id).catch(() => null);
+    if (before) { owned(before, phone); return received(before.id); }
     const kind = body.kind === "lecture" ? "lecture" : body.kind === "scan" ? "scan" : "";
     if (!kind) throw fail("Choose Scan or Record.");
     const course = String(body.course || "").trim();
-    if (course) {
-      const known = (await classes()).classes;
-      if (!COURSE.test(course) || (known.length && !known.some((c) => c.code === course))) throw fail("That class isn't in DAJ's list. Open DAJ once so the phone gets your classes.");
-    }
+    if (course && !COURSE.test(course)) throw fail("That isn't a class."); // one DAJ no longer has goes to its folder to sort
     const label = kind === "scan" ? (LABELS.has(body.label) ? body.label : "notes") : "lecture";
     const takenAt = String(body.takenAt || "");
     const t = TAKEN.exec(takenAt);
@@ -192,25 +220,26 @@ function createBox({ dir, keys = {}, now = () => Date.now(), freeBytes = null, m
     const size = body.size == null || pcm ? null : Number(body.size);
     if (size != null && (!Number.isSafeInteger(size) || size <= 0)) throw fail("The file size is missing.");
     if ((size || 0) > limits[kind]) throw fail(`That file is too big. The limit is ${Math.round(limits[kind] / 1048576)} MB.`, 413);
-    if ((await room()) < minFree + (size || 0)) throw fail("The box is almost full. Free up space on the server first.", 507);
-    const id = crypto.randomBytes(16).toString("hex");
-    await fsp.mkdir(folder(id));
-    await fsp.writeFile(dataFile(id), pcm ? wavHeader(0) : Buffer.alloc(0), { flag: "wx" });
-    const meta = { id, kind, course, label, takenAt, ext, pcm, size, name: nameFor({ kind, course, label, takenAt, ext }), state: "receiving", createdAt: now(), lastPiece: now(), partial: false };
-    if (body.client && /^[A-Za-z0-9_-]{1,64}$/.test(body.client)) meta.client = body.client;
+    await room(size || 0);
+    const { id } = body;
+    await fsp.mkdir(folder(id), { recursive: true });
+    await fsp.writeFile(dataFile(id), pcm ? wavHeader(0) : Buffer.alloc(0));
+    const meta = { id, kind, course, label, takenAt, ext, pcm, size, name: nameFor({ kind, course, label, takenAt, ext }), state: "receiving", createdAt: now(), lastPiece: now(), partial: false, phone };
     await store(meta);
     log(`new ${kind} ${meta.name}`);
-    return view(meta);
-  }
+    return { ...view(meta), received: 0 };
+  });
+  const owned = (meta, phone) => { if ((meta.phone || "") !== phone) throw fail("Not found.", 404); return meta; };
 
-  const append = (id, offset, bytes) => locked(id, async () => {
-    const meta = await load(id);
+  const append = (id, offset, bytes, phone = "") => locked(id, async () => {
+    const meta = owned(await load(id), phone);
+    if (meta.state === "ready" && meta.partial && meta.pcm) Object.assign(meta, { state: "receiving", partial: false }); // saved after a long silence, but the phone is back
     if (meta.state !== "receiving") throw fail("That upload is already finished.", 409);
     const have = await dataBytes(meta);
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > have || (meta.pcm && (offset % 2 || bytes.length % 2))) throw fail("That piece is out of order.", 409);
     const end = offset + bytes.length;
     if (end > (meta.size ?? limits[meta.kind])) throw fail("That's more than the file's size.", 413);
-    if (end > have && (await room()) < minFree / 2) throw fail("The box is almost full.", 507);
+    if (end > have) await room(0, 0.5);
     const handle = await fsp.open(dataFile(id), "r+");
     try {
       let done = 0;
@@ -259,21 +288,24 @@ function createBox({ dir, keys = {}, now = () => Date.now(), freeBytes = null, m
   }
 
   /** The phone says it sent everything. The box checks the size and the fingerprint before DAJ can see it. */
-  const done = (id, body = {}) => locked(id, async () => {
-    const meta = await load(id);
+  const done = (id, body = {}, phone = "") => locked(id, async () => {
+    const meta = owned(await load(id), phone);
+    if (meta.state === "ready" && meta.partial && !body.partial && body.bytes === (await dataBytes(meta))) return view(await store(Object.assign(meta, { partial: false }))); // saved after a silence, but it was all there
     if (meta.state === "ready" || meta.state === "confirmed") return view(meta); // said twice: fine
     if (meta.state !== "receiving") throw fail(meta.error || "That upload can't be finished.", 409);
     const have = await dataBytes(meta);
-    if (meta.size != null && have !== meta.size) throw fail(`Only ${have} of ${meta.size} bytes arrived. Keep sending.`, 409);
-    if (!meta.pcm && body.sha256) {
-      const sha = await hashFile(dataFile(id));
+    const all = meta.size ?? body.bytes ?? have;
+    if (have !== all) throw fail(`Only ${have} of ${all} bytes arrived. Keep sending.`, 409);
+    if (body.sha256) {
+      const sha = await hashFile(dataFile(id), meta.pcm ? HEADER : 0);
       if (sha !== String(body.sha256).toLowerCase()) throw fail("The file changed on the way. Send it again.", 422);
     }
     return view(await seal(meta, !!body.partial));
   });
 
-  async function received(id) {
+  async function received(id, phone = null) {
     const meta = await load(id);
+    if (phone !== null) owned(meta, phone);
     return { ...view(meta), received: meta.state === "receiving" ? await dataBytes(meta) : meta.size ?? (await dataBytes(meta)) };
   }
 
@@ -290,13 +322,52 @@ function createBox({ dir, keys = {}, now = () => Date.now(), freeBytes = null, m
     return view(await store(meta));
   });
 
-  /** Save stopped phone recordings, and remove files DAJ confirmed more than 30 days ago. Nothing else is ever deleted. */
+  // ---------- questions to DAJ ----------
+  // DAJ holds a request open until there's a question, and the phone until there's more of an answer, so both are quick without knocking all the time.
+  let rev = 1;
+  const waiting = new Set();
+  const changed = () => { rev++; for (const go of waiting) go(); waiting.clear(); };
+  async function until(test, seconds, gone) {
+    const end = Date.now() + Math.min(25, Math.max(0, Number(seconds) || 0)) * 1000;
+    while (!test() && Date.now() < end && !gone?.()) {
+      await new Promise((go) => { waiting.add(go); setTimeout(() => { waiting.delete(go); go(); }, Math.min(5000, end - Date.now())); });
+    }
+  }
+  const openQuestions = () => questions.filter((q) => q.state !== "done");
+  function ask(body, phone) {
+    const text = String(body.text || "").trim();
+    if (!ID.test(String(body.id)) || !text || text.length > 8000) throw fail("Type a question first (up to 8,000 characters).");
+    if (!questions.some((q) => q.id === body.id)) {
+      if (openQuestions().length >= 50) throw fail("50 questions are waiting for DAJ already. Open DAJ on your laptop first.", 429);
+      const course = COURSE.test(String(body.course || "")) ? body.course : "";
+      questions.push({ id: body.id, phone, course, text, picture: ID.test(String(body.picture)) ? body.picture : "", at: now(), state: "waiting", html: "" });
+      write("questions.json", questions);
+      changed();
+    }
+    return { ok: true };
+  }
+  const answers = (phone) => ({ rev, dajAt, questions: questions.filter((q) => q.phone === phone).slice(-40).map(({ phone: _, ...q }) => q) });
+  /** DAJ sends the answer as it grows. Only a finished one is written to the disk. */
+  function answer(id, body) {
+    const q = questions.find((x) => x.id === id);
+    if (!q) throw fail("Not found.", 404);
+    Object.assign(q, { html: String(body.html || "").slice(0, 400000), state: body.done ? "done" : "answering", ...(body.done ? { answeredAt: now() } : {}) });
+    if (body.done) write("questions.json", questions);
+    changed();
+    return { ok: true };
+  }
+
+  /** Save stopped phone recordings, and remove what DAJ confirmed or answered more than 30 days ago. Nothing else is ever deleted, except uploads that never got a single byte. */
   async function sweep() {
     let removed = 0, sealed = 0;
+    const kept = questions.filter((q) => !(q.answeredAt && now() - q.answeredAt > KEEP_CONFIRMED));
+    if (kept.length < questions.length) { write("questions.json", kept); questions = kept; }
     for (const m of await all()) {
       if (m.state === "confirmed" && now() - m.confirmedAt > KEEP_CONFIRMED) {
         await locked(m.id, () => fsp.rm(folder(m.id), { recursive: true, force: true }));
         removed++;
+      } else if (m.state === "receiving" && now() - m.lastPiece > DAY && !(await dataBytes(m).catch(() => 0))) {
+        await locked(m.id, () => fsp.rm(folder(m.id), { recursive: true, force: true }));
       } else if (m.state === "receiving" && m.kind === "lecture" && (m.pcm || m.size == null) && now() - m.lastPiece > IDLE_LECTURE) {
         await locked(m.id, async () => {
           const cur = await load(m.id);
@@ -311,24 +382,24 @@ function createBox({ dir, keys = {}, now = () => Date.now(), freeBytes = null, m
 
   function view(m) {
     const out = { id: m.id, kind: m.kind, course: m.course, label: m.label, takenAt: m.takenAt, name: m.name, state: m.state, partial: !!m.partial, createdAt: m.createdAt };
-    for (const k of ["size", "bytes", "sha256", "readyAt", "confirmedAt", "error", "client", "ext", "wavSha256", "wavBytes", "wavError"]) if (m[k] != null) out[k] = m[k];
+    for (const k of ["size", "bytes", "sha256", "readyAt", "confirmedAt", "filedAs", "error", "ext", "wavSha256", "wavBytes", "wavError"]) if (m[k] != null) out[k] = m[k];
     if (m.pcm || m.wav) out.wav = true; // DAJ can ask for it as 16 kHz WAV
     if (m.pcm) { out.wavSha256 = m.sha256; out.wavBytes = m.bytes; }
     return out;
   }
-  async function mine(client) {
-    const list = (await all()).filter((m) => !client || m.client === client).slice(-30).reverse();
-    return { files: list.map((m) => ({ id: m.id, name: m.name, state: m.state, partial: !!m.partial, error: m.error })) };
+  async function mine(phone) {
+    const list = (await all()).filter((m) => m.phone === phone).slice(-30).reverse();
+    return { dajAt, files: list.map(({ id, kind, course, label, takenAt, state, partial, error, filedAs }) => ({ id, kind, course, label, takenAt, state, partial, error, filedAs })) };
   }
   async function status() {
     const list = await all();
     const count = (s) => list.filter((m) => m.state === s).length;
-    return { ok: true, version: VERSION, receiving: count("receiving"), waiting: count("ready"), filed: count("confirmed"), freeMB: Math.floor((await room()) / 1048576), classes: (await classes()).classes.length };
+    return { ok: true, version: VERSION, receiving: count("receiving"), waiting: count("ready"), filed: count("confirmed"), freeMB: Math.floor((await room(0, 0)) / 1048576), classes: (await classes()).classes.length };
   }
 
   // ---------- the web side ----------
   const PUBLIC = path.join(__dirname, "public");
-  const PAGES = { "/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/scan.js": "scan.js", "/mic.js": "mic.js", "/mic-worklet.js": "mic-worklet.js", "/sha256.js": "sha256.js", "/style.css": "style.css", "/manifest.webmanifest": "manifest.webmanifest", "/icon.png": "icon.png" };
+  const PAGES = { "/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/outbox.js": "outbox.js", "/scan.js": "scan.js", "/mic.js": "mic.js", "/mic-worklet.js": "mic-worklet.js", "/sha256.js": "sha256.js", "/style.css": "style.css", "/sw.js": "sw.js", "/manifest.webmanifest": "manifest.webmanifest", "/icon.png": "icon.b64" }; // the picture is kept as text, because the TrueNAS app is one text
   const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".webmanifest": "application/manifest+json", ".png": "image/png" };
   const SAFE = { "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY", "cache-control": "no-store" };
 
@@ -344,10 +415,12 @@ function createBox({ dir, keys = {}, now = () => Date.now(), freeBytes = null, m
       req.on("error", reject);
     });
   }
-  async function readJson(req) {
-    const raw = await readRaw(req, 64 * 1024);
+  async function readJson(req, limit = 64 * 1024) {
+    const raw = await readRaw(req, limit);
     if (!raw.length) return {};
-    try { return JSON.parse(raw.toString("utf8")); } catch { throw fail("That request wasn't JSON."); }
+    let value;
+    try { value = JSON.parse(raw.toString("utf8")); } catch { throw fail("That request wasn't JSON."); }
+    return value && typeof value === "object" ? value : {};
   }
 
   async function handle(req, res) {
@@ -358,34 +431,49 @@ function createBox({ dir, keys = {}, now = () => Date.now(), freeBytes = null, m
       const p = url.pathname;
       if (req.method === "GET" && Object.hasOwn(PAGES, p)) {
         const file = path.join(PUBLIC, PAGES[p]);
-        const body = await fsp.readFile(file).catch(() => null);
+        let body = await fsp.readFile(file).catch(() => null);
         if (!body) return send(res, 404, { error: "Not found." });
+        if (file.endsWith(".b64")) body = Buffer.from(body.toString("latin1"), "base64");
         res.writeHead(200, {
-          "content-type": MIME[path.extname(file)] || "application/octet-stream", ...SAFE,
+          "content-type": MIME[path.extname(PAGES[p] === "icon.b64" ? p : file)], ...SAFE,
           "content-security-policy": "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
           "permissions-policy": "camera=(self), microphone=(self)",
         });
         return res.end(body);
       }
       if (!p.startsWith("/api/")) return send(res, 404, { error: "Not found." });
-      const role = who(req);
-      const parts = p.split("/").slice(2); // ["uploads", id, "done"]
-      const daj = role === "daj";
-      if (p === "/api/status" && req.method === "GET") return send(res, 200, { ...(await status()), role });
-      if (p === "/api/classes" && req.method === "GET") return send(res, 200, await classes());
-      if (p === "/api/classes" && req.method === "PUT" && daj) return send(res, 200, await setClasses((await readJson(req)).classes));
-      if (p === "/api/mine" && req.method === "GET") return send(res, 200, await mine(url.searchParams.get("client") || ""));
-      if (parts[0] === "uploads") {
-        if (parts.length === 1 && req.method === "POST") return send(res, 200, await create(await readJson(req)));
-        const id = parts[1];
-        if (parts.length === 2 && req.method === "GET") return send(res, 200, await received(id));
-        if (parts.length === 2 && req.method === "PUT") return send(res, 200, await append(id, Number(url.searchParams.get("offset")), await readRaw(req, MAX_PIECE)));
-        if (parts.length === 3 && parts[2] === "done" && req.method === "POST") return send(res, 200, await done(id, await readJson(req)));
+      if (p === "/api/pair/use" && req.method === "POST") return send(res, 200, pair(await readJson(req)));
+      const { daj, phone } = who(req);
+      const [part, id, verb] = p.split("/").slice(2); // ["uploads", id, "done"]
+      const is = (method, ...shape) => req.method === method && shape.length === p.split("/").length - 2 && shape.every((s, i) => s === "*" || s === [part, id, verb][i]);
+      if (is("GET", "status")) return send(res, 200, { ...(await status()), role: daj ? "daj" : "phone" });
+      if (is("GET", "classes")) return send(res, 200, await classes());
+      if (!daj) {
+        if (is("GET", "mine")) return send(res, 200, await mine(phone));
+        if (is("POST", "uploads")) return send(res, 200, await create(await readJson(req), phone));
+        if (is("GET", "uploads", "*")) return send(res, 200, await received(id, phone));
+        if (is("PUT", "uploads", "*")) return send(res, 200, await append(id, Number(url.searchParams.get("offset")), await readRaw(req, MAX_PIECE), phone));
+        if (is("POST", "uploads", "*", "done")) return send(res, 200, await done(id, await readJson(req), phone));
+        if (is("POST", "questions")) return send(res, 200, ask(await readJson(req), phone));
+        if (is("GET", "questions")) {
+          const seen = Number(url.searchParams.get("rev"));
+          await until(() => rev !== seen, url.searchParams.get("wait"), () => res.destroyed);
+          return send(res, 200, answers(phone));
+        }
+        return send(res, 403, { error: "Only DAJ can do that." });
       }
-      if (!daj) return send(res, 403, { error: "Only DAJ can do that." });
-      if (p === "/api/inbox" && req.method === "GET") return send(res, 200, await inbox());
-      if (parts[0] === "files" && parts.length === 2 && req.method === "GET") {
-        const meta = await load(parts[1]);
+      if (is("PUT", "classes")) return send(res, 200, await setClasses((await readJson(req)).classes));
+      if (is("POST", "pair")) return send(res, 200, openPairing((await readJson(req)).minutes));
+      if (is("GET", "phones")) return send(res, 200, listPhones());
+      if (is("DELETE", "phones", "*")) return send(res, 200, forget(id));
+      if (is("GET", "questions", "open")) {
+        await until(() => openQuestions().length, url.searchParams.get("wait"), () => res.destroyed);
+        return send(res, 200, { questions: openQuestions(), earlier: questions.filter((q) => q.state === "done").slice(-60) });
+      }
+      if (is("POST", "questions", "*", "answer")) return send(res, 200, answer(id, await readJson(req, 1024 * 1024)));
+      if (is("GET", "inbox")) return send(res, 200, await inbox());
+      if (is("GET", "files", "*")) {
+        const meta = await load(id);
         if (!["ready", "confirmed"].includes(meta.state)) throw fail("That file isn't ready.", 409);
         const asWav = url.searchParams.get("as") === "wav" && meta.wav;
         const file = asWav ? path.join(folder(meta.id), "file.wav") : dataFile(meta.id);
@@ -393,8 +481,7 @@ function createBox({ dir, keys = {}, now = () => Date.now(), freeBytes = null, m
         res.writeHead(200, { "content-type": "application/octet-stream", "content-length": st.size, "x-sha256": asWav ? meta.wavSha256 : meta.sha256, ...SAFE });
         return await pipeline(fs.createReadStream(file), res);
       }
-      if (parts[0] === "files" && parts.length === 3 && parts[2] === "confirm" && req.method === "POST") return send(res, 200, await confirm(parts[1], await readJson(req)));
-      if (p === "/api/sweep" && req.method === "POST") return send(res, 200, await sweep());
+      if (is("POST", "files", "*", "confirm")) return send(res, 200, await confirm(id, await readJson(req)));
       return send(res, 404, { error: "Not found." });
     } catch (err) {
       if (res.headersSent) { res.destroy(); return; }
@@ -404,12 +491,12 @@ function createBox({ dir, keys = {}, now = () => Date.now(), freeBytes = null, m
     }
   }
 
-  return { handle, create, append, done, received, inbox, confirm, sweep, classes, setClasses, status, mine, keys: { phone: phoneKey, daj: dajKey } };
+  return { handle, create, append, done, received, inbox, confirm, sweep, classes, setClasses, status, mine, openPairing, pair, listPhones, forget, ask, answers, answer };
 }
 
-async function hashFile(file) {
+async function hashFile(file, start = 0) {
   const h = crypto.createHash("sha256");
-  await pipeline(fs.createReadStream(file), async function* (src) { for await (const c of src) h.update(c); });
+  await pipeline(fs.createReadStream(file, { start }), async function* (src) { for await (const c of src) h.update(c); });
   return h.digest("hex");
 }
 

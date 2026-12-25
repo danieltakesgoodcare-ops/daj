@@ -729,3 +729,8 @@ kbd { font: 11px "Segoe UI", system-ui, sans-serif; color: var(--muted); border:
 .wiki-map g { cursor: pointer; } .wiki-map circle { fill: var(--muted); } .wiki-map g:hover circle, .wiki-map .on circle { fill: var(--primary); }
 .wiki-map text { font: 11px "Segoe UI", system-ui, sans-serif; fill: var(--muted); } .wiki-map .on text { fill: var(--text); font-weight: 700; }
 @media (max-width: 800px) { .wiki-view { grid-template-columns: 1fr; } }
+
+/* Settings, then Phone */
+.phone-code { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; margin: 10px 0; }
+.phone-code > div { flex: 1 1 220px; }
+.phone-digits { font-size: 30px; font-weight: 600; letter-spacing: 2px; font-variant-numeric: tabular-nums; }

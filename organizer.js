@@ -1203,7 +1203,7 @@ async function fileInto(config, code, name, stream, today = toIsoDate(new Date()
   const ext = path.extname(clean).toLowerCase();
   if (SKIP_EXT.has(ext)) throw bad(`DAJ doesn't organize ${ext} files.`);
   const destination = await destinationRoot(config);
-  const kind = guessKind(clean);
+  const kind = Object.hasOwn(KINDS, taken?.kind || "") ? taken.kind : guessKind(clean); // the phone asks you what it is
   // It's written into the class folder first, because a photo has to be there before DAJ can read when it was taken.
   const home = path.join(destination, ...folderFor(config, code));
   await safeMkdir(destination, home);

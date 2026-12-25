@@ -1,1 +1,6 @@
-{ "name": "DAJ phone", "short_name": "DAJ", "start_url": "/", "display": "standalone", "background_color": "#1f2a44", "theme_color": "#1f2a44", "icons": [{ "src": "/icon.png", "sizes": "256x256", "type": "image/png" }] }
+{
+  "name": "DAJ", "short_name": "DAJ", "description": "Scan pages, record lectures and ask DAJ from your phone.",
+  "id": "/", "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#f7f6f3", "theme_color": "#f7f6f3",
+  "icons": [{ "src": "/icon.png", "sizes": "512x512", "type": "image/png" }],
+  "shortcuts": [{ "name": "Scan", "url": "/?camera" }, { "name": "Record", "url": "/?record" }, { "name": "Ask", "url": "/?ask" }]
+}

@@ -1,104 +1,84 @@
-// Record: the phone's microphone, sent to the box a few seconds at a time, so a locked screen or a lost
-// connection only loses the last seconds. The box turns it into a WAV that DAJ writes down like its own recordings.
-// iPhones stop sound in web pages when the screen locks, so this asks to keep the screen on.
+// Record: the phone's microphone, given out in pieces of a few seconds that app.js keeps on the phone and sends.
+// An iPhone stops the sound of a web page when the screen locks or a call comes in, so this keeps the screen on,
+// notices a silence, and goes on in the same recording as soon as the phone allows it.
 "use strict";
 (function (root) {
   const RATE = 16000;
 
-  async function openMic(onSamples) {
-    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new Error("The microphone only works when the box page opens over https. Use Send a recording for Voice Memos instead.");
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
-    let context;
-    try { context = new AudioContext({ sampleRate: RATE }); } catch { context = new AudioContext(); }
+  async function openMic(hear) {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("The microphone only works at DAJ's https address. A Voice Memos recording works too.");
+    const context = new AudioContext(); // made inside your tap, or an iPhone keeps it silent
     try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } })
+        .catch((e) => { throw new Error(e.name === "NotAllowedError" ? "DAJ may not use the microphone. Allow it in the phone's settings for this page, then try again." : "The phone didn't give DAJ the microphone. Is another app using it?"); });
+      const mic = { context, stream, track: stream.getAudioTracks()[0], flushed: null };
       await context.audioWorklet.addModule("/mic-worklet.js");
-      const node = new AudioWorkletNode(context, "daj-phone-recorder", { numberOfOutputs: 0, channelCount: 1, channelCountMode: "explicit" });
-      const mic = { stream, context, node, flushed: null };
-      node.port.onmessage = ({ data }) => { if (data.flushed) mic.flushed?.(); else onSamples(data.samples, data.peak); };
-      context.createMediaStreamSource(stream).connect(node);
+      mic.node = new AudioWorkletNode(context, "daj-phone-recorder", { numberOfOutputs: 0, channelCount: 1, channelCountMode: "explicit" });
+      mic.node.port.onmessage = ({ data }) => (data.flushed ? mic.flushed?.() : hear(data));
+      context.createMediaStreamSource(stream).connect(mic.node);
       await context.resume();
       return mic;
-    } catch (e) {
-      stream.getTracks().forEach((t) => t.stop());
-      context.close();
-      throw e;
-    }
+    } catch (e) { context.close().catch(() => {}); throw e; }
   }
   async function closeMic(mic) {
-    if (!mic) return;
-    await new Promise((done) => { mic.flushed = done; mic.node.port.postMessage("flush"); setTimeout(done, 1000); });
+    if (mic.context.state === "running") await new Promise((done) => { mic.flushed = done; mic.node.port.postMessage("flush"); setTimeout(done, 1000); });
     mic.stream.getTracks().forEach((t) => t.stop());
     await mic.context.close().catch(() => {});
   }
 
-  /** Keep the screen on while recording. Returns a function that says whether it's held. */
+  /** Keep the screen on. held() says whether the phone agreed. */
   function keepAwake() {
     let lock = null, wanted = true;
     const take = async () => {
       if (!wanted || lock || document.visibilityState !== "visible" || !navigator.wakeLock) return;
       try { lock = await navigator.wakeLock.request("screen"); lock.addEventListener("release", () => { lock = null; }); } catch { lock = null; }
     };
-    const onVisible = () => take();
-    document.addEventListener("visibilitychange", onVisible);
+    document.addEventListener("visibilitychange", take);
     take();
-    return { held: () => !!lock, supported: !!navigator.wakeLock, release: () => { wanted = false; document.removeEventListener("visibilitychange", onVisible); lock?.release().catch(() => {}); lock = null; } };
+    return { held: () => !!lock, again: take, release: () => { wanted = false; document.removeEventListener("visibilitychange", take); lock?.release().catch(() => {}); lock = null; } };
   }
 
-  /**
-   * Start a recording. send(offset, bytes) delivers one piece to the box and resolves when it's there.
-   * Pieces that fail are kept and sent again, in order, until they arrive.
-   */
-  async function record({ send, onTick = () => {}, onProblem = () => {}, every = 5 }) {
-    const rec = { bytes: 0, sent: 0, waiting: [], peak: 0, sending: false, stopped: false, startedAt: Date.now() };
-    const pump = async () => {
-      if (rec.sending) return;
-      rec.sending = true;
-      try {
-        while (rec.waiting.length) {
-          const batch = rec.waiting.splice(0, rec.waiting.length);
-          const size = batch.reduce((n, s) => n + s.byteLength, 0);
-          const bytes = new Uint8Array(size);
-          let at = 0;
-          for (const s of batch) { bytes.set(new Uint8Array(s.buffer, s.byteOffset, s.byteLength), at); at += s.byteLength; }
-          try {
-            await send(rec.sent, bytes);
-            rec.sent += size;
-            rec.problem = "";
-          } catch (e) {
-            rec.waiting.unshift(new Int16Array(bytes.buffer));
-            rec.problem = e.message || "Can't reach the box";
-            onProblem(rec.problem);
-            await new Promise((r) => setTimeout(r, 3000));
-            if (rec.stopped && rec.giveUp) break;
-          }
-        }
-      } finally { rec.sending = false; }
+  /** onPiece(bytes) gets about 5 seconds of sound at a time. onLevel(0 to 1) draws it. onSilence(true/false): the phone stopped the sound, or it's back. */
+  async function record({ onPiece, onLevel = () => {}, onSilence = () => {}, every = 5 }) {
+    let batch = [], size = 0, heardAt = Date.now(), silent = false, waking = false;
+    const rec = { bytes: 0, seconds: () => rec.bytes / (RATE * 2) };
+    const flush = () => {
+      if (!size) return;
+      const bytes = new Uint8Array(size);
+      let at = 0;
+      for (const s of batch) { bytes.set(new Uint8Array(s.buffer), at); at += s.byteLength; }
+      batch = []; size = 0;
+      onPiece(bytes);
     };
-    let since = 0;
-    rec.mic = await openMic((samples, peak) => {
-      rec.waiting.push(samples);
-      rec.bytes += samples.byteLength;
-      rec.peak = peak;
-      since += samples.length / RATE;
-      if (since >= every) { since = 0; pump(); }
-      onTick(rec);
-    });
+    const hear = ({ samples, peak }) => {
+      heardAt = Date.now();
+      if (silent) { silent = false; onSilence(false); }
+      if (!samples) return onLevel(peak);
+      batch.push(samples); size += samples.byteLength; rec.bytes += samples.byteLength;
+      if (size >= every * RATE * 2) flush();
+    };
+    let mic = await openMic(hear);
     rec.awake = keepAwake();
-    // A locked screen pauses the page. When it comes back, send what was kept.
-    rec.onVisible = () => { if (document.visibilityState === "visible") pump(); };
-    document.addEventListener("visibilitychange", rec.onVisible);
-    rec.seconds = () => rec.bytes / (RATE * 2);
+    const check = async () => {
+      if (Date.now() - heardAt < 2500 || waking) return;
+      if (!silent) { silent = true; flush(); onSilence(true); }
+      if (document.visibilityState !== "visible") return;
+      waking = true;
+      try {
+        if (mic.track.readyState === "live" && !mic.track.muted) await mic.context.resume();
+        else { await closeMic(mic); mic = await openMic(hear); }
+      } catch { /* the next second tries again */ } finally { waking = false; }
+    };
+    const timer = setInterval(check, 1000);
+    document.addEventListener("visibilitychange", check);
     rec.stop = async () => {
-      rec.stopped = true;
-      await closeMic(rec.mic);
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+      await closeMic(mic);
+      flush();
       rec.awake.release();
-      document.removeEventListener("visibilitychange", rec.onVisible);
-      for (let tries = 0; rec.waiting.length && tries < 40; tries++) { await pump(); if (rec.waiting.length) await new Promise((r) => setTimeout(r, 1500)); }
-      return { sent: rec.sent, unsent: rec.waiting.reduce((n, s) => n + s.byteLength, 0) };
     };
     return rec;
   }
-
-  const api = { record, keepAwake, RATE };
-  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.DajMic = api;
-})(typeof self !== "undefined" ? self : this);
+  root.DajMic = { record, RATE };
+})(self);

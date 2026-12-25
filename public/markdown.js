@@ -122,9 +122,10 @@
   const plain = (runs) => runs.map((r) => r.text).join("");
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  let mathAs = "html"; // or "mathml", which phones draw by themselves, without KaTeX's fonts
   const runHtml = (runs) => runs.map((r) => {
     if (r.math && root.katex) { // typeset it; anything KaTeX can't read is shown as plain text instead
-      try { return root.katex.renderToString(r.math, { displayMode: !!r.display, throwOnError: true, trust: false, strict: "ignore", maxExpand: 200, output: "html" }); } catch { /* below */ }
+      try { return root.katex.renderToString(r.math, { displayMode: !!r.display, throwOnError: true, trust: false, strict: "ignore", maxExpand: 200, output: mathAs }); } catch { /* below */ }
     }
     let h = esc(r.text).replace(/\n/g, "<br>");
     if (r.code) h = `<code>${h}</code>`;
@@ -154,7 +155,7 @@
     if (b.type === "table") return `<div class="table-wrap"><table><thead><tr>${b.rows[0].map((c) => `<th>${runHtml(c)}</th>`).join("")}</tr></thead><tbody>${b.rows.slice(1).map((r) => `<tr>${r.map((c) => `<td>${runHtml(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
     return `<p>${runHtml(b.runs)}</p>`;
   }).join("");
-  const toHtml = (text, options) => blocksHtml(parse(text, options));
+  const toHtml = (text, options) => { mathAs = options?.mathml ? "mathml" : "html"; try { return blocksHtml(parse(text, options)); } finally { mathAs = "html"; } };
 
   // What a code block's name says about the file it belongs in.
   const LANGS = {

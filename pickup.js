@@ -2,26 +2,34 @@
 // organizer.fileInto, recordings become lectures that DAJ writes down. Only then does DAJ tell the box
 // they're filed, so the box never drops something DAJ doesn't have. The box can be on a home server
 // (reached over Tailscale) or run inside DAJ for students with only a laptop.
+// DAJ always asks the box, never the other way round, so nothing on the laptop has to be open to other devices.
 "use strict";
 
 const fs = require("fs");
 const fsp = require("fs/promises");
 const path = require("path");
+const http = require("http");
 const crypto = require("crypto");
 const { Readable } = require("stream");
 const { pipeline } = require("stream/promises");
 const organizer = require("./organizer");
 const { saveJson } = require("./save");
+const { createBox } = require("./phone/box");
+const { trueNasApp } = require("./phone/truenas");
 
 const PIECE = 1024 * 1024;
+const OWN_PORT = 8790; // the box inside DAJ. Tailscale Serve is the only way to it from a phone.
+// What the phone calls it: DAJ's own kind, and a plain name. DAJ names the file itself, and the word "notes" in it could land it in a folder such as "Prof Notes".
+const WHAT = { notes: ["notes", "scan"], homework: ["assignment", "homework"], slides: ["slides", "slides"], handout: ["other", "handout"], lab: ["other", "lab"], photo: ["photo", "photo"] };
+const print = (key) => crypto.createHash("sha256").update(key).digest("hex");
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const DATE = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)$/;
 
 /** The address of a box: http or https, a host, maybe a port, nothing else. */
 function cleanUrl(value) {
   let u;
-  try { u = new URL(String(value || "").trim()); } catch { throw fail("Type the box's address, such as https://truenas.tailnet-name.ts.net:8790"); }
-  if (!["http:", "https:"].includes(u.protocol) || u.username || u.password) throw fail("The box's address must start with http:// or https://");
+  try { u = new URL(String(value || "").trim()); } catch { throw fail("Type the address, such as https://daj-phone.your-tailnet.ts.net"); }
+  if (!["http:", "https:"].includes(u.protocol) || u.username || u.password) throw fail("The address must start with http:// or https://");
   return `${u.protocol}//${u.host}`;
 }
 
@@ -58,10 +66,13 @@ async function wavData(file) {
  * file: where the box address and DAJ's key are kept. getConfig: the organizer settings.
  * getLectures: DAJ's lectures (lectures.js), or null while they aren't ready.
  */
-function createPickup({ file, workDir, getConfig, getLectures = () => null, fetchImpl = globalThis.fetch, every = 60000 }) {
+function createPickup({ file, workDir, getConfig, getLectures = () => null, fetchImpl = globalThis.fetch, every = 60000, ownPort = OWN_PORT }) {
   let state = null;
   let running = null;
   let timer = null;
+  let lock = null; // Windows' own protection for the key: { lock(text), unlock(text) }, from the desktop app
+  let own = null; // the box inside DAJ, while it's open
+  let classesSent = "";
   const last = { at: 0, filed: 0, problem: "", files: [] };
 
   async function load() {
@@ -71,15 +82,24 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
     return state;
   }
   const save = () => saveJson(file, () => state);
-
-  async function call(route, { method = "GET", body, raw = false } = {}) {
+  const keyOf = (s) => { try { return s.locked ? lock.unlock(s.key) : s.key || ""; } catch { return ""; } };
+  /** DAJ's key is made here and stays here. The box only gets its fingerprint. */
+  async function ownKey() {
     const s = await load();
-    if (!s.url || !s.key) throw fail("Connect DAJ to your phone box first.");
+    if (!keyOf(s)) { const key = crypto.randomBytes(32).toString("base64url"); Object.assign(s, lock ? { key: lock.lock(key), locked: true } : { key, locked: false }); await save(); }
+    return keyOf(s);
+  }
+  /** The text to paste into TrueNAS: Apps, Discover Apps, the three dots, Install via YAML. */
+  const app = async () => ({ yaml: await trueNasApp({ dajHash: print(await ownKey()) }) });
+
+  async function call(route, { method = "GET", body, raw = false, seconds = 20 } = {}) {
+    const s = await load();
+    if (!s.url || !keyOf(s)) throw fail("Connect DAJ to your phone box first.");
     const r = await fetchImpl(`${s.url}${route}`, {
       method,
-      headers: { authorization: `Bearer ${s.key}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
+      headers: { authorization: `Bearer ${keyOf(s)}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(raw ? 30 * 60 * 1000 : 20000),
+      signal: AbortSignal.timeout(raw ? 30 * 60 * 1000 : seconds * 1000),
     }).catch(() => { throw fail("DAJ can't reach the phone box. Is Tailscale on?", 502); });
     if (raw) {
       if (!r.ok) throw fail((await r.json().catch(() => ({}))).error || `The box answered ${r.status}.`, r.status);
@@ -92,36 +112,64 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
 
   async function view() {
     const s = await load();
-    return { connected: !!(s.url && s.key), url: s.url || "", phoneLink: s.url && s.phoneKey ? `${s.url}/#key=${s.phoneKey}` : "", lastAt: last.at, filed: last.filed, problem: last.problem, files: last.files.slice(0, 20), running: !!running };
+    return { connected: !!(s.url && keyOf(s)), own: !!s.own, address: s.address || s.url || "", lastAt: last.at, filed: last.filed, problem: last.problem, files: last.files.slice(0, 20), running: !!running };
   }
 
-  /** Check the address and key, keep them, and send the class list so the phone has buttons. */
-  async function connect({ url, key, phoneKey = "" }) {
+  /** Try the address with DAJ's key, keep it, and send the class list so the phone has buttons. With own, the box runs inside DAJ and address is what Tailscale Serve gives. */
+  async function connect({ url, own: inside = false }) {
     const s = await load();
-    const clean = cleanUrl(url);
-    if (!/^[A-Za-z0-9_-]{16,128}$/.test(String(key || ""))) throw fail("Paste DAJ's key from the box.");
-    const old = { url: s.url, key: s.key };
-    Object.assign(s, { url: clean, key: String(key) });
+    const address = cleanUrl(url);
+    if (inside && !address.startsWith("https://")) throw fail("Paste the https address that the tailscale command printed.");
+    await ownKey();
+    const old = { url: s.url, own: s.own, address: s.address };
+    Object.assign(s, { url: inside ? `http://127.0.0.1:${ownPort}` : address, own: !!inside, address });
     try {
-      const st = await call("/api/status");
-      if (st.role !== "daj") throw fail("That's the phone's key. DAJ needs its own key from the box.");
+      if (inside) await openOwn();
+      const st = await call("/api/status").catch((e) => { throw e.status === 401 ? fail("That box was made for another DAJ. Copy the app again and put it on the server.") : e; });
+      if (st.role !== "daj") throw fail("That isn't a DAJ phone box.");
     } catch (err) { Object.assign(s, old); throw err; }
-    if (/^[A-Za-z0-9_-]{16,128}$/.test(String(phoneKey || ""))) s.phoneKey = String(phoneKey);
     await save();
+    classesSent = "";
     await sendClasses();
+    start();
     return view();
   }
+  /** Stop asking the box. The key stays, so the same box can be connected again. */
   async function disconnect() {
     const s = await load();
-    for (const k of ["url", "key", "phoneKey"]) delete s[k];
+    for (const k of ["url", "own", "address"]) delete s[k];
     await save();
     stop();
     return view();
   }
+  async function openOwn() {
+    if (own) return;
+    const box = createBox({ dir: path.join(workDir, "box"), dajHash: print(await ownKey()), ffmpeg: "ffmpeg" });
+    const server = http.createServer(box.handle);
+    await new Promise((ok, no) => server.once("error", no).listen(ownPort, "127.0.0.1", ok)).catch((e) => { throw fail(e.code === "EADDRINUSE" ? `Another program uses port ${ownPort} on this computer.` : e.message, 502); });
+    const sweeping = setInterval(() => box.sweep().catch(() => {}), 5 * 60000);
+    sweeping.unref?.();
+    own = { close: () => { clearInterval(sweeping); server.close(); server.closeAllConnections?.(); } };
+  }
 
+  /** A code that you type on the phone once. */
+  const pair = async (minutes) => ({ ...(await call("/api/pair", { method: "POST", body: { minutes } })), address: (await view()).address });
+  const phones = () => call("/api/phones");
+  const forget = (id) => call(`/api/phones/${encodeURIComponent(id)}`, { method: "DELETE" });
+
+  // Questions from the phone. DAJ's page answers them (public/phone-chat.js), because the chat's rules are there.
+  const questions = (wait = 25) => call(`/api/questions/open?wait=${wait}`, { seconds: wait + 15 });
+  const answer = (id, body) => call(`/api/questions/${encodeURIComponent(id)}/answer`, { method: "POST", body });
+  const picture = async (id) => Buffer.from(await (await call(`/api/files/${encodeURIComponent(id)}`, { raw: true })).arrayBuffer());
+
+  /** Sent when they change, and now and then in case the box was set up anew. */
   async function sendClasses() {
     const config = await getConfig();
-    return call("/api/classes", { method: "PUT", body: { classes: config.classes.filter((c) => !c.project).map((c) => ({ code: c.code, name: c.name || "" })) } });
+    const classes = config.classes.filter((c) => !c.project).map((c) => ({ code: c.code, name: c.name || "", days: c.days || [], start: c.start || "", end: c.end || "" }));
+    const now = JSON.stringify([classes, new Date().getHours()]);
+    if (now === classesSent) return;
+    await call("/api/classes", { method: "PUT", body: { classes } });
+    classesSent = now;
   }
 
   /** Download one file from the box into DAJ's work folder and check it arrived whole. */
@@ -147,7 +195,9 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
       const { target } = await download(item, false);
       try {
         if (known) {
-          const r = await organizer.fileInto(config, item.course, item.name, fs.createReadStream(target), dateOf(item.takenAt));
+          const date = dateOf(item.takenAt), [kind, word] = WHAT[item.label] || WHAT.notes;
+          const name = `${["notes", "photo"].includes(kind) ? word : `${word} ${date}`}${item.ext}`;
+          const r = await organizer.fileInto(config, item.course, name, fs.createReadStream(target), undefined, { date, kind });
           return { filedAs: r.path, how: r.already ? "already there" : "filed" };
         }
         // No class chosen on the phone: it goes to the folder DAJ organizes, to sort like any new file.
@@ -200,9 +250,10 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
     if (running) return running;
     running = (async () => {
       const s = await load();
-      if (!s.url || !s.key) return view();
+      if (!s.url || !keyOf(s)) return view();
       last.problem = "";
       try {
+        if (s.own) await openOwn();
         await sendClasses().catch(() => {});
         const config = await getConfig();
         const { files } = await call("/api/inbox");
@@ -242,9 +293,9 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
     timer.unref?.();
     setTimeout(() => collect().catch(() => {}), 3000).unref?.();
   }
-  function stop() { if (timer) clearInterval(timer); timer = null; }
+  function stop() { if (timer) clearInterval(timer); timer = null; own?.close(); own = null; }
 
-  return { view, connect, disconnect, collect, sendClasses, start, stop };
+  return { view, app, connect, disconnect, collect, sendClasses, pair, phones, forget, questions, answer, picture, start, stop, setLock: (l) => { lock = l; } };
 }
 
 module.exports = { createPickup, cleanUrl, wavData };

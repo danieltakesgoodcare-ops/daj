@@ -165,13 +165,17 @@ test("every file DAJ needs is on the list of all three installers", () => {
   const root = path.join(__dirname, "..");
   const files = fs.readdirSync(root).filter((f) => /\.js(on)?$/.test(f));
   const needed = new Set(["main.js"]); // and every file whose name is written in one that is needed
+  const folders = new Set(["public"]); // and every folder one of them loads code from, such as phone
   for (const f of needed) {
-    const words = new Set(fs.readFileSync(path.join(root, f), "utf8").match(/[\w-]+(\.js(on)?)?(?=["'`])/g));
+    const text = fs.readFileSync(path.join(root, f), "utf8");
+    for (const [, folder] of text.matchAll(/require\("\.\/([\w-]+)\//g)) folders.add(folder);
+    const words = new Set(text.match(/[\w-]+(\.js(on)?)?(?=["'`])/g));
     for (const file of files) if (words.has(file) || words.has(file.replace(/\.js$/, ""))) needed.add(file);
   }
   assert.ok(needed.size > 40, "it finds DAJ's files");
   for (const script of ["build-windows.ps1", "build-mac.sh", "build-linux.sh"]) {
-    const list = fs.readFileSync(path.join(root, "tools", script), "utf8").split("\n").find((l) => /^for(each)? .*server\.js/.test(l)).match(/[\w-]+\.js(on)?/g);
+    const line = fs.readFileSync(path.join(root, "tools", script), "utf8").split("\n").find((l) => /^for(each)? .*server\.js/.test(l)), list = line.match(/[\w-]+\.js(on)?/g);
+    assert.deepEqual([...folders].filter((d) => !new RegExp(`[ '"]${d}['";) ]`).test(line)), [], `${script} misses a folder, so an installed DAJ would not start`);
     assert.deepEqual([...needed].filter((f) => !list.includes(f)), [], `${script} misses files, so an installed DAJ would not start`);
   }
 });

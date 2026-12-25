@@ -4,45 +4,95 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#1f2a44">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DAJ">
+<meta name="theme-color" content="#f7f6f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17191c" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
 <link rel="stylesheet" href="/style.css">
-<title>DAJ phone</title>
+<title>DAJ</title>
 </head>
 <body>
-<header><h1>DAJ</h1><span id="waiting"></span></header>
-<section id="pairing" hidden>
-  <h2>Pair this phone</h2>
-  <p>In DAJ on your laptop, open Settings, then Phone, and scan the pairing code or open its link on this phone.</p>
-</section>
-<main id="main" hidden>
-  <div id="classes" class="classes"></div>
-  <section class="card">
-    <h2>Scan</h2>
-    <p class="row"><select id="scan-label"><option value="notes">Notes</option><option value="homework">Homework</option><option value="handout">Handout</option><option value="slides">Slides</option><option value="lab">Lab</option></select><span id="scan-count"></span></p>
-    <div id="pages" class="pages"></div>
-    <p class="row"><button id="scan-take" type="button" class="big">Take a page</button><button id="scan-done" type="button" class="big go" hidden>Done: send</button></p>
-    <input id="scan-input" type="file" accept="image/*" capture="environment" multiple hidden>
-  </section>
-  <section class="card">
-    <h2>Record</h2>
-    <p class="row"><button id="record" type="button" class="big rec">Record</button><span id="rec-time" class="time">00:00</span></p>
-    <div class="level"><div id="rec-level"></div></div>
-    <p id="rec-awake" class="small">The screen stays on while recording.</p>
-  </section>
-  <section class="card">
-    <h2>Send a file</h2>
-    <p class="small">A Voice Memos recording, a PDF or a photo. In Voice Memos, tap ..., then Save to Files, then pick it here.</p>
-    <p><button id="file-pick" type="button">Choose a file</button></p>
-    <input id="file-input" type="file" accept="audio/*,.m4a,application/pdf,image/*" multiple hidden>
-  </section>
-  <p id="note" class="note"></p>
-  <h3>Sent lately</h3>
-  <ul id="recent" class="recent"></ul>
+<svg width="0" height="0" aria-hidden="true" class="sprite">
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9h8M8 12h8M8 15h5"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
+  <symbol id="i-ask" viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4z"/><path d="M8 9h8M8 12h5"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7.5h3.5L9 5h6l1.500 2.500H20V19H4z"/><circle cx="12" cy="13" r="3.500"/></symbol>
+  <symbol id="i-turn" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.200-5.100M19 3v4.500h-4.500"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+</svg>
+
+<main id="pair" class="pair" hidden>
+  <img src="/icon.png" alt="" width="72" height="72">
+  <h1>Pair with DAJ</h1>
+  <p id="pair-home" hidden>First put DAJ on your Home Screen: tap Share, then <b>Add to Home Screen</b>. Open it from there and type the code in that app, because the code works once.</p>
+  <p>On your laptop, open DAJ, then <b>Settings</b>, then <b>Phone</b>, and press <b>Add a phone</b>. Type the code it shows.</p>
+  <form id="pair-form">
+    <label for="pair-code">Code</label>
+    <input id="pair-code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="11" placeholder="ABCD-2345" required>
+    <button class="main" type="submit">Pair</button>
+  </form>
+  <p id="pair-note" class="note" role="status"></p>
 </main>
+
+<div id="app" class="app" hidden>
+  <header>
+    <div id="classes" class="classes" role="group" aria-label="Class"></div>
+    <p id="state" class="state" role="status"></p>
+  </header>
+
+  <main class="stage">
+    <section id="tab-scan" class="tab" aria-label="Scan">
+      <div id="pages" class="pages"></div>
+      <div id="scan-kind" class="kinds" role="group" aria-label="What is it?" hidden></div>
+      <label id="clean-row" class="check" hidden><input id="clean" type="checkbox" checked> Make the paper white</label>
+      <div class="deck">
+        <button id="scan-send" class="main" type="button" hidden></button>
+        <button id="scan-take" class="main tall" type="button"><svg><use href="#i-camera"/></svg><span>Take a picture</span></button>
+        <button id="scan-pick" class="quiet" type="button">Choose photos or a PDF</button>
+      </div>
+      <p id="scan-hint" class="hint">Several pages become one PDF. DAJ files it in the class and week.</p>
+      <input id="camera" type="file" accept="image/*" capture="environment" hidden>
+      <input id="photos" type="file" accept="image/*,application/pdf" multiple hidden>
+    </section>
+
+    <section id="tab-record" class="tab" aria-label="Record" hidden>
+      <p id="rec-time" class="time" role="timer">00:00</p>
+      <canvas id="rec-wave" class="wave" width="720" height="120" aria-hidden="true"></canvas>
+      <div class="deck"><button id="record" class="main tall rec" type="button"><svg><use href="#i-mic"/></svg><span>Record</span></button>
+        <button id="rec-pick" class="quiet" type="button">Send a Voice Memos recording</button></div>
+      <p id="rec-hint" class="hint">Keep DAJ open while it records. The screen stays on and goes dark to save the battery.</p>
+      <input id="sounds" type="file" accept="audio/*,.m4a,.mp3,.wav,.aac,.ogg,.webm" multiple hidden>
+    </section>
+
+    <section id="tab-ask" class="tab ask" aria-label="Ask DAJ" hidden>
+      <div id="talk" class="talk" aria-live="polite"></div>
+      <form id="ask" class="composer">
+        <div id="ask-picture" class="ask-picture" hidden></div>
+        <button id="ask-camera" class="round" type="button" aria-label="Add a photo"><svg><use href="#i-camera"/></svg></button>
+        <textarea id="ask-text" rows="1" placeholder="Ask DAJ" aria-label="Your question" enterkeyhint="send"></textarea>
+        <button class="round go" type="submit" aria-label="Send"><svg><use href="#i-up"/></svg></button>
+        <input id="ask-photo" type="file" accept="image/*" hidden>
+      </form>
+    </section>
+
+    <aside id="lately" class="lately" aria-label="Sent lately"><h2>Sent lately</h2><ul id="recent"></ul></aside>
+  </main>
+
+  <nav aria-label="DAJ">
+    <button type="button" data-tab="scan"><svg><use href="#i-scan"/></svg>Scan</button>
+    <button type="button" data-tab="record"><svg><use href="#i-mic"/></svg>Record</button>
+    <button type="button" data-tab="ask"><svg><use href="#i-ask"/></svg>Ask</button>
+  </nav>
+</div>
+<button id="night" class="night" type="button" hidden><span id="night-time">00:00</span><small>Recording. Tap to see the page.</small></button>
 <script src="/sha256.js"></script>
 <script src="/scan.js"></script>
 <script src="/mic.js"></script>
+<script src="/outbox.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

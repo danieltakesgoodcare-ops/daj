@@ -723,6 +723,28 @@ async function handleLectures(req, res, url) {
   return send(res, 404, { error: "Not found" });
 }
 
+/** Your phone: DAJ collects scans and recordings from the phone box (phone/box.js), files them, and answers the questions you ask there. */
+async function handlePhone(req, res, p, url) {
+  const id = url.searchParams.get("id") || "";
+  if (req.method === "GET") {
+    if (p === "/api/phone") return send(res, 200, await pickup.view());
+    if (p === "/api/phone/phones") return send(res, 200, await pickup.phones());
+    if (p === "/api/phone/questions") return send(res, 200, await pickup.questions());
+    if (p === "/api/phone/picture") { res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "no-store" }); return res.end(await pickup.picture(id)); }
+  }
+  if (req.method === "POST") {
+    const body = await readBody(req);
+    if (p === "/api/phone/app") return send(res, 200, await pickup.app());
+    if (p === "/api/phone/connect") return send(res, 200, await pickup.connect(body));
+    if (p === "/api/phone/disconnect") return send(res, 200, await pickup.disconnect());
+    if (p === "/api/phone/collect") return send(res, 200, await pickup.collect());
+    if (p === "/api/phone/pair") return send(res, 200, await pickup.pair(15));
+    if (p === "/api/phone/forget") return send(res, 200, await pickup.forget(String(body.id || "")));
+    if (p === "/api/phone/answer") return send(res, 200, await pickup.answer(id, body));
+  }
+  return send(res, 404, { error: "Not found." });
+}
+
 async function handleVoice(req, res, p) {
   if (p === "/api/voice" && req.method === "GET") return send(res, 200, { listen: voice.canListen(), speak: voice.canSpeak() });
   const gone = new AbortController();
@@ -756,6 +778,7 @@ async function handleApi(req, res, url) {
   if (p === "/api/organizer" || p.startsWith("/api/organizer/")) return handleOrganizer(req, res, p);
   if (p === "/api/voice" || p.startsWith("/api/voice/")) return handleVoice(req, res, p);
   if (p === "/api/online" || p.startsWith("/api/online/")) return handleOnline(req, res, p);
+  if (p === "/api/phone" || p.startsWith("/api/phone/")) return handlePhone(req, res, p, url);
   if (p === "/api/find" && req.method === "POST") return handleFind(req, res);
   if (p === "/api/reviews" || p.startsWith("/api/reviews/")) return handleReviews(req, res, p);
   if (p === "/api/picture/taken" && req.method === "POST") {
@@ -856,15 +879,6 @@ async function handleApi(req, res, url) {
     }
     return send(res, 200, { course: found.course, reason: found.reason, filed: !!found.course && await organizer.isFiled(config, found.course, file.name, size) });
   }
-  // The phone add-on: DAJ collects scans and recordings from the phone box (phone/box.js) and files them.
-  if (p === "/api/phone" && req.method === "GET") return send(res, 200, await pickup.view());
-  if (p === "/api/phone/connect" && req.method === "POST") {
-    const v = await pickup.connect(await readBody(req));
-    pickup.start();
-    return send(res, 200, v);
-  }
-  if (p === "/api/phone/collect" && req.method === "POST") return send(res, 200, await pickup.collect());
-  if (p === "/api/phone/disconnect" && req.method === "POST") return send(res, 200, await pickup.disconnect());
   if (p === "/api/course/keep" && req.method === "POST") {
     let code = "";
     try { code = decodeURIComponent(String(req.headers["x-course"] || "")); } catch { /* not a class */ }
@@ -1406,6 +1420,7 @@ async function startServer(options) {
   await ensureDirs();
   if (updater && (await readSettings()).autoUpdate !== false) updater.start();
   openLectures(options.speech);
+  pickup.setLock(options.lock || null);
   if ((await pickup.view()).connected) pickup.start(); // collects every minute while DAJ is open
   voice = createVoice({ dir: path.join(DATA_DIR, "voice"), speech: options.speech, folder: options.voice });
   const test = process.env.DAJ_ONLINE_TEST; // only for tests, and only on this computer
