@@ -238,6 +238,27 @@ Ask your professor first. Some classes and schools don't allow recording.
 
 **Limits:** English only, up to 8 hours, about 115 MB an hour. Transcripts can get names, numbers, and equations wrong, and don't say who is speaking. Photos are matched by date and lecture number, not by what's in them. When you ask DAJ about a lecture, it reads the first 60,000 characters, roughly the first hour.
 
+## Your phone and tablet
+
+DAJ's own page for iPhone, iPad and Android, with three buttons: **Scan**, **Record** and **Ask**. The class that's on now is picked already.
+
+- **Scan:** take a picture of each page, or choose photos or a PDF. Several pages become one PDF with white paper. DAJ files it in the class and week by the day you took it, and reads what's written on it, so class chats find it.
+- **Record:** the phone's microphone is closer to your professor than the laptop's. Lay the phone near the front with DAJ open; the screen goes dark after 10 seconds. A call doesn't end the recording. DAJ writes it down like any lecture. A recording from Voice Memos works too. Ask your professor first.
+- **Ask:** type, or tap the microphone on your keyboard, and add a photo if you like. The AI on your laptop answers with your class files. Scan a page, then ask about it.
+
+Nothing gets lost: without a connection, everything stays on the phone and goes out when you open the page again.
+
+**What you need:** the free [Tailscale](https://tailscale.com/download) app on the laptop and the phone, signed in to the same account. It connects only your own devices. No app store and no account with DAJ.
+
+**Set it up:** open **Settings and privacy**, then **Phone**, and pick one:
+
+- **With only this laptop:** run the line DAJ shows once, paste the address it prints, and press **Turn it on**. The phone sends things while DAJ is open, and keeps them until then.
+- **With a home server (TrueNAS, or anything that runs Docker Compose):** press **Copy the app** and follow the steps there. Then you can scan and record with the laptop closed, and DAJ collects everything the next time it's open. Questions wait for DAJ too.
+
+Then press **Add a phone**, open the address on the phone, and type the code. **On an iPhone:** open it in Safari, tap **Share**, then **Add to Home Screen**, and type the code in the app on the Home Screen, not in Safari. **On Android:** open it in Chrome and choose **Install app** in the menu. Lost the phone? Press **Forget** next to its name.
+
+**Limits:** an iPhone stops recording in a web page when you lock the screen or open another app, so keep DAJ in front (or record in Voice Memos and send it after). 300 MB for a PDF. The server keeps a copy for 30 days after DAJ has filed it.
+
 ## Talk to DAJ
 
 *New in 0.2.0.*
@@ -293,4 +314,3 @@ Online models were tested with a pretend service, not yet with real keys.
 - Uploading the shared library for you, and letting Discord members add files themselves. For now, they send files to whoever runs the library.
 - Connecting to email directly. For now, save attachments to the folder DAJ watches, or drop them on DAJ.
 - Encrypted sharing links for files and chats, and emailing yourself a file.
-- Bringing in photos straight from a phone. For now, use Phone Link, or email them to yourself.
