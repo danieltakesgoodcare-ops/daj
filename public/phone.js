@@ -7,7 +7,12 @@
 
   const setUp = () => `<p class="hint">Scan pages, record lectures and ask DAJ from your phone or tablet. Your phone needs the free Tailscale app, signed in to the same account as this computer.</p>
     <h4>With a home server, it works while this laptop is closed</h4>
-    <p class="hint">For TrueNAS: copy the app, then open Apps, Discover Apps, the three dots, Install via YAML. Name it <b>daj-phone</b>, paste, and save. Then open the log of its part called door and click the link there once, so Tailscale lets it in.</p>
+    <ol class="hint">
+      <li>On Tailscale's <a href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener">DNS page</a>, turn on <b>MagicDNS</b> and <b>HTTPS Certificates</b>.</li>
+      <li>Copy the app. On TrueNAS: Apps, Discover Apps, the three dots, Install via YAML. Name it <b>daj-phone</b>, paste, and save. On another server with Docker: save it as <b>compose.yaml</b> and run <code>docker compose up -d</code> there.</li>
+      <li>Open the log of its part called <b>door</b> (<code>docker compose logs door</code>) and click the link there once, so Tailscale lets it in.</li>
+      <li>In Tailscale's <a href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener">list of machines</a>, choose <b>Disable key expiry</b> for daj-phone, or it stops after about 6 months. Its full name is there too. Type it below.</li>
+    </ol>
     <div class="dialog-row"><button type="button" class="btn btn-outline sm" data-phone="app">Copy the app</button></div>
     <label class="field">Its address <input id="phoneUrl" type="text" placeholder="https://daj-phone.your-tailnet.ts.net" autocomplete="off" /></label>
     <button type="button" class="btn btn-primary sm" data-phone="connect" ${busy ? "disabled" : ""}>${busy === "connect" ? "Checking…" : "Connect"}</button>
@@ -33,7 +38,7 @@
     if (note) box.insertAdjacentHTML("beforeend", `<p class="hint" role="status">${esc(note)}</p>`);
   }
   const DO = {
-    app: async () => { const { yaml } = await post("app"); await copyText(yaml); return "Copied. Paste it into TrueNAS, then come back and type its address."; },
+    app: async () => { const { yaml } = await post("app"); await copyText(yaml); return "Copied. Paste it on your server, then come back and type its address."; },
     serve: async () => { await copyText(SERVE); return "Copied."; },
     connect: async () => { await post("connect", { url: document.getElementById("phoneUrl").value }); return "Connected. Now add your phone."; },
     own: async () => { await post("connect", { url: document.getElementById("phoneOwnUrl").value, own: true }); return "It's on. Now add your phone."; },

@@ -1,4 +1,4 @@
-// Makes one text that puts the phone box on a home server with TrueNAS: the program itself, and a door (Tailscale) that only
+// Makes one text that puts the phone box on a home server with TrueNAS or Docker Compose: the program itself, and a door (Tailscale) that only
 // lets your own devices in. No port is opened at home, nothing is on the internet, and no key is in the text, only DAJ's fingerprint.
 "use strict";
 
@@ -25,6 +25,7 @@ async function trueNasApp({ dajHash, name = "daj-phone" }) {
   for (const f of FILES) files[f] = (await fsp.readFile(path.join(__dirname, f), "utf8")).replace(/\r/g, "");
   const packed = zlib.brotliCompressSync(JSON.stringify(files)).toString("base64").replace(/.{150}/g, "$&\n");
   return `# DAJ on your phone, for TrueNAS: Apps, Discover Apps, the three dots, Install via YAML. Name it ${name}.
+# On another server (Docker Compose 2.23.1 or newer): save this as compose.yaml, run docker compose up -d, then docker compose logs door.
 # box = keeps what your phone sends until DAJ has it. door = your own Tailscale. The door's log shows a link the first time: open it to let the door in.
 # app = the files of the folder phone/ from github.com/danieltakesgoodcare-ops/daj, packed, because TrueNAS takes at most 64 KB. start = unpacks them.
 # To change it later, use Edit, not Delete: what DAJ hasn't collected yet is inside.

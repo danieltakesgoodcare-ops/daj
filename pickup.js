@@ -108,7 +108,7 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
       headers: { authorization: `Bearer ${keyOf(s)}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(raw ? 30 * 60 * 1000 : seconds * 1000),
-    }).catch(() => { throw fail("DAJ can't reach the phone box. Is Tailscale on?", 502); });
+    }).catch(() => { throw Object.assign(fail("DAJ can't reach the phone box. Is Tailscale on?", 502), { away: true }); });
     if (raw) {
       if (!r.ok) throw fail((await r.json().catch(() => ({}))).error || `The box answered ${r.status}.`, r.status);
       return r;
@@ -134,7 +134,10 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
     Object.assign(s, { url: inside ? `http://127.0.0.1:${ownPort}` : address, own: !!inside, address });
     try {
       if (inside) await openOwn();
-      const st = await call("/api/status").catch((e) => { throw e.status === 401 ? fail("That box was made for another DAJ. Copy the app again and put it on the server.") : e; });
+      const st = await call("/api/status").catch((e) => {
+        if (e.away && !inside) throw fail("DAJ can't reach that address. Check the spelling, that Tailscale is on here, and that HTTPS Certificates are on in Tailscale's DNS page.", 502);
+        throw e.status === 401 ? fail("That box was made for another DAJ. Copy the app again and put it on the server.") : e;
+      });
       if (st.role !== "daj") throw fail("That isn't a DAJ phone box.");
     } catch (err) { Object.assign(s, old); throw err; }
     await save();

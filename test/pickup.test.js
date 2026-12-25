@@ -69,6 +69,15 @@ test("addresses are checked, and DAJ's key never leaves the laptop", async (t) =
   assert.equal((await pickup.connect({ url })).connected, true, "the same box takes it back");
 });
 
+test("a new server that doesn't answer: DAJ names what people forget, and keeps the connection it has", async (t) => {
+  const { pickup, url } = await setup(t);
+  await assert.rejects(pickup.connect({ url: "https://127.0.0.1:1" }), /HTTPS Certificates/);
+  assert.equal((await pickup.view()).connected, false);
+  await pickup.connect({ url });
+  await assert.rejects(pickup.connect({ url: "https://127.0.0.1:1" }), /HTTPS Certificates/);
+  assert.equal((await pickup.view()).address, url);
+});
+
 test("the phone gets this semester's classes and the ones you always want to see, not every class since freshman year", async (t) => {
   const { pickup, url, box } = await setup(t, { config: { classes: [
     { code: "EEE-302" }, { code: "CHM-113", semester: "Fall Semester - 2024" }, { code: "ENG-105", semester: "Fall Semester - 2024", pinned: true }, { code: "Drone", project: true },

@@ -253,7 +253,14 @@ Nothing gets lost: without a connection, everything stays on the phone and goes 
 **Set it up:** open **Settings and privacy**, then **Phone**, and pick one:
 
 - **With only this laptop:** run the line DAJ shows once, paste the address it prints, and press **Turn it on**. The phone sends things while DAJ is open, and keeps them until then.
-- **With a home server (TrueNAS, or anything that runs Docker Compose):** press **Copy the app** and follow the steps there. Then you can scan and record with the laptop closed, and DAJ collects everything the next time it's open. Questions wait for DAJ too.
+- **With a home server** (TrueNAS, or any server with Docker Compose 2.23.1 or newer): you can scan and record with the laptop closed. DAJ collects everything the next time it's open, and questions wait for it too.
+  1. On Tailscale's [DNS page](https://login.tailscale.com/admin/dns), turn on **MagicDNS** and **HTTPS Certificates**.
+  2. In DAJ, press **Copy the app**. On TrueNAS, open **Apps**, **Discover Apps**, the three dots, **Install via YAML**, name it `daj-phone`, paste and save. On another server, save it as `compose.yaml` in a folder of its own and run `docker compose up -d` there.
+  3. Open the log of its part called `door` (`docker compose logs door`) and click the link in it once, so Tailscale lets the server in.
+  4. In Tailscale's [list of machines](https://login.tailscale.com/admin/machines), open the menu of `daj-phone` and choose **Disable key expiry**, or it stops after about 6 months. Its full name is there too, like `daj-phone.your-tailnet.ts.net`.
+  5. Type that name in DAJ, with `https://` in front, and press **Connect**.
+
+  This opens no port at home, and only your own devices get in. Every secure web address is on a public list, so this name is too. The list doesn't let anyone in.
 
 Then press **Add a phone**, open the address on the phone, and type the code. It works for 15 minutes, on up to 5 of your devices. **On an iPhone:** open it in Safari, tap **Share**, then **Add to Home Screen**, and type the code in the app on the Home Screen, not in Safari. **On Android:** open it in Chrome and choose **Install app** in the menu. Lost the phone? Press **Forget** next to its name.
 
