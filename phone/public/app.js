@@ -301,7 +301,7 @@
   $("pair-form").onsubmit = async (e) => {
     e.preventDefault();
     $("pair-note").textContent = "Pairing…";
-    const device = /iPad/.test(navigator.userAgent) ? "iPad" : /iPhone/.test(navigator.userAgent) ? "iPhone" : /Android/.test(navigator.userAgent) ? (/Mobile/.test(navigator.userAgent) ? "Android phone" : "Android tablet") : "Browser";
+    const device = /iPad/.test(navigator.userAgent) ? "iPad" : /iPhone/.test(navigator.userAgent) ? "iPhone" : /Android/.test(navigator.userAgent) && /Mobile/.test(navigator.userAgent) ? "Android phone" : /Android|Linux/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? "Android tablet" : "Browser"; // a big tablet asks for the desktop page and then calls itself Linux
     try {
       ({ key } = await api("/api/pair/use", { method: "POST", body: { code: $("pair-code").value, name: device } }));
       store.setItem("daj-key", key);
