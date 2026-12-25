@@ -16,6 +16,13 @@
   }
 
   async function answer(q) {
+    await reply(q, { html: "" }); // the phone can say that DAJ is at it: an engineering question gets a minute of thinking first
+    if (q.course) { // the page you scanned a moment ago belongs to the answer
+      await api("/api/phone/collect", { method: "POST", body: "{}" }).catch(() => {});
+      hurry = true;
+      await Promise.race([readScans(), nap(90000)]);
+      hurry = false;
+    }
     const files = q.picture ? [{ name: "photo.jpg", ...(await pictureOf(await (await fetch(`/api/phone/picture?id=${q.picture}`)).blob())) }] : [];
     const chat = await chatFor(q);
     const user = { id: uid(), role: "user", content: q.text, files, createdAt: q.at };
@@ -28,7 +35,6 @@
     const vision = files.length ? (await api("/api/vision").catch(() => ({}))).model || "" : "";
     const { model, note } = window.dajAuto.chooseModel({ text: q.text, pictures: files.length, fileChars: 0, classFiles: !!q.course, installed: state.status.models, visionModel: vision, fallback: state.settings.model });
     if (!model) throw new Error("No AI is running on your laptop. Open DAJ there and pick one.");
-    await reply(q, { html: "" }); // the phone can say that DAJ is at it: an engineering question gets a minute of thinking first
     const a = { model, auto: note, content: "", state: "streaming", error: null };
     const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, messages: wireFor(model, history), think: isEngineering(history) }) });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "The AI on your laptop didn't answer.");
@@ -65,17 +71,17 @@
   }
 
   /** Pages scanned on the phone are pictures. A model on this computer that can look at pictures copies out their writing, so class chats find it. */
-  async function readScans() {
-    for (;; await nap(15000)) {
-      const { unread = [] } = await api("/api/phone").catch(() => ({}));
-      if (!unread.length || !(await api("/api/vision").catch(() => ({}))).model) continue;
-      for (const { id, name } of unread) {
-        for (let calm = 0; calm < 15; calm = state.busy ? 0 : calm + 1) await nap(1000); // nobody is chatting on the laptop
-        const r = await fetch(`/api/phone/picture?id=${id}`).catch(() => ({}));
-        if (r.ok) await readPickedFile(new File([await r.blob()], name), () => {}).catch(() => {}); // DAJ remembers the text by the file's fingerprint
-        if (r.ok || r.status === 404) await api(`/api/phone/read?id=${id}`, { method: "POST", body: "{}" }).catch(() => {});
-      }
+  let reading = null, hurry = false; // hurry: a question waits for them
+  const readScans = () => (reading ||= (async () => {
+    const { unread = [] } = await api("/api/phone").catch(() => ({}));
+    if (!unread.length || !(await api("/api/vision").catch(() => ({}))).model) return;
+    for (const { id, name } of unread) {
+      for (let calm = 0; !hurry && calm < 15; calm = state.busy ? 0 : calm + 1) await nap(1000); // else when nobody is chatting on the laptop
+      const r = await fetch(`/api/phone/picture?id=${id}`).catch(() => ({}));
+      if (r.ok) await readPickedFile(new File([await r.blob()], name), () => {}).catch(() => {}); // DAJ remembers the text by the file's fingerprint
+      if (r.ok || r.status === 404) await api(`/api/phone/read?id=${id}`, { method: "POST", body: "{}" }).catch(() => {});
     }
-  }
-  setTimeout(() => navigator.locks.request("phone-questions", () => Promise.all([run(), readScans()])), 4000); // with DAJ open in two tabs, only one does this
+  })().finally(() => { reading = null; }));
+  const readOn = async () => { for (;;) { await readScans(); await nap(15000); } };
+  setTimeout(() => navigator.locks.request("phone-questions", () => Promise.all([run(), readOn()])), 4000); // with DAJ open in two tabs, only one does this
 })();
