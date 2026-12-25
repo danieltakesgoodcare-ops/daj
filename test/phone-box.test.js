@@ -9,7 +9,7 @@ const http = require("http");
 const crypto = require("crypto");
 const { spawnSync } = require("child_process");
 const { createBox, nameFor, looksLike, IDLE_LECTURE, KEEP_CONFIRMED } = require("../phone/box");
-const { makePdf, jpegSize, cleanPaper, takenAt } = require("../phone/public/scan");
+const { makePdf, jpegSize, cleanPaper, takenAt, stamp } = require("../phone/public/scan");
 const { Down } = require("../phone/public/mic-worklet");
 const { trueNasApp, FILES } = require("../phone/truenas");
 const { Sha256 } = require("../phone/public/sha256");
@@ -291,6 +291,7 @@ test("a photo page: the paper gets white, the ink stays, a dark slide is left al
   const exif = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe1, 1, 0]), Buffer.from("Exif\0\0MM 2026:09:20 09:00:00\0 2026:09:16 10:02:59\0")]);
   assert.equal(takenAt(exif, 0), "2026-09-16T10:02", "the earliest one is when it was taken");
   assert.equal(takenAt(Buffer.from("2199:01:01 10:00:00"), new Date(2026, 8, 16, 8, 5).getTime()), "2026-09-16T08:05", "a camera with a wrong clock");
+  assert.match(stamp(), /^20\d\d-\d\d-\d\dT\d\d:\d\d$/, "now, for a recording that starts");
   assert.equal(takenAt(Buffer.from("no date"), new Date(2027, 0, 14, 8, 5).getTime()), "2027-01-14T08:05");
 });
 

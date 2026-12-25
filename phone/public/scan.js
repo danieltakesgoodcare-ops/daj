@@ -106,7 +106,7 @@
     return true;
   }
 
-  const stamp = (d) => { const two = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`; };
+  const stamp = (d = new Date()) => { const two = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`; };
   /** When a photo was taken, from the camera's own note inside it (the earliest date there). Else the given time. */
   function takenAt(bytes, fallback) {
     let text = "";

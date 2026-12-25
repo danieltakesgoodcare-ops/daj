@@ -241,11 +241,13 @@ async function modelServer(settings) {
 
 /** For engineering questions DAJ's own AI thinks first, which gets more of them right. The limit keeps it from going in circles. */
 const THINK = { chat_template_kwargs: { enable_thinking: true }, thinking_budget_tokens: 1200 };
+const THINK_LETTERS = 5000; // about the same, for Ollama and LM Studio, which have no such limit: a small model can argue with itself for many minutes
 
 /** Pass on the words of a streaming answer as plain text. */
-async function streamAnswer(upstream, res, signal, where) {
+/** again: stops this answer and asks once more without thinking, for when the thinking goes on and on before the first word. */
+async function streamAnswer(upstream, res, signal, where, again = null) {
   const decoder = new TextDecoder();
-  let buffer = "";
+  let buffer = "", thought = 0;
   const sources = new Map(); // web pages an online model (such as Perplexity's Sonar) searched, listed under its answer
   const addSource = (url, title) => { if (typeof url === "string" && /^https?:\/\//.test(url) && !sources.has(url)) sources.set(url, String(title || "").replace(/[\[\]\n]/g, " ").trim().slice(0, 120)); };
   try {
@@ -260,15 +262,18 @@ async function streamAnswer(upstream, res, signal, where) {
         if (data === "[DONE]") continue;
         try {
           const json = JSON.parse(data);
-          const delta = json.choices?.[0]?.delta?.content;
-          if (delta) res.write(delta);
+          const { content: delta, reasoning, reasoning_content } = json.choices?.[0]?.delta || {};
+          if (delta) { res.write(delta); again = null; }
+          thought += (reasoning || reasoning_content || "").length;
           for (const url of Array.isArray(json.citations) ? json.citations : []) addSource(url);
           for (const a of json.choices?.[0]?.delta?.annotations || json.choices?.[0]?.message?.annotations || []) if (a?.type === "url_citation") addSource(a.url_citation?.url, a.url_citation?.title);
         } catch {
           /* ignore partial lines */
         }
       }
+      if (again && thought > THINK_LETTERS) break; // this closes the connection, and that stops the model
     }
+    if (again && thought > THINK_LETTERS) return await streamAnswer(await again(), res, signal, where);
   } catch (err) {
     if (!signal.aborted) res.write(`\n\n[DAJ: the stream from the ${where} model was interrupted.]`);
   }
@@ -1202,13 +1207,14 @@ async function handleApi(req, res, url) {
       body: JSON.stringify({ model: body.model, messages: body.messages, stream: true, ...extra }),
       signal: upstreamController.signal,
     });
-    let upstream;
+    let upstream, again = null;
     try {
       if (server.builtIn) upstream = await ask(body.think === true ? THINK : {});
       else {
         // In Ollama and LM Studio, models such as Qwen think for minutes before the first word unless they're told not to.
         const quiet = body.think !== true && !REASONING_MODEL.test(body.model);
         upstream = await ask(quiet ? { reasoning_effort: "none" } : {});
+        if (body.think === true && !REASONING_MODEL.test(body.model)) again = async () => { const r = await ask({ reasoning_effort: "none" }); return r.ok ? r : ask({}); };
         if (quiet && upstream.status === 400) upstream = await ask({}); // some models don't accept reasoning_effort
       }
     } catch (err) {
@@ -1224,7 +1230,7 @@ async function handleApi(req, res, url) {
       "X-DAJ-Server": base,
       "X-DAJ-Model": body.model,
     });
-    return streamAnswer(upstream, res, upstreamController.signal, "local");
+    return streamAnswer(upstream, res, upstreamController.signal, "local", again);
   }
 
   // ----- conversations (saved as JSON files in data/conversations) -----

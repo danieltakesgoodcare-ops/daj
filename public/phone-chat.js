@@ -28,6 +28,7 @@
     const vision = files.length ? (await api("/api/vision").catch(() => ({}))).model || "" : "";
     const { model, note } = window.dajAuto.chooseModel({ text: q.text, pictures: files.length, fileChars: 0, classFiles: !!q.course, installed: state.status.models, visionModel: vision, fallback: state.settings.model });
     if (!model) throw new Error("No AI is running on your laptop. Open DAJ there and pick one.");
+    await reply(q, { html: "" }); // the phone can say that DAJ is at it: an engineering question gets a minute of thinking first
     const a = { model, auto: note, content: "", state: "streaming", error: null };
     const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, messages: wireFor(model, history), think: isEngineering(history) }) });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "The AI on your laptop didn't answer.");
@@ -62,5 +63,5 @@
       } catch { await nap(15000); } // the box is out of reach
     }
   }
-  setTimeout(run, 4000);
+  setTimeout(() => navigator.locks.request("phone-questions", run), 4000); // with DAJ open in two tabs, only one answers
 })();

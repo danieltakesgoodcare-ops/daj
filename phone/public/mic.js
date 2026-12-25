@@ -4,6 +4,7 @@
 "use strict";
 (function (root) {
   const RATE = 16000;
+  const inTime = (promise, seconds) => Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new Error("The phone doesn't answer.")), seconds * 1000))]); // during a call an iPhone can leave a promise hanging
 
   async function openMic(hear) {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("The microphone only works at DAJ's https address. A Voice Memos recording works too.");
@@ -23,7 +24,7 @@
   async function closeMic(mic) {
     if (mic.context.state === "running") await new Promise((done) => { mic.flushed = done; mic.node.port.postMessage("flush"); setTimeout(done, 1000); });
     mic.stream.getTracks().forEach((t) => t.stop());
-    await mic.context.close().catch(() => {});
+    await inTime(mic.context.close(), 2).catch(() => {});
   }
 
   /** Keep the screen on. held() says whether the phone agreed. */
@@ -40,7 +41,7 @@
 
   /** onPiece(bytes) gets about 5 seconds of sound at a time. onLevel(0 to 1) draws it. onSilence(true/false): the phone stopped the sound, or it's back. */
   async function record({ onPiece, onLevel = () => {}, onSilence = () => {}, every = 5 }) {
-    let batch = [], size = 0, heardAt = Date.now(), silent = false, waking = false;
+    let batch = [], size = 0, heardAt = Date.now(), silent = false, waking = false, tries = 0, nextTry = 0, turn = 0;
     const rec = { bytes: 0, seconds: () => rec.bytes / (RATE * 2) };
     const flush = () => {
       if (!size) return;
@@ -50,30 +51,38 @@
       batch = []; size = 0;
       onPiece(bytes);
     };
+    const gone = () => Date.now() - heardAt > 4000;
     const hear = ({ samples, peak }) => {
-      heardAt = Date.now();
+      if (peak > 0) heardAt = Date.now(); // a real microphone always has a little noise. One that ended, is muted or is stuck gives zeros
+      if (gone()) return;
       if (silent) { silent = false; onSilence(false); }
       if (!samples) return onLevel(peak);
       batch.push(samples); size += samples.byteLength; rec.bytes += samples.byteLength;
       if (size >= every * RATE * 2) flush();
     };
-    let mic = await openMic(hear);
+    const open = () => { const mine = ++turn; return openMic((data) => { if (mine === turn) hear(data); }); }; // only the newest microphone counts
+    let mic = await open();
     rec.awake = keepAwake();
     const check = async () => {
-      if (Date.now() - heardAt < 2500 || waking) return;
-      if (!silent) { silent = true; flush(); onSilence(true); }
-      if (document.visibilityState !== "visible") return;
+      if (!gone() || waking) return;
+      if (!silent) { silent = true; tries = nextTry = 0; flush(); onSilence(true); }
+      if (document.visibilityState !== "visible" || Date.now() < nextTry) return;
       waking = true;
       try {
-        if (mic.track.readyState === "live" && !mic.track.muted) await mic.context.resume();
-        else { await closeMic(mic); mic = await openMic(hear); }
-      } catch { /* the next second tries again */ } finally { waking = false; }
+        if (mic.track.readyState === "live" && !mic.track.muted && tries % 3 < 2) await inTime(mic.context.resume(), 2);
+        else {
+          await closeMic(mic);
+          const fresh = open();
+          try { mic = await inTime(fresh, 8); } catch (e) { fresh.then(closeMic, () => {}); throw e; }
+        }
+      } catch { /* tried again below */ } finally { waking = false; nextTry = Date.now() + Math.min(5000, 500 * 2 ** tries++); }
     };
+    const back = () => { nextTry = 0; check(); };
     const timer = setInterval(check, 1000);
-    document.addEventListener("visibilitychange", check);
+    document.addEventListener("visibilitychange", back);
     rec.stop = async () => {
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", check);
+      document.removeEventListener("visibilitychange", back);
       await closeMic(mic);
       flush();
       rec.awake.release();
