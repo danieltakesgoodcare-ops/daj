@@ -66,7 +66,7 @@ async function wavData(file) {
  * file: where the box address and DAJ's key are kept. getConfig: the organizer settings.
  * getLectures: DAJ's lectures (lectures.js), or null while they aren't ready.
  */
-function createPickup({ file, workDir, getConfig, getLectures = () => null, fetchImpl = globalThis.fetch, every = 60000, ownPort = OWN_PORT }) {
+function createPickup({ file, workDir, getConfig, getLectures = () => null, fetchImpl = globalThis.fetch, every = 30000, ownPort = OWN_PORT }) {
   let state = null;
   let running = null;
   let timer = null;
