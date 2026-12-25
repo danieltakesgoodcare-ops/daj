@@ -35,8 +35,7 @@
       try { lock = await navigator.wakeLock.request("screen"); lock.addEventListener("release", () => { lock = null; }); } catch { lock = null; }
     };
     document.addEventListener("visibilitychange", take);
-    take();
-    return { held: () => !!lock, again: take, release: () => { wanted = false; document.removeEventListener("visibilitychange", take); lock?.release().catch(() => {}); lock = null; } };
+    return { ready: take(), held: () => !!lock, again: take, release: () => { wanted = false; document.removeEventListener("visibilitychange", take); lock?.release().catch(() => {}); lock = null; } };
   }
 
   /** onPiece(bytes) gets about 5 seconds of sound at a time. onLevel(0 to 1) draws it. onSilence(true/false): the phone stopped the sound, or it's back. */
@@ -63,6 +62,7 @@
     const open = () => { const mine = ++turn; return openMic((data) => { if (mine === turn) hear(data); }); }; // only the newest microphone counts
     let mic = await open();
     rec.awake = keepAwake();
+    await inTime(rec.awake.ready, 1).catch(() => {});
     const check = async () => {
       if (!gone() || waking) return;
       if (!silent) { silent = true; tries = nextTry = 0; flush(); onSilence(true); }

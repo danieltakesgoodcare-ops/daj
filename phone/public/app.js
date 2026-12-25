@@ -120,7 +120,7 @@
   async function takeIn(files, fromCamera) {
     for (const file of files) {
       try {
-        if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) { await DajOutbox.add({ kind: "scan", course, label: kind, takenAt: stamp(new Date(file.lastModified || Date.now())), name: "scan.pdf" }, file); say("The PDF is kept. It goes out now."); continue; }
+        if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) { await DajOutbox.add({ kind: "scan", course, label: kind, takenAt: stamp(new Date(file.lastModified || Date.now())), name: "scan.pdf" }, file); say("The PDF is safe on this phone."); continue; }
         const head = new Uint8Array(await file.slice(0, 131072).arrayBuffer());
         const page = { file, turns: 0, taken: DajScan.takenAt(head, fromCamera ? Date.now() : file.lastModified) };
         await develop(page);
@@ -138,8 +138,8 @@
     try {
       const pdf = DajScan.makePdf(pages.map((p) => p.jpeg));
       await DajOutbox.add({ kind: "scan", course, label: kind, takenAt: pages[0].taken, name: "scan.pdf" }, new Blob([pdf]));
+      say(pages.length === 1 ? "The page is safe on this phone." : "The pages are safe on this phone.");
       pages.splice(0).forEach((p) => URL.revokeObjectURL(p.url));
-      say(`${course || "Your"} ${KINDS[kind].toLowerCase()} are safe. They go out now.`.replace(/^(\S+ (?:homework|handout|lab)) are safe\. They go/, "$1 is safe. It goes"));
     } catch (e) { say(e.message, true); } finally { $("scan-send").disabled = false; }
     showPages();
     showLately();
@@ -197,7 +197,7 @@
   picker("rec-pick", "sounds", async (files) => {
     for (const f of files) {
       const ext = (f.name.match(/\.[a-z0-9]+$/i) || [".m4a"])[0].toLowerCase();
-      try { await DajOutbox.add({ kind: "lecture", course, label: "lecture", takenAt: stamp(new Date(f.lastModified || Date.now())), name: `recording${ext}` }, f); say("The recording is kept. It goes out now."); } catch (e) { say(e.message, true); }
+      try { await DajOutbox.add({ kind: "lecture", course, label: "lecture", takenAt: stamp(new Date(f.lastModified || Date.now())), name: `recording${ext}` }, f); say("The recording is safe on this phone."); } catch (e) { say(e.message, true); }
     }
     showLately();
   });

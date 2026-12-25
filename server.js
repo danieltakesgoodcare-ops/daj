@@ -1427,7 +1427,7 @@ async function startServer(options) {
   if (updater && (await readSettings()).autoUpdate !== false) updater.start();
   openLectures(options.speech);
   pickup.setLock(options.lock || null);
-  if ((await pickup.view()).connected) pickup.start(); // collects every minute while DAJ is open
+  pickup.view().then((v) => { if (v.connected) pickup.start(); }).catch(() => {}); // collects every minute while DAJ is open
   voice = createVoice({ dir: path.join(DATA_DIR, "voice"), speech: options.speech, folder: options.voice });
   const test = process.env.DAJ_ONLINE_TEST; // only for tests, and only on this computer
   online = createOnline({ file: path.join(DATA_DIR, "online.json"), lock: options.lock, bases: test && isLocalUrl(test) ? { groq: `${test}/groq`, openrouter: `${test}/openrouter` } : {} });

@@ -48,13 +48,15 @@
   };
   /** A recording: grow() keeps each piece at once, so at most the last seconds are lost if the phone dies. */
   outbox.begin = async (meta) => { const item = fresh(meta, true); live.set(item.id, item); await save(item); return item; };
-  outbox.grow = async (item, bytes) => {
+  let growing = Promise.resolve(); // one piece after the other. One that doesn't fit is left out, and the next goes on from there
+  outbox.grow = (item, bytes) => (growing = growing.catch(() => {}).then(async () => {
     const at = item.bytes;
     item.bytes += bytes.byteLength;
-    await tx("readwrite", (items, pieces) => { pieces.put(bytes.buffer, [item.id, at]); return items.put(item); });
+    try { await tx("readwrite", (items, pieces) => { pieces.put(bytes.buffer, [item.id, at]); return items.put(item); }); } catch (e) { item.bytes = at; throw e; }
     outbox.send();
-  };
+  }));
   outbox.end = async (item, partial = false) => {
+    await growing.catch(() => {});
     Object.assign(item, { open: false, partial });
     live.delete(item.id);
     if (item.bytes) await save(item); else await outbox.drop(item.id);

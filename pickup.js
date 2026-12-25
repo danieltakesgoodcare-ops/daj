@@ -75,10 +75,18 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
   let classesSent = "";
   const last = { at: 0, filed: 0, problem: "", files: [] };
 
-  async function load() {
-    if (state) return state;
-    try { state = JSON.parse(await fsp.readFile(file, "utf8")); } catch { state = {}; }
+  let loading = null;
+  const load = () => (loading ||= readState().catch((err) => { loading = null; throw err; }));
+  async function readState() {
+    for (let tries = 0; !state; tries++) {
+      try { state = JSON.parse(await fsp.readFile(file, "utf8")); } catch (err) {
+        if (err.code === "ENOENT" || err instanceof SyntaxError) state = {};
+        else if (tries >= 20) throw err; // another program has the file open. Never start over because of that: DAJ's key is in it
+        else await new Promise((go) => setTimeout(go, 50));
+      }
+    }
     if (!state.collected || typeof state.collected !== "object") state.collected = {};
+    if (lock && state.key && !state.locked) { Object.assign(state, { key: lock.lock(state.key), locked: true }); await save(); } // made before the desktop app could protect it
     return state;
   }
   const save = () => saveJson(file, () => state);

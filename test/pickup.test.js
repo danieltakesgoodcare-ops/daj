@@ -57,6 +57,13 @@ test("addresses are checked, and DAJ's key never leaves the laptop", async (t) =
   for (const secret of [key, lock.unlock(key)]) assert.ok(![JSON.stringify(v), (await pickup.app()).yaml].some((x) => x.includes(secret)), "neither the page nor the server's text has it");
   const other = await setup(t);
   await assert.rejects(other.pickup.connect({ url }), /another DAJ/);
+  // A key from before the desktop app could protect it gets protected, and still works.
+  const file = path.join(other.root, "data", "pickup.json"), plain = JSON.parse(fs.readFileSync(file, "utf8")).key;
+  const later = createPickup({ file, workDir: other.root, getConfig: async () => other.settings, getLectures: () => null, every: 0 });
+  later.setLock(lock);
+  await later.connect({ url: other.url });
+  later.stop();
+  assert.deepEqual([JSON.parse(fs.readFileSync(file, "utf8")).locked, fs.readFileSync(file, "utf8").includes(plain)], [true, false]);
   assert.equal((await other.pickup.view()).connected, false);
   assert.equal((await pickup.disconnect()).connected, false);
   assert.equal((await pickup.connect({ url })).connected, true, "the same box takes it back");
