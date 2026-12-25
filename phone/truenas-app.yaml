@@ -1,0 +1,35 @@
+# DAJ phone box as a TrueNAS SCALE custom app: Apps > Discover Apps > (three dots) Install via YAML.
+# Before you paste it, replace the two paths that start with /mnt/POOL with real ones:
+#   /mnt/POOL/apps/daj-box/code  a folder holding DAJ's phone folder (copy it there over the Z: drive share)
+#   /mnt/POOL/apps/daj-box/data  an empty folder for the scans, recordings and the keys
+# No keys or passwords go in this file. The box makes its keys the first time it starts; read them in the
+# app's shell with:  node /app/phone/server.js --keys
+# Reach it only over Tailscale. Never turn on Tailscale Funnel for it.
+services:
+  daj-box:
+    image: node:22-alpine
+    container_name: daj-box
+    restart: unless-stopped
+    working_dir: /app
+    # ffmpeg turns Voice Memos files into WAV, so DAJ can write them down. The box works without it.
+    command: ["sh", "-c", "apk add --no-cache ffmpeg >/dev/null 2>&1 || echo 'ffmpeg not installed'; exec node /app/phone/server.js"]
+    environment:
+      BOX_DIR: /data
+      BOX_PORT: "8790"
+      TZ: America/Phoenix
+      # For HTTPS straight from the box (needed for Record in the page), put a Tailscale certificate in the
+      # data folder and uncomment these two lines. Or leave them and use Tailscale Serve, see HANDOFF.md.
+      # BOX_TLS_CERT: /data/tls/box.crt
+      # BOX_TLS_KEY: /data/tls/box.key
+    ports:
+      - "8790:8790"
+    volumes:
+      - /mnt/POOL/apps/daj-box/code:/app:ro
+      - /mnt/POOL/apps/daj-box/data:/data
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8790/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 60s
+      timeout: 5s
+      retries: 3

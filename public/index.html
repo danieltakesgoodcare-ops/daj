@@ -317,6 +317,10 @@
       <p class="hint">Off unless you add your own key. Online models can be smarter, but what you send leaves your computer. DAJ uses one only in chat, and only while you have it picked. It goes back to the AI on your computer each time you open DAJ.</p>
       <div id="onlineBox"></div>
     </details>
+    <details class="online" id="phoneBoxDetails">
+      <summary>Phone: scan and record (optional)</summary>
+      <div id="phoneBox"></div>
+    </details>
     <div class="privacy">
       <h3>What stays on your computer</h3>
       <ul>
@@ -334,6 +338,7 @@
         <li>After the first answer in a chat, your local model gives the chat a short name.</li>
         <li>Draft reviews are saved in DAJ's <code>data</code> folder, with the draft's text, until you delete them.</li>
         <li>While DAJ is open, it checks the folder you're organizing for new files, using only their names, sizes, and dates. You can turn this off in the Folders step.</li>
+        <li>If you connect a phone box, DAJ asks it for new scans and recordings while DAJ is open, over your own network or Tailscale. The box keeps a copy for 30 days after DAJ files it, then deletes it.</li>
         <li>The microphone is on only while a lecture is recording or you're using Talk. Talk's sound is turned into text on this computer, then deleted. Lecture audio and transcripts are made and kept on this computer. To find related notes, DAJ reads the files in that class's organized folder.</li>
       </ul>
     </div>
@@ -361,6 +366,7 @@
   <script src="/models.js"></script>
   <script src="/update.js"></script>
   <script src="/planners.js"></script>
+  <script src="/phone.js"></script>
   <script src="/share.js"></script>
   <script src="/space.js"></script>
   <script src="/tutor.js"></script>

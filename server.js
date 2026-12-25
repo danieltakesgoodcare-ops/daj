@@ -38,6 +38,7 @@ const { createExams } = require("./exams");
 const { createTutor } = require("./tutor");
 const { createToday } = require("./today");
 const { createScans } = require("./scans");
+const { createPickup } = require("./pickup");
 
 let PORT = Number(process.env.DAJ_PORT || 4747);
 let engine = null; // DAJ's built-in AI, when running as the desktop app
@@ -93,6 +94,7 @@ const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
 const ORGANIZER_FILE = path.join(DATA_DIR, "organizer.json");
 const SAMPLE_DIR = path.join(DATA_DIR, "sample"); // made by DAJ 0.2 and older
 let lectures = null;
+const pickup = createPickup({ file: path.join(DATA_DIR, "phone.json"), workDir: path.join(DATA_DIR, "phone"), getConfig: () => readOrganizer(), getLectures: () => lectures });
 let voice = createVoice({ dir: path.join(DATA_DIR, "voice") }); // the engines come with the desktop app
 let online = createOnline({ file: path.join(DATA_DIR, "online.json") }); // off without the desktop app, which protects the keys
 const REVIEW_DIR = path.join(DATA_DIR, "reviews");
@@ -854,6 +856,15 @@ async function handleApi(req, res, url) {
     }
     return send(res, 200, { course: found.course, reason: found.reason, filed: !!found.course && await organizer.isFiled(config, found.course, file.name, size) });
   }
+  // The phone add-on: DAJ collects scans and recordings from the phone box (phone/box.js) and files them.
+  if (p === "/api/phone" && req.method === "GET") return send(res, 200, await pickup.view());
+  if (p === "/api/phone/connect" && req.method === "POST") {
+    const v = await pickup.connect(await readBody(req));
+    pickup.start();
+    return send(res, 200, v);
+  }
+  if (p === "/api/phone/collect" && req.method === "POST") return send(res, 200, await pickup.collect());
+  if (p === "/api/phone/disconnect" && req.method === "POST") return send(res, 200, await pickup.disconnect());
   if (p === "/api/course/keep" && req.method === "POST") {
     let code = "";
     try { code = decodeURIComponent(String(req.headers["x-course"] || "")); } catch { /* not a class */ }
@@ -1395,6 +1406,7 @@ async function startServer(options) {
   await ensureDirs();
   if (updater && (await readSettings()).autoUpdate !== false) updater.start();
   openLectures(options.speech);
+  if ((await pickup.view()).connected) pickup.start(); // collects every minute while DAJ is open
   voice = createVoice({ dir: path.join(DATA_DIR, "voice"), speech: options.speech, folder: options.voice });
   const test = process.env.DAJ_ONLINE_TEST; // only for tests, and only on this computer
   online = createOnline({ file: path.join(DATA_DIR, "online.json"), lock: options.lock, bases: test && isLocalUrl(test) ? { groq: `${test}/groq`, openrouter: `${test}/openrouter` } : {} });
@@ -1431,6 +1443,7 @@ if (require.main === module) {
   ensureDirs().then(() => {
     openLectures(null); // the speech engine comes with the desktop app
     inbox.start();
+    pickup.view().then((v) => { if (v.connected) pickup.start(); }).catch(() => {});
     server.listen(PORT, "127.0.0.1", () => {
       console.log(`DAJ is running at http://127.0.0.1:${PORT}`);
       console.log("It only listens on this computer and only talks to local model servers.");
@@ -1439,4 +1452,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { isLocalUrl, insideWorkspace, startServer, stopHelpers: () => { catalog?.stopAll(); inbox.close(); voice.close(); if (lectures) lectures.close(); } };
+module.exports = { isLocalUrl, insideWorkspace, startServer, stopHelpers: () => { pickup.stop(); catalog?.stopAll(); inbox.close(); voice.close(); if (lectures) lectures.close(); } };

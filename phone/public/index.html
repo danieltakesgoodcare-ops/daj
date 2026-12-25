@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1f2a44">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/style.css">
+<title>DAJ phone</title>
+</head>
+<body>
+<header><h1>DAJ</h1><span id="waiting"></span></header>
+<section id="pairing" hidden>
+  <h2>Pair this phone</h2>
+  <p>In DAJ on your laptop, open Settings, then Phone, and scan the pairing code or open its link on this phone.</p>
+</section>
+<main id="main" hidden>
+  <div id="classes" class="classes"></div>
+  <section class="card">
+    <h2>Scan</h2>
+    <p class="row"><select id="scan-label"><option value="notes">Notes</option><option value="homework">Homework</option><option value="handout">Handout</option><option value="slides">Slides</option><option value="lab">Lab</option></select><span id="scan-count"></span></p>
+    <div id="pages" class="pages"></div>
+    <p class="row"><button id="scan-take" type="button" class="big">Take a page</button><button id="scan-done" type="button" class="big go" hidden>Done: send</button></p>
+    <input id="scan-input" type="file" accept="image/*" capture="environment" multiple hidden>
+  </section>
+  <section class="card">
+    <h2>Record</h2>
+    <p class="row"><button id="record" type="button" class="big rec">Record</button><span id="rec-time" class="time">00:00</span></p>
+    <div class="level"><div id="rec-level"></div></div>
+    <p id="rec-awake" class="small">The screen stays on while recording.</p>
+  </section>
+  <section class="card">
+    <h2>Send a file</h2>
+    <p class="small">A Voice Memos recording, a PDF or a photo. In Voice Memos, tap ..., then Save to Files, then pick it here.</p>
+    <p><button id="file-pick" type="button">Choose a file</button></p>
+    <input id="file-input" type="file" accept="audio/*,.m4a,application/pdf,image/*" multiple hidden>
+  </section>
+  <p id="note" class="note"></p>
+  <h3>Sent lately</h3>
+  <ul id="recent" class="recent"></ul>
+</main>
+<script src="/sha256.js"></script>
+<script src="/scan.js"></script>
+<script src="/mic.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
