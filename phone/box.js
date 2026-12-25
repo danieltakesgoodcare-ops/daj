@@ -30,6 +30,7 @@ const TYPES = {
 const LABELS = new Set(["notes", "homework", "slides", "handout", "lab", "photo"]);
 const CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // none that look alike
 const CODE_TRIES = 5;
+const CODE_USES = 5; // an iPhone needs two: Safari and the app on the Home Screen don't share what they know
 const ID = /^[0-9a-f]{32}$/;
 const COURSE = /^[A-Za-z0-9][A-Za-z0-9 &-]{0,19}$/;
 const TAKEN = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)$/;
@@ -153,10 +154,10 @@ function createBox({ dir, dajHash, now = () => Date.now(), freeBytes = null, lim
     throw fail("Pair this phone again: DAJ doesn't know it.", 401);
   }
 
-  // ---------- pairing: DAJ opens a code, you type it on the phone once ----------
+  // ---------- pairing: DAJ opens a code for a few minutes, you type it on each phone ----------
   function openPairing(minutes) {
     const code = newCode();
-    pairing = { print: hashKey(code), until: now() + Math.min(24 * 60, Math.max(1, Number(minutes) || 15)) * 60000, tries: 0 };
+    pairing = { print: hashKey(code), until: now() + Math.min(24 * 60, Math.max(1, Number(minutes) || 15)) * 60000, tries: 0, uses: 0 };
     return { code: `${code.slice(0, 4)}-${code.slice(4)}`, until: pairing.until };
   }
   function pair({ code, name }) {
@@ -165,7 +166,7 @@ function createBox({ dir, dajHash, now = () => Date.now(), freeBytes = null, lim
       if (++pairing.tries >= CODE_TRIES) pairing = null;
       throw fail(pairing ? "That isn't the code. Check it in DAJ." : "Too many wrong tries. Make a new code in DAJ.", 403);
     }
-    pairing = null; // a code works once
+    if (++pairing.uses >= CODE_USES) pairing = null;
     const key = newKey();
     const phone = { id: crypto.randomBytes(8).toString("hex"), name: String(name || "Phone").replace(/[^\p{L}\p{N} .'-]/gu, "").trim().slice(0, 40) || "Phone", print: hashKey(key).toString("hex"), at: now() };
     write("phones.json", [...phones, phone]);

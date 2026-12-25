@@ -161,7 +161,7 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
     own = { close: () => { clearInterval(sweeping); server.close(); server.closeAllConnections?.(); } };
   }
 
-  /** A code that you type on the phone once. */
+  /** A code that you type on your phones, for the next few minutes. */
   const pair = async (minutes) => ({ ...(await call("/api/pair", { method: "POST", body: { minutes } })), address: (await view()).address });
   const phones = () => call("/api/phones");
   const forget = (id) => call(`/api/phones/${encodeURIComponent(id)}`, { method: "DELETE" });

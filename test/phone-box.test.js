@@ -69,7 +69,7 @@ test("the page is open, everything else needs a key, and the phone can't do what
   assert.throws(() => createBox({ dir }), /fingerprint/);
 });
 
-test("pairing: a code works once, runs out, and dies after five wrong tries; a phone can be forgotten", async (t) => {
+test("pairing: a code works on five devices, runs out, and dies after five wrong tries; a phone can be forgotten", async (t) => {
   const { call, tick, PHONE } = await setup(t);
   const open = async (minutes) => (await call("/api/pair", { key: DAJ, method: "POST", body: { minutes } })).json.code;
   const use = (code, name = "Tablet") => call("/api/pair/use", { key: "", method: "POST", body: { code, name } });
@@ -79,7 +79,9 @@ test("pairing: a code works once, runs out, and dies after five wrong tries; a p
   const paired = await use(code.toLowerCase().replace("-", " "), "Tab <b>S10</b>");
   assert.equal(paired.json.name, "Tab bS10b");
   assert.equal((await call("/api/mine", { key: paired.json.key })).status, 200);
-  assert.equal((await use(code)).status, 403, "it works once");
+  const more = await Promise.all([1, 2, 3, 4].map(() => use(code, "iPhone app")));
+  assert.equal(new Set(more.map((m) => m.json.key)).size, 4, "the same code on the next devices, each with its own key");
+  assert.equal((await use(code)).status, 403, "five are enough");
   const late = await open(5);
   tick(5 * 60000 + 1);
   assert.match((await use(late)).json.error, /run out/);
@@ -87,7 +89,7 @@ test("pairing: a code works once, runs out, and dies after five wrong tries; a p
   for (let i = 0; i < 5; i++) assert.equal((await use("AAAA-AAAA")).status, 403);
   assert.equal((await use(guessed)).status, 403, "the right code is dead too now");
   const { phones } = (await call("/api/phones", { key: DAJ })).json;
-  assert.deepEqual(phones.map((p) => p.name), ["iPhone", "Tab bS10b"]);
+  assert.deepEqual(phones.map((p) => p.name), ["iPhone", "Tab bS10b", ...Array(4).fill("iPhone app")]);
   assert.ok(phones.every((p) => !p.print), "DAJ's page doesn't need the fingerprints");
   await call(`/api/phones/${phones[0].id}`, { key: DAJ, method: "DELETE" });
   assert.equal((await call("/api/mine", { key: PHONE })).status, 401);
