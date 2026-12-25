@@ -324,9 +324,9 @@ function createBox({ dir, dajHash, now = () => Date.now(), freeBytes = null, lim
 
   // ---------- questions to DAJ ----------
   // DAJ holds a request open until there's a question, and the phone until there's more of an answer, so both are quick without knocking all the time.
-  let rev = 1;
+  let rev = Math.max(now(), ...questions.map((q) => q.rev || 0)); // grows with every change and never counts back, so a phone gets only what's new since it last asked
   const waiting = new Set();
-  const changed = () => { rev++; for (const go of waiting) go(); waiting.clear(); };
+  const changed = () => { for (const go of waiting) go(); waiting.clear(); };
   async function until(test, seconds, gone) {
     const end = Date.now() + Math.min(25, Math.max(0, Number(seconds) || 0)) * 1000;
     while (!test() && Date.now() < end && !gone?.()) {
@@ -340,18 +340,19 @@ function createBox({ dir, dajHash, now = () => Date.now(), freeBytes = null, lim
     if (!questions.some((q) => q.id === body.id)) {
       if (openQuestions().length >= 50) throw fail("50 questions are waiting for DAJ already. Open DAJ on your laptop first.", 429);
       const course = COURSE.test(String(body.course || "")) ? body.course : "";
-      questions.push({ id: body.id, phone, course, text, picture: ID.test(String(body.picture)) ? body.picture : "", at: now(), state: "waiting", html: "" });
-      write("questions.json", questions);
+      const q = { id: body.id, phone, course, text, picture: ID.test(String(body.picture)) ? body.picture : "", at: now(), state: "waiting", html: "", rev: ++rev };
+      write("questions.json", [...questions, q]);
+      questions.push(q);
       changed();
     }
     return { ok: true };
   }
-  const answers = (phone) => ({ rev, dajAt, questions: questions.filter((q) => q.phone === phone).slice(-40).map(({ phone: _, ...q }) => q) });
+  const answers = (phone, seen = 0) => ({ rev, dajAt, questions: questions.filter((q) => q.phone === phone).slice(-40).filter((q) => !(q.rev <= seen)).map(({ phone: _, rev: __, ...q }) => q) });
   /** DAJ sends the answer as it grows. Only a finished one is written to the disk. */
   function answer(id, body) {
     const q = questions.find((x) => x.id === id);
     if (!q) throw fail("Not found.", 404);
-    Object.assign(q, { html: String(body.html || "").slice(0, 400000), state: body.done ? "done" : "answering", ...(body.done ? { answeredAt: now() } : {}) });
+    Object.assign(q, { html: String(body.html || "").slice(0, 400000), state: body.done ? "done" : "answering", rev: ++rev, ...(body.done ? { answeredAt: now() } : {}) });
     if (body.done) write("questions.json", questions);
     changed();
     return { ok: true };
@@ -458,7 +459,7 @@ function createBox({ dir, dajHash, now = () => Date.now(), freeBytes = null, lim
         if (is("GET", "questions")) {
           const seen = Number(url.searchParams.get("rev"));
           await until(() => rev !== seen, url.searchParams.get("wait"), () => res.destroyed);
-          return send(res, 200, answers(phone));
+          return send(res, 200, answers(phone, seen));
         }
         return send(res, 403, { error: "Only DAJ can do that." });
       }
@@ -468,7 +469,7 @@ function createBox({ dir, dajHash, now = () => Date.now(), freeBytes = null, lim
       if (is("DELETE", "phones", "*")) return send(res, 200, forget(id));
       if (is("GET", "questions", "open")) {
         await until(() => openQuestions().length, url.searchParams.get("wait"), () => res.destroyed);
-        return send(res, 200, { questions: openQuestions(), earlier: questions.filter((q) => q.state === "done").slice(-60) });
+        return send(res, 200, { questions: openQuestions() });
       }
       if (is("POST", "questions", "*", "answer")) return send(res, 200, answer(id, await readJson(req, 1024 * 1024)));
       if (is("GET", "inbox")) return send(res, 200, await inbox());

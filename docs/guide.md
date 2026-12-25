@@ -257,7 +257,7 @@ Nothing gets lost: without a connection, everything stays on the phone and goes 
 
 Then press **Add a phone**, open the address on the phone, and type the code. **On an iPhone:** open it in Safari, tap **Share**, then **Add to Home Screen**, and type the code in the app on the Home Screen, not in Safari. **On Android:** open it in Chrome and choose **Install app** in the menu. Lost the phone? Press **Forget** next to its name.
 
-**Limits:** an iPhone stops recording in a web page when you lock the screen or open another app, so keep DAJ in front (or record in Voice Memos and send it after). 300 MB for a PDF. The server keeps a copy for 30 days after DAJ has filed it.
+**Limits:** an iPhone stops recording in a web page when you lock the screen or open another app, so keep DAJ in front (or record in Voice Memos and send it after). A recording is about 115 MB an hour, so use Wi-Fi if your data plan is small. 300 MB for a PDF. The server keeps a copy for 30 days after DAJ has filed it.
 
 ## Talk to DAJ
 

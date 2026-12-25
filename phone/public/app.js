@@ -175,7 +175,7 @@
       $("record").lastElementChild.textContent = "Stop and save";
       recHint(rec.awake.held() || !navigator.wakeLock ? "Lay the phone near the front, with DAJ open. The screen goes dark after 10 seconds." : "This phone may lock by itself, for example in Low Power Mode. Touch the screen now and then.");
       darkLater();
-    } catch (e) { rec = null; recHint(e.message, true); }
+    } catch (e) { const r = rec; rec = null; recHint(e.message, true); await r?.stop(); } // never leave the microphone on
     $("record").disabled = false;
   }
   async function stopRecording() {
@@ -228,7 +228,9 @@
       while (tab === "ask" && document.visibilityState === "visible") {
         const r = await api(`/api/questions?rev=${rev}&wait=20`, { seconds: 35 });
         const news = r.rev !== rev;
-        ({ rev } = r); talk = r.questions; box.dajAt = r.dajAt;
+        const all = new Map(rev ? talk.map((q) => [q.id, q]) : []); // the first time the box sends all of them, then only what changed
+        for (const q of r.questions) all.set(q.id, q);
+        ({ rev } = r); talk = [...all.values()].sort((a, b) => a.at - b.at).slice(-40); box.dajAt = r.dajAt;
         if (news) store.setItem("daj-talk", JSON.stringify(talk.slice(-20)));
         if (news || talk.some((q) => q.state === "waiting")) showTalk(); // what a waiting question says changes with time
       }

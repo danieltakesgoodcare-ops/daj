@@ -137,6 +137,23 @@ test("a question waits for DAJ, the answer comes back as it grows, and only to t
   assert.equal((await call("/api/questions")).json.questions.length, 0, "gone 30 days after the answer");
 });
 
+test("a phone gets only the questions that changed, also after a restart, and DAJ gets only open ones", async (t) => {
+  const { call, dir } = await setup(t);
+  const [a, b] = [id(), id()];
+  for (const q of [a, b]) await call("/api/questions", { method: "POST", body: { id: q, text: "Why?" } });
+  const [{ phone }] = (await call("/api/questions/open", { key: DAJ })).json.questions;
+  const all = (await call("/api/questions")).json;
+  assert.equal(all.questions.length, 2);
+  await call(`/api/questions/${b}/answer`, { key: DAJ, method: "POST", body: { html: "<p>Because" } });
+  const news = (await call(`/api/questions?rev=${all.rev}`)).json;
+  assert.deepEqual(news.questions.map((q) => q.id), [b], "the other one didn't change, so it doesn't use your data plan again");
+  await call(`/api/questions/${b}/answer`, { key: DAJ, method: "POST", body: { html: "<p>Because.</p>", done: true } });
+  const again = createBox({ dir, dajHash: sha(DAJ) });
+  assert.deepEqual(again.answers(phone, news.rev).questions.map((q) => q.html), ["<p>Because.</p>"]);
+  assert.ok(again.answers(phone).rev > news.rev, "it never counts back");
+  assert.deepEqual(Object.keys((await call("/api/questions/open", { key: DAJ })).json), ["questions"]);
+});
+
 test("a scan arrives in pieces, can resume, is checked, and waits for DAJ", async (t) => {
   const { call } = await setup(t);
   const pdf = Buffer.from(makePdf([jpeg, jpeg]));

@@ -4,6 +4,7 @@
 (function (root) {
   const PIECE = 1024 * 1024;
   const live = new Map(); // the recording that is still growing, shared with the sender
+  const letGo = new Map();
   let db = null, last = 0;
   const outbox = { api: null, onChange: () => {}, error: null, sent: new Map() }; // api: how app.js reaches the box. sent: how far each item is
 
@@ -40,14 +41,22 @@
   /** Keep a finished file, or a question (which has no file). */
   outbox.add = async (meta, blob = null) => {
     const item = fresh(meta, false);
-    for (let at = 0; blob && at < blob.size; at += PIECE) { const part = await blob.slice(at, at + PIECE).arrayBuffer(); await tx("readwrite", (_, pieces) => pieces.put(part, [item.id, at])); }
-    item.bytes = blob?.size || 0;
-    await save(item);
+    try {
+      for (let at = 0; blob && at < blob.size; at += PIECE) { const part = await blob.slice(at, at + PIECE).arrayBuffer(); await tx("readwrite", (_, pieces) => pieces.put(part, [item.id, at])); }
+      item.bytes = blob?.size || 0;
+      await save(item);
+    } catch (e) { await outbox.drop(item.id).catch(() => {}); throw e; } // half a file would only keep the phone full
     outbox.send();
     return item;
   };
   /** A recording: grow() keeps each piece at once, so at most the last seconds are lost if the phone dies. */
-  outbox.begin = async (meta) => { const item = fresh(meta, true); live.set(item.id, item); await save(item); return item; };
+  outbox.begin = async (meta) => {
+    const item = fresh(meta, true);
+    navigator.locks?.request(item.id, () => new Promise((free) => letGo.set(item.id, free))); // held while it grows, so DAJ in a second tab leaves it alone. It's gone when this page is
+    await save(item);
+    live.set(item.id, item);
+    return item;
+  };
   let growing = Promise.resolve(); // one piece after the other. One that doesn't fit is left out, and the next goes on from there
   outbox.grow = (item, bytes) => (growing = growing.catch(() => {}).then(async () => {
     const at = item.bytes;
@@ -60,10 +69,14 @@
     Object.assign(item, { open: false, partial });
     live.delete(item.id);
     if (item.bytes) await save(item); else await outbox.drop(item.id);
+    letGo.get(item.id)?.();
     outbox.send();
   };
   /** After the page was closed in the middle of a recording: what's there is a finished recording that stopped early. */
-  outbox.recover = async () => { for (const item of await outbox.list()) if (item.open && !live.has(item.id)) await outbox.end(item, true); };
+  outbox.recover = async () => {
+    const stopped = (id) => outbox.list().then((all) => { const item = all.find((i) => i.id === id && i.open && !live.has(id)); return item && outbox.end(item, true); });
+    for (const { id, open } of await outbox.list()) if (open && !live.has(id)) await (navigator.locks ? navigator.locks.request(id, { ifAvailable: true }, (mine) => mine && stopped(id)) : stopped(id));
+  };
   outbox.retry = async (id) => { const item = (await outbox.list()).find((i) => i.id === id); Object.assign(item, { problem: "", up: newId(), over: false }); await save(item); outbox.send(); };
 
   async function sendOne(item) {
@@ -101,10 +114,11 @@
       while (more) {
         more = false;
         for (const item of await outbox.list()) {
-          if (item.problem) continue;
+          if (item.problem || (item.open && !live.has(item.id))) continue; // open but not ours: another tab is recording it
           try { await sendOne(item); } catch (e) {
             // No connection, a full box or a key it doesn't know: everything waits. Anything else is about this one item.
             if (!e.status || e.status >= 500 || e.status === 401 || e.status === 429) throw e;
+            if (!(await tx("readonly", (items) => items.getKey(item.id)))) continue; // another tab has sent it meanwhile
             if ([409, 422].includes(e.status) && !item.over) { Object.assign(item, { over: true, up: newId() }); more = true; } // start it over once
             else item.problem = e.message;
             await save(item);

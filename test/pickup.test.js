@@ -197,6 +197,14 @@ test("a phone recording becomes a DAJ lecture in its class, dated when it was re
   assert.deepEqual(fs.readdirSync(path.join(root, "data", "pickup")), [], "the work folder is cleaned up");
 });
 
+test("pages come before recordings, because a question may be waiting for them", async (t) => {
+  const { pickup, url, phone } = await setup(t);
+  await pickup.connect({ url });
+  await phone({ kind: "lecture", type: "pcm", course: "EEE-302", takenAt: "2027-01-13T10:05" }, Buffer.alloc(32000, 1));
+  await phone({ kind: "scan", course: "EEE-302", takenAt: "2027-01-13T11:20", name: "scan.pdf" }, Buffer.from(makePdf([jpeg])));
+  assert.deepEqual((await pickup.collect()).files.map((f) => f.name.split(" ")[1]), ["lecture", "notes"], "the newest is on top");
+});
+
 test("without a WAV from the box, the recording itself is kept in the class's Lectures folder", async (t) => {
   const { pickup, url, phone, root } = await setup(t);
   await pickup.connect({ url });

@@ -18,9 +18,8 @@
   async function answer(q) {
     await reply(q, { html: "" }); // the phone can say that DAJ is at it: an engineering question gets a minute of thinking first
     if (q.course) { // the page you scanned a moment ago belongs to the answer
-      await api("/api/phone/collect", { method: "POST", body: "{}" }).catch(() => {});
       hurry = true;
-      await Promise.race([readScans(), nap(90000)]);
+      await Promise.race([api("/api/phone/collect", { method: "POST", body: "{}" }).catch(() => {}).then(readScans), nap(90000)]); // a long recording on a slow connection doesn't hold it up
       hurry = false;
     }
     const files = q.picture ? [{ name: "photo.jpg", ...(await pictureOf(await (await fetch(`/api/phone/picture?id=${q.picture}`)).blob())) }] : [];
@@ -63,7 +62,7 @@
         const { questions } = await api("/api/phone/questions"); // waits up to 25 seconds for one
         for (const q of questions) {
           while (state.busy || !state.settings) await nap(700); // your chat on the laptop goes first
-          if (!state.status.ok) await refreshStatus();
+          for (let n = 0; !state.status.ok && n < 7; n++) { if (n) await nap(10000); await refreshStatus(); } // right after the laptop starts, Ollama or LM Studio can still be on its way
           try { await answer(q); } catch (e) { await reply(q, { html: `<p>${esc(e.message)}</p>`, done: true }); }
         }
       } catch { await nap(15000); } // the box is out of reach

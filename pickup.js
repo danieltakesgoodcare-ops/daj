@@ -271,6 +271,7 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
         await sendClasses().catch(() => {});
         const config = await getConfig();
         const { files } = await call("/api/inbox");
+        files.sort((a, b) => (a.kind === "lecture") - (b.kind === "lecture")); // pages first: they are small, and a question may be about them
         for (const item of files) {
           try {
             let done = s.collected[item.id];
