@@ -316,6 +316,24 @@ DAJ uses the AI on your computer unless you change it. If you want a bigger mode
 
 Online models were tested with a pretend service, not yet with real keys.
 
+## DAJ on a home server
+
+*New, a preview.* DAJ can run on a home server instead of your computer: it's open day and night, your laptop does none of the AI's work, and every device uses the same DAJ from its browser. Windows, Mac, Linux, Chromebooks, phones and tablets all work, with nothing to install on them but [Tailscale](https://tailscale.com) (free for personal use).
+
+You need a server with an Intel or AMD processor, about 8 GB of free memory and 15 GB of free space. With an NVIDIA graphics card of 6 GB or more, answers come much faster.
+
+1. Copy the text of [compose.yaml](https://github.com/danieltakesgoodcare-ops/daj/blob/main/server/compose.yaml).
+   - **TrueNAS:** open **Apps**, **Discover Apps**, the three dots, **Install via YAML**. Name it `daj`, paste the text and press **Save**.
+   - **Any computer with Docker** (Linux, Windows or Mac): save it as `compose.yaml` and run `docker compose up -d` in that folder.
+2. Open the log of the part called `door` (with Docker: `docker compose logs door`). Open the Tailscale link in it and let the server in. In Tailscale, **MagicDNS** and **HTTPS certificates** have to be on.
+3. On any device with Tailscale, open `https://daj.<your tailnet>.ts.net` and choose a password. Do this right away, because the first visitor chooses it. To have it as an app, use your browser's **Install** or **Add to Home Screen**.
+
+- **Files:** the server's folder has `New files` and `Classes`. To use folders you have already, change the part before `:/files` in the text, for example to `/mnt/tank/school`. DAJ copies files; it never moves or deletes them.
+- **First start:** the AI is 3.4 GB, and the lecture and voice programs about 600 MB. DAJ opens meanwhile.
+- **Updates:** it looks for a new DAJ every night at 4 and each time it starts.
+- **Safety:** no port is opened at home and nothing is on the internet. Only your own Tailscale devices reach it, and they need the password. To sign a device out, open `/logout` at the end of the address. Forgot the password? Delete `door.json` in DAJ's data folder and restart it.
+- **Not on a server:** reading Halo by itself, Google and iCloud sign-in, keys for online models, saving as PDF, and opening files in their own program. Those need the DAJ app on a computer. DAJ on the server and DAJ on your computer are two separate ones: chats and settings aren't shared between them.
+
 ## Not built yet
 
 - Uploading the shared library for you, and letting Discord members add files themselves. For now, they send files to whoever runs the library.

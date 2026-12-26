@@ -65,6 +65,10 @@ For 64-bit computers with an Intel or AMD processor, with at least 8 GB of memor
 - iPhone photos (HEIC) can't be opened on Linux yet. Set the iPhone camera to **Most Compatible**, or send them as JPEG.
 - **To remove DAJ,** uninstall it from your apps (or delete the AppImage). To remove your data too, delete `.config/DAJ`.
 
+## DAJ on a home server (preview)
+
+Have a NAS or an old computer with Docker? DAJ can run there day and night, and you use it from the browser of any device. [How to set it up](docs/guide.md#daj-on-a-home-server).
+
 ## Update DAJ
 
 From version 0.2.5, DAJ updates itself. Every few hours it asks GitHub whether there's a newer DAJ. If there is, it downloads only DAJ's own code (a few megabytes), checks it against the checksum posted with the release, and puts it in when you close DAJ. A banner offers **Restart now** if you want it sooner. Your chats, settings, models and files are never touched. Checking sends nothing about you. To turn it off, open **Settings and privacy** and untick **Keep DAJ up to date by itself**; **Check now** checks right away.
