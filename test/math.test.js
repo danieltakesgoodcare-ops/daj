@@ -29,6 +29,11 @@ test("prices and code stay as they are", () => {
   assert.match(html("Type `$x$` here"), /<code>\$x\$<\/code>/);
   assert.match(html("```matlab\ny = '$a_b$';\n```"), /<pre><code>y = &#39;\$a_b\$&#39;;<\/code><\/pre>/);
 });
+test("a number between two dollar signs loses them, prices keep theirs", () => {
+  assert.equal(html("At $0.707$ of the input ($-3$ dB), with $10,000$ ohms."), "<p>At 0.707 of the input (-3 dB), with 10,000 ohms.</p>");
+  assert.equal(page.dajMarkdown.plainMath("$10,000$ ohms"), "10,000 ohms");
+  for (const price of ["It costs $5,$10 or $1,000 now.", "From $5-$10, or $20.", "$5, $10, $15"]) assert.equal(html(price), `<p>${price}</p>`);
+});
 test("a broken or sneaky formula is only text", () => {
   assert.doesNotMatch(html("$\\frac{a}{$ and <img src=x onerror=1>"), /<img/);
   assert.doesNotMatch(html("$\\href{javascript:alert(1)}{x_1}$"), /href="javascript/);
