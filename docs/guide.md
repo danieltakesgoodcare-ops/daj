@@ -322,10 +322,10 @@ Online models were tested with a pretend service, not yet with real keys.
 
 You need a server with an Intel or AMD processor, about 8 GB of free memory and 15 GB of free space. With an NVIDIA graphics card of 6 GB or more, answers come much faster.
 
-1. Copy the text of [compose.yaml](https://github.com/danieltakesgoodcare-ops/daj/blob/main/server/compose.yaml).
+1. Copy the text of [compose.yaml](https://github.com/danieltakesgoodcare-ops/daj/blob/main/server/compose.yaml). Change `America/New_York` in it to your own time zone, because DAJ sorts files by the day.
    - **TrueNAS:** open **Apps**, **Discover Apps**, the three dots, **Install via YAML**. Name it `daj`, paste the text and press **Save**.
-   - **Any computer with Docker** (Linux, Windows or Mac): save it as `compose.yaml` and run `docker compose up -d` in that folder.
-2. Open the log of the part called `door` (with Docker: `docker compose logs door`). Open the Tailscale link in it and let the server in. In Tailscale, **MagicDNS** and **HTTPS certificates** have to be on.
+   - **Any computer with Docker** (Linux, Windows or Mac, with Docker Compose 2.23.1 or newer): save it as `compose.yaml` and run `docker compose up -d` in that folder.
+2. Open the log of the part called `door` (with Docker: `docker compose logs door`). Open the Tailscale link in it and let the server in. In Tailscale, **MagicDNS** and **HTTPS certificates** have to be on. In its [list of machines](https://login.tailscale.com/admin/machines), open the menu of `daj` and choose **Disable key expiry**, or it stops after about 6 months.
 3. On any device with Tailscale, open `https://daj.<your tailnet>.ts.net` and choose a password. Do this right away, because the first visitor chooses it. To have it as an app, use your browser's **Install** or **Add to Home Screen**.
 
 - **Files:** the server's folder has `New files` and `Classes`. To use folders you have already, change the part before `:/files` in the text, for example to `/mnt/tank/school`. DAJ copies files; it never moves or deletes them.

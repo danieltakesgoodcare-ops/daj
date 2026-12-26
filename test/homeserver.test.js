@@ -2,7 +2,8 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { spawn } = require("child_process");
+const crypto = require("crypto");
+const { spawn, spawnSync } = require("child_process");
 const fs = require("fs");
 const http = require("http");
 const os = require("os");
@@ -96,6 +97,40 @@ test("the text for TrueNAS and Docker holds the real start file, small enough fo
   assert.ok(JSON.stringify(text).length < 60000);
   assert.doesNotMatch(text, /^\s*ports:|funnel/im);
   assert.doesNotMatch(text, /hostname: daj/); // the door would then call itself instead of DAJ
+  assert.match(text.slice(0, text.indexOf("services:")), /daj > TZ/); // people have to see that the clock is theirs to set
+});
+
+test("the start file gets the newest DAJ, and never goes back to the preview", { skip: spawnSync("tar", ["--version"]).status !== 0 && "needs tar" }, async (t) => {
+  const dir = temp(t).replaceAll("\\", "/"), app = `${dir}/app`, shelf = {}; // the shelf is what GitHub has. Git's own tar on Windows wants plain slashes
+  const pack = (version, files) => {
+    const from = `${dir}/pack-${version}`; fs.mkdirSync(from);
+    for (const [name, text] of Object.entries({ "package.json": JSON.stringify({ version }), ...files })) fs.writeFileSync(path.join(from, name), text);
+    const { stdout } = spawnSync("tar", ["-cz", "-C", from, "."], { maxBuffer: 1e8 });
+    return { [`DAJ-${version}.tar.gz`]: stdout, "update.json": JSON.stringify({ version, linux: { name: `DAJ-${version}.tar.gz`, sha256: crypto.createHash("sha256").update(stdout).digest("hex") } }) };
+  };
+  const runs = (version) => ({ "homeserver.js": `exports.main = () => { console.log("runs ${version}"); process.exit(); };` });
+  const github = http.createServer((req, res) => {
+    const file = shelf[path.posix.dirname(req.url).slice(1)]?.[path.posix.basename(req.url)];
+    res.statusCode = file ? 200 : 503; res.end(file);
+  });
+  await new Promise((r) => github.listen(0, "127.0.0.1", r));
+  t.after(() => { github.closeAllConnections(); github.close(); });
+  const start = fs.readFileSync(path.join(ROOT, "server", "start.js"), "utf8")
+    .replace("https://github.com/danieltakesgoodcare-ops/daj/releases/", `http://127.0.0.1:${github.address().port}/`).replace('"/data/app"', JSON.stringify(app));
+  fs.writeFileSync(path.join(dir, "start.js"), start);
+  const boot = async () => {
+    const child = spawn(process.execPath, [path.join(dir, "start.js")], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } });
+    let said = ""; for (const s of [child.stdout, child.stderr]) s.on("data", (d) => { said += d; });
+    await new Promise((r) => child.once("exit", r));
+    return /runs (\S+)/.exec(said)?.[1] || said;
+  };
+  shelf["latest/download"] = pack("0.4.1", {}); // too old for a server
+  shelf["download/home-server-preview"] = pack("0.4.9", runs("0.4.9"));
+  assert.equal(await boot(), "0.4.9", "nothing here yet: the preview fills in");
+  shelf["latest/download"] = pack("0.5.0", runs("0.5.0"));
+  assert.equal(await boot(), "0.5.0");
+  delete shelf["latest/download"]; // GitHub has a bad day
+  assert.equal(await boot(), "0.5.0", "a bad day at GitHub doesn't bring the old preview back");
 });
 
 test("a share that doesn't allow permissions is no failed unpack, a full disk is", () => {

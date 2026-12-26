@@ -28,8 +28,9 @@ const RELEASES = "https://github.com/danieltakesgoodcare-ops/daj/releases/", APP
       }
     };
     try {
-      // shortcut: 0.4.1 and older can't run on a server, so the preview fills in. Take it out once 0.5.0 is released.
-      await update("latest/download").catch(() => update("download/home-server-preview"));
+      // shortcut: 0.4.1 and older can't run on a server, so the preview fills in, but only when there's nothing here yet:
+      // on a bad day at GitHub it would replace a newer DAJ. Take it out once 0.5.0 is released.
+      await update("latest/download").catch((e) => { if (have) throw e; return update("download/home-server-preview"); });
     } catch (e) { console.log(`No update: ${e.message}`); if (!have) { setTimeout(() => process.exit(1), 30000); return; } }
   }
   process.chdir(dir);

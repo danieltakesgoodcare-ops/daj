@@ -24,6 +24,8 @@ const WHAT = { notes: ["notes", "scan"], homework: ["assignment", "homework"], s
 const print = (key) => crypto.createHash("sha256").update(key).digest("hex");
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const DATE = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)$/;
+// These three end up in paths here. The box checks them too, but a box that somebody took over wouldn't.
+const takes = ({ id, ext, name }) => /^[0-9a-f]{32}$/.test(id) && /^\.[a-z0-9]{2,5}$/.test(ext) && typeof name === "string" && !/[/\\\0]|^\.*$/.test(name);
 
 /** The address of a box: http or https, a host, maybe a port, nothing else. */
 function cleanUrl(value) {
@@ -278,6 +280,7 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
         files.sort((a, b) => (a.kind === "lecture") - (b.kind === "lecture")); // pages first: they are small, and a question may be about them
         for (const item of files) {
           try {
+            if (!takes(item)) throw fail("The phone box sent a file name that DAJ doesn't take.");
             let done = s.collected[item.id];
             if (!done || done.sha256 !== item.sha256) {
               done = { ...(await fileOne(config, item)), sha256: item.sha256, at: Date.now(), name: item.name };

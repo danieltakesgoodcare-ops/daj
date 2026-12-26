@@ -264,6 +264,28 @@ test("a damaged download is refused and the box keeps the file", async (t) => {
   assert.equal((await box.inbox()).files.length, 1);
 });
 
+test("a box that somebody took over can't name a file out of DAJ's folders", async (t) => {
+  let change = {};
+  const { pickup, url, phone, root } = await setup(t, { fetchImpl: async (u, options) => {
+    const r = await fetch(u, options);
+    return u.endsWith("/api/inbox") ? Response.json({ files: (await r.json()).files.map((f) => ({ ...f, ...change })) }) : r;
+  } });
+  await pickup.connect({ url });
+  const mine = path.join(root, "mine.part"); // something of the user's, two folders above DAJ's work folder
+  fs.writeFileSync(mine, "keep me");
+  const all = () => fs.readdirSync(root, { recursive: true }).filter((f) => !/^(box|data)\b/.test(f)).sort();
+  await phone({ kind: "scan", course: "EEE-302", label: "notes", takenAt: "2027-01-13T14:30", name: "scan.jpg" }, jpeg);
+  await phone({ kind: "lecture", course: "EEE-302", takenAt: "2027-01-13T10:01", name: "memo.m4a" }, Buffer.concat([Buffer.from([0, 0, 0, 32]), Buffer.from("ftypM4A "), Buffer.alloc(500, 7)]));
+  const before = all();
+  for (change of [{ id: "../../mine" }, { id: "__proto__" }, { ext: "/../../../mine" }, { ext: undefined }, { name: "../../../out.m4a" }, { name: "..\\..\\out.m4a" }, { name: ".." }, { name: 7 }]) {
+    const v = await pickup.collect();
+    assert.match(v.problem, /doesn't take/, JSON.stringify(change));
+    assert.deepEqual([all(), fs.readFileSync(mine, "utf8"), v.filed], [before, "keep me", 0], JSON.stringify(change));
+  }
+  change = {};
+  assert.equal((await pickup.collect()).filed, 2, "real names go through");
+});
+
 test("wavData reads DAJ-style WAVs and refuses others", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-wav-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
