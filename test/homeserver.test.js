@@ -95,4 +95,5 @@ test("the text for TrueNAS and Docker holds the real start file, small enough fo
   assert.equal(text.slice(text.lastIndexOf("content: |\n") + 11).replace(/^ {6}/gm, "").replace(/\$\$/g, "$").trim(), start.trim());
   assert.ok(JSON.stringify(text).length < 60000);
   assert.doesNotMatch(text, /^\s*ports:|funnel/im);
+  assert.doesNotMatch(text, /hostname: daj/); // the door would then call itself instead of DAJ
 });
