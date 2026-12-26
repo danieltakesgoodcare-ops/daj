@@ -139,6 +139,7 @@ let reveal = null; // shows a file in its folder, when running as the desktop ap
 // Known local runtimes. Both expose an OpenAI-compatible API under /v1.
 // On a home server the AI runs beside DAJ (server/compose.yaml), so that one address counts as local too. Only the server's owner can set it.
 const AI_URL = cleanBase(process.env.DAJ_AI_URL);
+const AI_WAIT = "Your server gets its AI by itself. The first time that takes a while (about 3 GB), so try again later.";
 const KNOWN_SERVERS = AI_URL ? [{ name: "Your server's AI", url: AI_URL }] : [
   { name: "LM Studio", url: "http://127.0.0.1:1234" },
   { name: "Ollama", url: "http://127.0.0.1:11434" },
@@ -297,9 +298,9 @@ async function probe(baseUrl) {
     const models = (json.data || [])
       .map((m) => m.id)
       .filter((id) => typeof id === "string" && !/embed/i.test(id));
-    return { ok: true, models, detail: models.length ? "" : "The server is running but has no chat models loaded or downloaded." };
+    return { ok: true, models, detail: models.length ? "" : base === AI_URL ? AI_WAIT : "The server is running but has no chat models loaded or downloaded." };
   } catch (err) {
-    return { ok: false, models: [], detail: `Nothing is answering at ${base}. Start LM Studio's local server or Ollama, then try again.` };
+    return { ok: false, models: [], detail: base === AI_URL ? AI_WAIT : `Nothing is answering at ${base}. Start LM Studio's local server or Ollama, then try again.` };
   }
 }
 
@@ -1163,7 +1164,7 @@ async function handleApi(req, res, url) {
       runtime: "",
       ok: false,
       models: [],
-      detail: "No local model server found on port 1234 (LM Studio) or 11434 (Ollama).",
+      detail: AI_URL ? AI_WAIT : "No local model server found on port 1234 (LM Studio) or 11434 (Ollama).",
     });
   }
 

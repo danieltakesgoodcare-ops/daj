@@ -320,7 +320,7 @@ function renderStatus() {
   sel.disabled = (!s.models.length && !onlineModels().length) || state.settings.councilOn;
   $("setupCard").classList.toggle("hidden", connected);
   $("setupDetail").textContent = s.detail || "";
-  $("setupSteps").classList.toggle("hidden", !!s.builtIn);
+  $("setupSteps").classList.toggle("hidden", !!s.builtIn || s.runtime === "Your server's AI");
   $("starters").classList.toggle("hidden", !connected);
   $("councilToggle").setAttribute("aria-pressed", String(!!state.settings.councilOn));
   $("councilBar").classList.toggle("hidden", !state.settings.councilOn);
