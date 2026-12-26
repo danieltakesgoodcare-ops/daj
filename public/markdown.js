@@ -27,10 +27,11 @@
       .replace(/\^([0-9n+-])/g, (all, c) => UP[c]).replace(/_([0-9])/g, (all, c) => DOWN[c]).replace(/[{}]/g, "").replace(/\\([%$#_& ])/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
   }
   /** Between dollar signs: a formula such as x, f(x) or V_{in}, or just prices? */
+  const NUMBER = /^[-+]?\d(?:[\d.,]*\d)?$/; // $0.707$ is a number, not a price
   const isMath = (t) => /[\\^_={}]|^[a-zA-Z]$/.test(t) || (/^[a-zA-Z(]/.test(t) && /[()+\-*/|<>!]/.test(t) && !/[a-zA-Z]{3}/.test(t));
   /** Replace the LaTeX in a piece of text. Dollar signs used for money are left alone. */
   const plainMath = (text) => text.replace(/\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$/g, (all, a, b) => formula(a ?? b)).replace(/\\\((.+?)\\\)/g, (all, a) => formula(a))
-    .replace(/\$(?!\s)([^$\n]{1,300}?)(?<!\s)\$(?!\d)/g, (all, a) => (isMath(a) ? formula(a) : all))
+    .replace(/\$(?!\s)([^$\n]{1,300}?)(?<!\s)\$(?!\d)/g, (all, a) => (NUMBER.test(a) ? a : isMath(a) ? formula(a) : all))
     .replace(/\\(?:frac|sqrt|text|mathrm)\s*\{[^\n]*/g, (all) => formula(all));
 
   // Formulas kept as LaTeX, for a page that can typeset them (see mathHtml). Each one holds its place in the text as a private character pair.
@@ -40,7 +41,7 @@
     return text.replace(/[\uE010\uE011]/g, "")
       .replace(/\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$/g, (all, a, b) => hold(a ?? b, all, true))
       .replace(/\\\((.+?)\\\)/g, (all, a) => hold(a, all, false))
-      .replace(/(?<!\\)\$(?!\s)([^$\n]{1,300}?)(?<!\s)\$(?!\d)/g, (all, a) => (isMath(a) || /^[a-zA-Z]\w?$/.test(a) ? hold(a, all, false) : all));
+      .replace(/(?<!\\)\$(?!\s)([^$\n]{1,300}?)(?<!\s)\$(?!\d)/g, (all, a) => (NUMBER.test(a) ? a : isMath(a) || /^[a-zA-Z]\w?$/.test(a) ? hold(a, all, false) : all));
   }
 
   /** **bold**, *italic*, `code` and [links](https://…) in one line, as [{ text, bold, italic, code, href }]. */
