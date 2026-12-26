@@ -62,7 +62,9 @@ configs:
               if (crypto.createHash("sha256").update(pack).digest("hex") !== linux.sha256) throw new Error("the download isn't the expected file");
               fs.rmSync(`$${APP}-new`, { recursive: true, force: true });
               fs.mkdirSync(`$${APP}-new`, { recursive: true });
-              if (spawnSync("tar", ["-xz", "-C", `$${APP}-new`], { input: pack, stdio: ["pipe", "inherit", "inherit"] }).status) throw new Error("it couldn't be unpacked");
+              const { status, stderr } = spawnSync("tar", ["-xz", "-C", `$${APP}-new`], { input: pack, maxBuffer: 1e8 });
+              // Some shares don't let a program set file permissions. tar calls that a failure, but every file is there.
+              if (status !== 0 && !(status === 2 && String(stderr).trim().split("\n").every((l) => /Cannot change mode to|Exiting with failure status/.test(l)))) throw new Error(`it couldn't be unpacked: $${String(stderr).slice(-300)}`);
               if (!fs.existsSync(`$${APP}-new/homeserver.js`)) throw new Error(`DAJ $${version} can't run on a server yet`);
               fs.rmSync(`$${APP}-old`, { recursive: true, force: true });
               if (have) fs.renameSync(APP, `$${APP}-old`);

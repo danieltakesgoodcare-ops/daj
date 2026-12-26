@@ -16,7 +16,14 @@ const { pipeline } = require("stream/promises");
 const RELEASE = "https://github.com/danieltakesgoodcare-ops/daj/releases/latest/download";
 const { DAJ_DATA: DATA, DAJ_FILES: FILES, DAJ_ENGINES: ENGINES = "" } = process.env;
 const log = (m) => console.log(`${new Date().toISOString().replace("T", " ").slice(0, 19)} ${m}`);
-const run = (cmd, args) => new Promise((ok, no) => spawn(cmd, args, { stdio: "inherit" }).once("error", no).once("exit", (code) => (code ? no(new Error(`${cmd} ended with ${code}`)) : ok())));
+// Some shares (TrueNAS SMB ones) don't let a program set file permissions. tar calls that a failure, but every file is there.
+const onlyModes = (text) => /\S/.test(text) && text.trim().split("\n").every((l) => /^tar: .*: Cannot change mode to \S+: Operation not permitted$|^tar: Exiting with failure status|^dpkg-deb: error: tar subprocess returned/.test(l));
+const run = (cmd, args) => new Promise((ok, no) => {
+  let said = "";
+  const p = spawn(cmd, args, { stdio: ["ignore", "inherit", "pipe"] });
+  p.stderr.on("data", (d) => { said += d; });
+  p.once("error", no).once("close", (code) => (!code || onlyModes(said) ? ok() : no(new Error(`${cmd} ended with ${code}: ${said.slice(-300)}`))));
+});
 
 /** The first time, DAJ knows its folders already, so all that's left is adding classes. */
 async function firstSetup() {
@@ -74,5 +81,5 @@ async function main() {
   }, 3600000).unref();
 }
 
-module.exports = { main: () => main().catch((e) => { console.error(`DAJ couldn't start: ${e.message}`); process.exit(1); }), firstSetup };
+module.exports = { onlyModes, main: () => main().catch((e) => { console.error(`DAJ couldn't start: ${e.message}`); process.exit(1); }), firstSetup };
 if (require.main === module) module.exports.main();

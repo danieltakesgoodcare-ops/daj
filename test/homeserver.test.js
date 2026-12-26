@@ -97,3 +97,11 @@ test("the text for TrueNAS and Docker holds the real start file, small enough fo
   assert.doesNotMatch(text, /^\s*ports:|funnel/im);
   assert.doesNotMatch(text, /hostname: daj/); // the door would then call itself instead of DAJ
 });
+
+test("a share that doesn't allow permissions is no failed unpack, a full disk is", () => {
+  const { onlyModes } = require("../homeserver");
+  const share = "tar: ./opt/DAJ/LICENSE: Cannot change mode to rw-r--r--: Operation not permitted\ntar: Exiting with failure status due to previous errors\ndpkg-deb: error: tar subprocess returned error exit status 2\n";
+  assert.equal(onlyModes(share), true);
+  assert.equal(onlyModes("tar: ./opt/DAJ/daj: Cannot write: No space left on device\n" + share), false);
+  assert.equal(onlyModes(""), false);
+});
