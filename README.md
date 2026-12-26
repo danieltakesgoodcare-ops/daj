@@ -10,6 +10,8 @@ This is version 0.4, an early version. It has been tested mostly with made-up fi
 
 See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it uses](#credits).
 
+**New, a preview: [DAJ on a home server](https://github.com/danieltakesgoodcare-ops/daj/releases/tag/home-server-preview).** Have a NAS or an old computer with Docker? DAJ runs there day and night, and you use it from the browser of any device. [Watch it, 1 minute](https://danieltakesgoodcare-ops.github.io/daj/).
+
 ## How it all fits together
 
 1. **Files in:** DAJ watches your Downloads and notes folders and sorts each new file into a folder for its class, named the same way every time.
