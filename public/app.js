@@ -84,6 +84,7 @@ async function api(path, options = {}) {
   });
   const isJson = (r.headers.get("content-type") || "").includes("json");
   const body = isJson ? await r.json() : await r.text();
+  if (r.status === 401 && body?.signIn) location.assign("/login"); // on a home server, when the sign-in ran out
   if (!r.ok) throw Object.assign(new Error((body && body.error) || `HTTP ${r.status}`), { scanned: !!body?.scanned });
   return body;
 }

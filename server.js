@@ -137,7 +137,9 @@ let openFile = null; // opens DAJ's own library page in your browser, when runni
 let reveal = null; // shows a file in its folder, when running as the desktop app
 
 // Known local runtimes. Both expose an OpenAI-compatible API under /v1.
-const KNOWN_SERVERS = [
+// On a home server the AI runs beside DAJ (server/compose.yaml), so that one address counts as local too. Only the server's owner can set it.
+const AI_URL = cleanBase(process.env.DAJ_AI_URL);
+const KNOWN_SERVERS = AI_URL ? [{ name: "Your server's AI", url: AI_URL }] : [
   { name: "LM Studio", url: "http://127.0.0.1:1234" },
   { name: "Ollama", url: "http://127.0.0.1:11434" },
 ];
@@ -168,6 +170,7 @@ const DEFAULT_SETTINGS = {
 
 /** Only loopback addresses are allowed, so a request can never leave this computer. */
 function isLocalUrl(value) {
+  if (AI_URL && cleanBase(value) === AI_URL) return true;
   try {
     const u = new URL(value);
     if (u.protocol !== "http:" && u.protocol !== "https:") return false;
@@ -1395,13 +1398,16 @@ async function serveStatic(req, res, url) {
 // ---------- server ----------
 
 const server = http.createServer(async (req, res) => {
-  // Only answer to DAJ's own address, so a website can't reach it under another name.
-  if (![`127.0.0.1:${PORT}`, `localhost:${PORT}`].includes(req.headers.host)) {
+  if (door) {
+    try { if (!(await door(req, res, new URL(req.url, "http://daj")))) return; } catch (err) { return res.headersSent ? res.end() : send(res, err.status || 500, { error: err.message }); }
+  }
+  // Only answer to DAJ's own address, so a website can't reach it under another name. (On a home server, the door checks this and asks for the password.)
+  else if (![`127.0.0.1:${PORT}`, `localhost:${PORT}`].includes(req.headers.host)) {
     return send(res, 403, { error: "Unknown host." });
   }
   // Block other websites in your browser from calling DAJ's API.
   const origin = req.headers.origin;
-  if (origin && origin !== `http://127.0.0.1:${PORT}` && origin !== `http://localhost:${PORT}`) {
+  if (!door && origin && origin !== `http://127.0.0.1:${PORT}` && origin !== `http://localhost:${PORT}`) {
     return send(res, 403, { error: "Cross-site requests are not allowed." });
   }
   const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
@@ -1414,8 +1420,11 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-/** Used by the desktop app. Port 0 picks any free port. Returns the port in use. */
+let door = null; // the password in front of DAJ on a home server (door.js)
+/** Used by the desktop app and homeserver.js. Port 0 picks any free port. Returns the port in use. */
 async function startServer(options) {
+  door = options.door || null;
+  if (options.host && !isLocalUrl(`http://${options.host}`) && !door) throw new Error("DAJ only opens to other devices behind a password.");
   engine = options.engine || null;
   catalog = engine?.dir ? createCatalog({ dir: engine.dir, onChange: () => engine.reload() }) : null;
   reveal = options.reveal || null;
@@ -1448,7 +1457,7 @@ async function startServer(options) {
   setInterval(() => planners.run().catch(() => {}), 2 * 60 * 60 * 1000).unref();
   setTimeout(() => calendars.refresh().catch(() => {}), 15000).unref();
   setInterval(() => calendars.refresh().catch(() => {}), 60 * 60 * 1000).unref();
-  await new Promise((resolve, reject) => server.once("error", reject).listen(options.port, "127.0.0.1", resolve));
+  await new Promise((resolve, reject) => server.once("error", reject).listen(options.port, options.host || "127.0.0.1", resolve));
   PORT = server.address().port;
   return PORT;
 }

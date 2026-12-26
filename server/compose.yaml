@@ -1,0 +1,76 @@
+# DAJ on your home server: open day and night, used from the browser of any device, so your laptop does none of the work.
+# TrueNAS: Apps, Discover Apps, the three dots, Install via YAML, name it daj, paste this.
+# Any other computer with Docker (Linux, Windows, Mac): save it as compose.yaml, run  docker compose up -d , then  docker compose logs door
+# The door's log shows a Tailscale link the first time: open it. Then DAJ is at https://daj.<your tailnet>.ts.net, only for your own devices.
+# No port is opened at home. The first visit asks you to choose a password, so do that right away.
+#
+# Change these if you like:
+#   daj > volumes    the part before ":" can be a folder of yours, such as /mnt/tank/school:/files
+#   ai > MODEL       another model from ollama.com. qwen3.5:4b needs about 6 GB of memory.
+#   ai > deploy      take away the # when the server has an NVIDIA card. Answers then come about ten times as fast.
+services:
+  daj:
+    image: node:22-bookworm-slim
+    restart: unless-stopped
+    command: ["node", "/start.js"]
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    networks: [inside]
+    volumes: ["data:/data", "files:/files"]
+    environment: {DAJ_DATA: /data/daj, DAJ_FILES: /files, DAJ_ENGINES: /data/engines, DAJ_HOST: 0.0.0.0, DAJ_AI_URL: "http://ai:11434", HOME: /files, TZ: America/New_York}
+    configs: [{source: start, target: /start.js}]
+  ai:
+    image: ollama/ollama:0.40.25
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c", "ollama serve & until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull $$MODEL; wait"]
+    networks: [inside]
+    volumes: ["models:/root/.ollama"]
+    environment: {MODEL: "qwen3.5:4b", OLLAMA_CONTEXT_LENGTH: "32768", OLLAMA_NUM_PARALLEL: "1", OLLAMA_MAX_LOADED_MODELS: "1", OLLAMA_FLASH_ATTENTION: "1", OLLAMA_KV_CACHE_TYPE: q8_0}
+    # deploy: {resources: {reservations: {devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]}}}
+  door:
+    image: tailscale/tailscale:v1.106.6
+    hostname: daj
+    restart: unless-stopped
+    networks: [inside]
+    volumes: ["door:/var/lib/tailscale"]
+    configs: [{source: door, target: /etc/serve.json}]
+    environment: {TS_HOSTNAME: daj, TS_STATE_DIR: /var/lib/tailscale, TS_SERVE_CONFIG: /etc/serve.json, TS_USERSPACE: "true", TS_AUTH_ONCE: "true", TS_BOOT_TIMEOUT: "1h"}
+networks: {inside: {}}
+volumes: {data: {}, files: {}, models: {}, door: {}}
+configs:
+  door:
+    content: |
+      { "TCP": { "443": { "HTTPS": true } }, "Web": { "$${TS_CERT_DOMAIN}:443": { "Handlers": { "/": { "Proxy": "http://daj:4747" } } } } }
+  start:
+    content: |
+      // Runs first inside the container: gets the newest DAJ from GitHub, checks it against its published checksum, and starts it.
+      // Without internet the copy from last time runs. A folder mounted at /code is used as it is (for trying your own changes).
+      const fs = require("fs"), path = require("path"), crypto = require("crypto"), { spawnSync } = require("child_process");
+      const FROM = "https://github.com/danieltakesgoodcare-ops/daj/releases/latest/download", APP = "/data/app";
+      (async () => {
+        let dir = "/code";
+        if (!fs.existsSync("/code/homeserver.js")) {
+          dir = APP;
+          process.env.DAJ_UPDATE = "on";
+          let have = "";
+          try { have = JSON.parse(fs.readFileSync(path.join(APP, "package.json"), "utf8")).version; } catch { /* the first time */ }
+          try {
+            const get = async (f) => { const r = await fetch(`$${FROM}/$${f}`); if (!r.ok) throw new Error(`$${f}: $${r.status}`); return Buffer.from(await r.arrayBuffer()); };
+            const { version, linux } = JSON.parse(await get("update.json"));
+            if (version !== have) {
+              console.log(`Getting DAJ $${version}`);
+              const pack = await get(path.basename(linux.name));
+              if (crypto.createHash("sha256").update(pack).digest("hex") !== linux.sha256) throw new Error("the download isn't the expected file");
+              fs.rmSync(`$${APP}-new`, { recursive: true, force: true });
+              fs.mkdirSync(`$${APP}-new`, { recursive: true });
+              if (spawnSync("tar", ["-xz", "-C", `$${APP}-new`], { input: pack, stdio: ["pipe", "inherit", "inherit"] }).status) throw new Error("it couldn't be unpacked");
+              if (!fs.existsSync(`$${APP}-new/homeserver.js`)) throw new Error(`DAJ $${version} can't run on a server yet`);
+              fs.rmSync(`$${APP}-old`, { recursive: true, force: true });
+              if (have) fs.renameSync(APP, `$${APP}-old`);
+              fs.renameSync(`$${APP}-new`, APP);
+            }
+          } catch (e) { console.log(`No update: $${e.message}`); if (!have) { setTimeout(() => process.exit(1), 30000); return; } }
+        }
+        process.chdir(dir);
+        require(path.join(dir, "homeserver.js")).main();
+      })();
