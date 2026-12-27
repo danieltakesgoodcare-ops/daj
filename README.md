@@ -6,7 +6,7 @@ A free, open-source assistant for your class files. DAJ sorts them into class fo
 
 **[▶ Watch what's new this week, and everything DAJ can do](https://danieltakesgoodcare-ops.github.io/daj/)** · **[Download (Windows, Mac, Linux and Chromebook)](https://github.com/danieltakesgoodcare-ops/daj/releases/latest)** · **[Join the Discord](https://discord.gg/xYjCWYP59t)** · **[Report a problem or ask for a feature](https://github.com/danieltakesgoodcare-ops/daj/issues)**
 
-This is version 0.4, an early version. It has been tested mostly with made-up files, so check its suggestions.
+This is version 0.5, an early version. It has been tested mostly with made-up files, so check its suggestions.
 
 See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it uses](#credits).
 
@@ -16,12 +16,13 @@ See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it use
 
 1. **Files in:** DAJ watches your Downloads and notes folders and sorts each new file into a folder for its class, named the same way every time.
 2. **Ask your own notes:** every class has a chat that reads that class's files, with small numbers that open the exact part of the file an answer matches. **🗂 All classes** reads a whole semester, and **🌐 General inquiries** reads everything.
-3. **Today:** DAJ opens on what to do next, from your due dates, flashcards, weak spots and class times. **🧑‍🏫 Work it out with me** takes you through a problem one step at a time.
-4. **Studio:** each class makes study guides, flashcards, quizzes, practice exams, linked notes, mind maps, slide decks, infographics, tables, reports, and audio and video overviews from its own files.
+3. **Today:** DAJ opens on what to do next, from your due dates, flashcards, weak spots and class times. **🎓 Work it out with me** takes you through a problem one step at a time.
+4. **Studio:** each class makes study guides, flashcards, quizzes, practice exams, linked notes, mind maps, diagrams, slide decks, infographics, tables, reports, and audio and video overviews from its own files.
    **🃏 Flashcards due** brings each card, and each quiz question you missed, back just before you'd forget it.
 5. **Due dates:** DAJ reads them from Halo or Canvas and sends them to iCloud Calendar, with Apple Reminders on your iPhone through a Shortcut, and alerts 1 week and 1 day before. Check one off when you hand it in (Halo's "Submitted" does it for you) and it comes off your planners too. Participation is one item for all classes.
-6. **Share the tools, not the files:** send classmates a study pack, or share your NotebookLM notebooks and Perplexity projects, instead of slides and other people's work.
-7. **Examples from older students:** put an upperclassman's notes in a folder, sort it by year and class, and add it in **Organize files** as a reference folder. Then add a project, such as "EE upper division examples", and pick that folder for its examples. Its chat reads every file in it, DAJ never changes them, and the files stay private.
+6. **Your phone and tablet:** scan pages, record lectures with the phone's microphone, and ask DAJ, from one page on your Home Screen. With a home server it works while the laptop is closed. [How to set it up](docs/guide.md#your-phone-and-tablet).
+7. **Share the tools, not the files:** send classmates a study pack, or share your NotebookLM notebooks and Perplexity projects, instead of slides and other people's work.
+8. **Examples from older students:** put an upperclassman's notes in a folder, sort it by year and class, and add it in **Organize files** as a reference folder. Then add a project, such as "EE upper division examples", and pick that folder for its examples. Its chat reads every file in it, DAJ never changes them, and the files stay private.
 
 All of it runs on your computer for free. Online AI models are optional.
 
@@ -30,8 +31,7 @@ All of it runs on your computer for free. Online AI models are optional.
 You need 64-bit Windows 10 or 11 and about 6 GB of free space. A graphics card makes the AI much faster, but you don't need one.
 
 1. Download the zip that ends in `windows.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest). Right-click it and choose **Extract All**. Pick a folder you can keep, such as Documents, not Program Files.
-2. In the `DAJ` folder, double-click **Get the AI model**. It downloads the AI once, about 3.3 GB. After that, DAJ works offline.
-3. Double-click **DAJ**.
+2. Double-click **DAJ**, then press **Download** on its first page. That gets the AI, about 3.3 GB, once. After that, DAJ works offline.
 
 If DAJ opens but says its AI engine didn't start, or Windows mentions a missing `VCRUNTIME140.dll` or `MSVCP140.dll`, install Microsoft's free [Visual C++ Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe), then open DAJ again. Many computers already have it.
 
@@ -46,8 +46,8 @@ Windows may say it doesn't recognize the app, because DAJ isn't signed with a pa
 For Macs with Apple silicon (M1 or newer), with about 6 GB of free space. The Mac version is new and hasn't been tried on a real Mac by us yet, so please tell us on Discord how it goes.
 
 1. Download `DAJ-<version>-mac.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest) and open it. Drag **DAJ** into your Applications folder.
-2. Double-click **Get the AI model.command** to download the AI once, about 3.3 GB. If the Mac won't open it, right-click it, choose **Open**, then **Open** again.
-3. The first time, right-click **DAJ** in Applications, choose **Open**, then **Open** again. DAJ isn't signed by Apple, so the Mac asks once. If it says DAJ "is damaged", open Terminal and run `xattr -cr /Applications/DAJ.app`, then open it again.
+2. The first time, right-click **DAJ** in Applications, choose **Open**, then **Open** again. DAJ isn't signed by Apple, so the Mac asks once. If it says DAJ "is damaged", open Terminal and run `xattr -cr /Applications/DAJ.app`, then open it again.
+3. Press **Download** on DAJ's first page. That gets the AI, about 3.3 GB, once.
 
 On a Mac, your chats, settings and models are in your home folder under `Library/Application Support/DAJ`. The Mac version doesn't update itself yet: when there's a new version, a banner links to the download.
 
@@ -55,17 +55,21 @@ On a Mac, your chats, settings and models are in your home folder under `Library
 
 For 64-bit computers with an Intel or AMD processor, with at least 8 GB of memory and about 6 GB of free space. Chromebooks with an ARM processor (MediaTek or Qualcomm) can't run it yet. The Linux version is new, so please tell us on Discord how it goes.
 
-**On a Chromebook,** follow [the Chromebook guide](docs/chromebook.md). It's a few clicks and one typed word.
+**On a Chromebook,** follow [the Chromebook guide](docs/chromebook.md). It's a few clicks.
 
-**On Debian or Ubuntu,** download `DAJ-<version>-linux.deb` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest) and open it to install it (or run `sudo apt install ./DAJ-<version>-linux.deb`). Then type `daj-get-model` in a terminal to download the AI once, about 3.3 GB, and open DAJ from your apps.
+**On Debian or Ubuntu,** download `DAJ-<version>-linux.deb` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest) and open it to install it (or run `sudo apt install ./DAJ-<version>-linux.deb`). Then open DAJ from your apps and press **Download** on its first page to get the AI, about 3.3 GB, once.
 
-**On other Linux,** download `DAJ-<version>-linux.AppImage`, right-click it, open **Properties**, and allow it to run as a program. Run `./DAJ-<version>-linux.AppImage get-model` in a terminal once to download the AI, then double-click the AppImage. If it won't open, install your system's `fuse` package, or use the .deb.
+**On other Linux,** download `DAJ-<version>-linux.AppImage`, right-click it, open **Properties**, and allow it to run as a program. Double-click it, then press **Download** on DAJ's first page to get the AI, about 3.3 GB, once. If it won't open, install your system's `fuse` package, or use the .deb.
 
 - Your chats, settings and models are in your home folder under `.config/DAJ`.
 - DAJ updates its own code by itself, as on Windows. The updates are kept in `.config/DAJ/app`, because the installed copy can't be changed. When a release changes the AI programs, a banner links to the new download instead.
 - Features that save a password or key (Google sign-in, online models, iCloud Calendar) need a key store such as GNOME Keyring. Without one, as on a Chromebook, they stay off and everything else works.
 - iPhone photos (HEIC) can't be opened on Linux yet. Set the iPhone camera to **Most Compatible**, or send them as JPEG.
 - **To remove DAJ,** uninstall it from your apps (or delete the AppImage). To remove your data too, delete `.config/DAJ`.
+
+## DAJ on a home server (preview)
+
+Have a NAS or an old computer with Docker? DAJ can run there day and night, and you use it from the browser of any device. [How to set it up](docs/guide.md#daj-on-a-home-server).
 
 ## Update DAJ
 
@@ -115,7 +119,7 @@ DAJ stands on other people's work. Thank you to everyone who made these projects
 
 | Model | Made by | How it's used | License |
 |---|---|---|---|
-| [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B) | Qwen team, Alibaba | The default model, downloaded by **Get the AI model** from [Ollama](https://github.com/ollama/ollama)'s library | Apache 2.0 |
+| [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B) | Qwen team, Alibaba | The default model, downloaded on DAJ's first page from [Ollama](https://github.com/ollama/ollama)'s library | Apache 2.0 |
 | [Gemma 4 12B](https://huggingface.co/google/gemma-4-12B-it) | Google DeepMind | An optional second model, used in testing and in the tour. It isn't included in the download. | Apache 2.0 |
 
 **The tour video**

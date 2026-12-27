@@ -115,3 +115,14 @@ test("a long answer and long files stay quick", () => {
   assert.equal(cite.cite(markdown.parse(answer), long).matched, 80);
   assert.ok(Date.now() - start < 3000);
 });
+
+// "Just the next step" answers with a plan ("Open your notes, 5 min"), and a plan has nothing to match in your files. A quick question still gets a real answer.
+test("the 'couldn't match' note stays away from a plan of steps, and only from that", () => {
+  const app = require("node:fs").readFileSync(require("node:path").join(__dirname, "../public/app.js"), "utf8").replace(/\r/g, "");
+  const take = (from, to) => app.slice(app.indexOf(from), app.indexOf(to, app.indexOf(from)));
+  const note = new Function(`${take("const QUICK_QUESTION", "\nconst nextStepPrompt")}\n${take("function citedNote", "\n/** Open what")}\nreturn citedNote;`)();
+  const said = (content, nextStep) => note({ matched: 0, checked: 4, asked: { content, nextStep } });
+  assert.match(said("How do I start my lab report?", false), /couldn't match/);
+  assert.equal(said("How do I start my lab report?", true), "");
+  assert.match(said("What is the yield strength of A36 steel?", true), /couldn't match/);
+});

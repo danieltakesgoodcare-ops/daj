@@ -19,7 +19,7 @@ Only needed after changing the code. Download and unzip these files, then run `t
 powershell -ExecutionPolicy Bypass -File tools\build-windows.ps1 -Electron <folder> -Llama <folder> -Whisper <folder> -Voice <folder> -Shortcut
 ```
 
-Then run **Get the AI model** in the new folder. To add other models, put each one in its own folder inside `models`, for example `models\qwen3.5-4b\qwen3.5-4b.gguf`. Models that can see pictures also need their `mmproj.gguf` file there.
+Then open DAJ in the new folder and press **Download** on its first page. To add other models, put each one in its own folder inside `models`, for example `models\qwen3.5-4b\qwen3.5-4b.gguf`. Models that can see pictures also need their `mmproj.gguf` file there.
 
 Developers can still run `node server.js` (Node.js 22.13 or newer) with LM Studio or Ollama and open http://127.0.0.1:4747.
 
@@ -124,9 +124,13 @@ Click a file to see it beside the chat, or press **Open in app** to open it in W
 
 **General inquiries:** the **🌐 General inquiries** chat at the very top reads everything: every class from every semester, your projects, your reference folders, and all your due dates. Use it for questions that cross classes, such as "where did I learn Fourier series?"
 
-**Studio:** each class page has a **Studio** with **🎧 Audio overview**, **🎬 Video overview**, **📘 Study guide**, **🃏 Flashcards**, **❓ Quiz**, **🎯 Practice exam**, **🔗 Linked notes**, **🧠 Mind map**, **📽️ Slide deck**, **🖼️ Infographic**, **📊 Data table** and **📄 Report**. They're made from that class's files by the AI on your computer. Type a topic, such as "trusses", or leave it empty and DAJ reads a little of every file in the class. Flashcards flip, the quiz keeps score and explains each answer, and mind map branches fold. Each one can be saved as a file (Word, PowerPoint, Excel, PDF, a picture or a video) in the class's `Study tools` folder. A video is the slides with DAJ's voice. It's recorded as it plays, so a 3-minute video takes about 3 minutes.
+**Studio:** each class page has a **Studio** with **🎧 Audio overview**, **🎬 Video overview**, **📘 Study guide**, **🃏 Flashcards**, **❓ Quiz**, **🎯 Practice exam**, **🔗 Linked notes**, **🗺️ Mind map**, **🔀 Diagram**, **📽️ Slide deck**, **🖼️ Infographic**, **📊 Data table** and **📄 Report**. They're made from that class's files by the AI on your computer. Type a topic, such as "trusses", or leave it empty and DAJ reads a little of every file in the class. Flashcards flip, the quiz keeps score and explains each answer, mind map branches fold, and a diagram shows what leads to what, step by step, with yes-or-no branches (click a step to read about it). Each one can be saved as a file (Word, PowerPoint, Excel, PDF, a picture or a video) in the class's `Study tools` folder. A video is the slides with DAJ's voice. It's recorded as it plays, so a 3-minute video takes about 3 minutes.
 
 **Today:** the first screen lists up to five things worth doing now, each with its reason: work that's due, a test coming up, flashcards that are ready, a topic you scored low on, or a warm-up before class. Simple rules pick them, not an AI. It also shows what's due in the next two weeks and how many days in a row you've studied.
+
+**Just the next step:** press **👉 Just the next step** under the message box when an answer feels like too much. DAJ then starts with the one thing to do first, and gives up to five small steps with a rough time for each. A quick question, such as "when is it due?", gets a few short sentences. It stays on until you press it again. Study guides and files you ask for keep their full length.
+
+**What DAJ remembers:** when a chat in a class has been quiet for a minute, the AI on your computer notes what you said about yourself: work you finished, what's hard for you, and how you like things explained. DAJ drops any note whose words you didn't type, and health is never noted. Your next chats in that class use the notes, and **💭** under your question shows it. On the class page, press **Open** beside **DAJ remembers** to fix, add or delete notes, or to turn them off. They stay on your computer and never go to an online AI. Deleting a chat deletes its notes too.
 
 **Work it out with me:** type, paste or attach a problem (a photo works if a model on your computer can see), then press the button under the message box. The AI on your computer solves it first, in private, then DAJ gives you one step at a time. Write your answer and press **Check**. Numbers are compared by DAJ itself, in any unit that fits; words are checked by the AI. **Give me a nudge**, then **A bigger hint**, then **Show me this step** help when you're stuck. A hint that gives the answer away is left out.
 
@@ -183,7 +187,7 @@ Each class page has a **Due dates** list, so you can see what's coming up. Click
 
 **Files you attach in a class chat** are also copied into that class's folder, named and sorted like organized files, unless the same file is already there. **Copy** on any answer copies it with its headings and lists, ready to paste into Word or Google Docs.
 
-**Review a draft from chat:** attach your draft (and the instructions or rubric, if you have them) and press **✍️ Review draft**. DAJ fills in Review a draft with them and the chat, so you can check them and start.
+**Review a draft from chat:** attach your draft (and the instructions or rubric, if you have them) and press **✎ Review draft**. DAJ fills in Review a draft with them and the chat, so you can check them and start.
 
 **Ask for a file:** type something like "open my example for lab 2". DAJ looks through file names, then the text inside, and opens the best match. No AI is used, and the file isn't attached until you attach it. If you meant it as a question, press **Ask the AI instead**.
 
@@ -233,6 +237,34 @@ Ask your professor first. Some classes and schools don't allow recording.
 - Related notes come from the same class's organized folder. They're matched by shared topic words, date, and lecture number, and DAJ says why each one matched. Your reference folder isn't read.
 
 **Limits:** English only, up to 8 hours, about 115 MB an hour. Transcripts can get names, numbers, and equations wrong, and don't say who is speaking. Photos are matched by date and lecture number, not by what's in them. When you ask DAJ about a lecture, it reads the first 60,000 characters, roughly the first hour.
+
+## Your phone and tablet
+
+DAJ's own page for iPhone, iPad and Android, with three buttons: **Scan**, **Record** and **Ask**. The class that's on now is picked already. It lists this semester's classes, and older ones you ticked **Always show** in DAJ.
+
+- **Scan:** take a picture of each page, or choose photos or a PDF. Several pages become one PDF with white paper. DAJ files it in the class and week by the day you took it, and reads what's written on it, so class chats find it.
+- **Record:** the phone's microphone is closer to your professor than the laptop's. Lay the phone near the front with DAJ open; the screen goes dark after 10 seconds. A call doesn't end the recording. DAJ writes it down like any lecture. A recording from Voice Memos works too. Ask your professor first.
+- **Ask:** type, or tap the microphone on your keyboard, and add a photo if you like. The AI on your laptop answers with your class files. Scan a page, then ask about it: DAJ brings along what you scanned for that class in the last 15 minutes.
+
+Nothing gets lost: without a connection, everything stays on the phone and goes out when you open the page again.
+
+**What you need:** the free [Tailscale](https://tailscale.com/download) app on the laptop and the phone, signed in to the same account. It connects only your own devices. No app store and no account with DAJ.
+
+**Set it up:** open **Settings and privacy**, then **Phone**, and pick one:
+
+- **With only this laptop:** run the line DAJ shows once, paste the address it prints, and press **Turn it on**. The phone sends things while DAJ is open, and keeps them until then.
+- **With a home server** (TrueNAS, or any server with Docker Compose 2.23.1 or newer): you can scan and record with the laptop closed. DAJ collects everything the next time it's open, and questions wait for it too.
+  1. On Tailscale's [DNS page](https://login.tailscale.com/admin/dns), turn on **MagicDNS** and **HTTPS Certificates**.
+  2. In DAJ, press **Copy the app**. On TrueNAS, open **Apps**, **Discover Apps**, the three dots, **Install via YAML**, name it `daj-phone`, paste and save. On another server, save it as `compose.yaml` in a folder of its own and run `docker compose up -d` there.
+  3. Open the log of its part called `door` (`docker compose logs door`) and click the link in it once, so Tailscale lets the server in.
+  4. In Tailscale's [list of machines](https://login.tailscale.com/admin/machines), open the menu of `daj-phone` and choose **Disable key expiry**, or it stops after about 6 months. Its full name is there too, like `daj-phone.your-tailnet.ts.net`.
+  5. Type that name in DAJ, with `https://` in front, and press **Connect**.
+
+  This opens no port at home, and only your own devices get in. Every secure web address is on a public list, so this name is too. The list doesn't let anyone in.
+
+Then press **Add a phone**, open the address on the phone, and type the code. It works for 15 minutes, on up to 5 of your devices. **On an iPhone:** open it in Safari, tap **Share**, then **Add to Home Screen**, and type the code in the app on the Home Screen, not in Safari. **On Android:** open it in Chrome and choose **Install app** in the menu. Lost the phone? Press **Forget** next to its name.
+
+**Limits:** an iPhone stops recording in a web page when you lock the screen or open another app, so keep DAJ in front (or record in Voice Memos and send it after). A recording is about 115 MB an hour, so use Wi-Fi if your data plan is small. 300 MB for a PDF. Photos and recordings leave the phone as soon as the server has them, and what DAJ has sorted leaves the list by itself. **Wipe** clears the rest from the phone. The server keeps a copy for 30 days after DAJ has filed it.
 
 ## Talk to DAJ
 
@@ -284,9 +316,26 @@ DAJ uses the AI on your computer unless you change it. If you want a bigger mode
 
 Online models were tested with a pretend service, not yet with real keys.
 
+## DAJ on a home server
+
+*New, a preview.* DAJ can run on a home server instead of your computer: it's open day and night, your laptop does none of the AI's work, and every device uses the same DAJ from its browser. Windows, Mac, Linux, Chromebooks, phones and tablets all work, with nothing to install on them but [Tailscale](https://tailscale.com) (free for personal use).
+
+You need a server with an Intel or AMD processor, about 8 GB of free memory and 15 GB of free space. With an NVIDIA graphics card of 6 GB or more, answers come much faster.
+
+1. Copy the text of [compose.yaml](https://github.com/danieltakesgoodcare-ops/daj/blob/main/server/compose.yaml).
+   - **TrueNAS:** open **Apps**, **Discover Apps**, the three dots, **Install via YAML**. Name it `daj`, paste the text and press **Save**.
+   - **Any computer with Docker** (Linux, Windows or Mac): save it as `compose.yaml` and run `docker compose up -d` in that folder.
+2. Open the log of the part called `door` (with Docker: `docker compose logs door`). Open the Tailscale link in it and let the server in. In Tailscale, **MagicDNS** and **HTTPS certificates** have to be on.
+3. On any device with Tailscale, open `https://daj.<your tailnet>.ts.net` and choose a password. Do this right away, because the first visitor chooses it. To have it as an app, use your browser's **Install** or **Add to Home Screen**.
+
+- **Files:** the server's folder has `New files` and `Classes`. To use folders you have already, change the part before `:/files` in the text, for example to `/mnt/tank/school`. DAJ copies files; it never moves or deletes them.
+- **First start:** the AI is 3.4 GB, and the lecture and voice programs about 600 MB. DAJ opens meanwhile.
+- **Updates:** it looks for a new DAJ every night at 4 and each time it starts.
+- **Safety:** no port is opened at home and nothing is on the internet. Only your own Tailscale devices reach it, and they need the password. To sign a device out, open `/logout` at the end of the address. Forgot the password? Delete `door.json` in DAJ's data folder and restart it.
+- **Not on a server:** reading Halo by itself, Google and iCloud sign-in, keys for online models, saving as PDF, and opening files in their own program. Those need the DAJ app on a computer. DAJ on the server and DAJ on your computer are two separate ones: chats and settings aren't shared between them.
+
 ## Not built yet
 
 - Uploading the shared library for you, and letting Discord members add files themselves. For now, they send files to whoever runs the library.
 - Connecting to email directly. For now, save attachments to the folder DAJ watches, or drop them on DAJ.
 - Encrypted sharing links for files and chats, and emailing yourself a file.
-- Bringing in photos straight from a phone. For now, use Phone Link, or email them to yourself.

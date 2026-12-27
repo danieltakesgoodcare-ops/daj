@@ -4,11 +4,11 @@
 (function (root) {
   const FORMATS = {
     ".docx": { name: "Word", icon: "📝", noun: "(?:(?:ms |microsoft )?word (?:doc(?:ument)?|file)s?|google docs?|\\.?docx(?: file)?|document)" },
-    ".pptx": { name: "PowerPoint", icon: "📽️", noun: "(?:power ?points?(?: presentation| deck| file| slides?)?|\\.?pptx(?: file)?|slide ?(?:deck|show)s?|slides|presentation|google slides)" },
+    ".pptx": { name: "PowerPoint", icon: "📽", noun: "(?:power ?points?(?: presentation| deck| file| slides?)?|\\.?pptx(?: file)?|slide ?(?:deck|show)s?|slides|presentation|google slides)" },
     ".xlsx": { name: "Excel", icon: "📊", noun: "(?:excel(?: (?:file|sheet|spreadsheet|workbook|table))?|\\.?xlsx(?: file)?|spreadsheets?|google sheets?|workbook)" },
     ".csv": { name: "CSV", icon: "📊", noun: "\\.?csv(?: file)?" },
     ".pdf": { name: "PDF", icon: "📕", noun: "\\.?pdf(?: file| document)?" },
-    ".m": { name: "MATLAB", icon: "🧮", noun: "(?:matlab (?:script|file|function|program|\\.m file)|\\.m (?:file|script)|m-file)" },
+    ".m": { name: "MATLAB", icon: "∑", noun: "(?:matlab (?:script|file|function|program|\\.m file)|\\.m (?:file|script)|m-file)" },
     ".cir": { name: "Circuit (SPICE)", icon: "⚡", noun: "(?:(?:spice|ltspice|multisim|circuit) (?:netlist|file|circuit)|netlist|\\.cir(?: file)?)" },
     ".asm": { name: "Assembly", icon: "💾", noun: "(?:(?:avr |atmel )?(?:assembly|asm|mplab(?: ?x)?) (?:file|program|source file)|\\.asm(?: file)?)" },
     ".py": { name: "Python", icon: "🐍", noun: "(?:python (?:script|file|program)|\\.py(?: file)?)" },
@@ -75,7 +75,7 @@
     if (a.state !== "done" || !a.content) return "";
     const making = a.making ? `<p class="hint" role="status">Making the ${esc(nameOf(a.making))} file…</p>` : "";
     const menu = a.saveAs ? `<div class="save-as" role="group" aria-label="Save this answer as">${window.dajMarkdown.fitsFor(a.content).filter((f) => formats.has(f)).map((f) => `<button type="button" class="btn btn-outline sm" data-save="${key}" data-format="${f}">${FORMATS[f]?.icon || "💾"} ${esc(nameOf(f))}</button>`).join("")}</div>` : "";
-    return `${(a.made || []).map(fileCard).join("")}${making}${a.makeError ? `<p class="hint" role="alert">⚠️ ${esc(a.makeError)}</p>` : ""}${menu}`;
+    return `${(a.made || []).map(fileCard).join("")}${making}${a.makeError ? `<p class="hint" role="alert">⚠ ${esc(a.makeError)}</p>` : ""}${menu}`;
   };
   const headButton = (a, key) => (a.state === "done" && a.content ? `<button class="lec-link" data-saveas="${key}" aria-expanded="${!!a.saveAs}" title="Save this answer as a Word, PowerPoint, PDF or other file">Save as</button>` : "");
   async function save(chat, a, ext, title) {

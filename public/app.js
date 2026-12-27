@@ -25,6 +25,17 @@ const SYSTEM_PROMPT = [
   // honesty
   "If you're unsure, or the question is missing something, say exactly what. If the student's own work has a mistake, point to the first wrong step and why it's wrong, kindly and directly.",
 ].join(" ");
+// Added after the question when "Just the next step" is on, for students who freeze at a long answer. Small AIs only follow it there,
+// and can't tell a quick question from a task, so DAJ does.
+const QUICK_QUESTION = /^(?!.*\b(do i|should i|can i|start|next|first)\b)(when|who|whose|which|what|what's|whats|where|is|are|was|does|did|why|explain|define|compare|how (many|much|long|big|far|often|does|do|is|are))\b/i;
+const nextStepPrompt = (question) => (QUICK_QUESTION.test(question.trim())
+  ? "Answer this question in at most three short sentences, the answer first, and stop there. No list and no steps."
+  : [
+    "How to write this answer: short, so I can start right now. Use exactly this layout, and nothing before or after it:",
+    "**Do this now:** the one small action to start with (5 min)",
+    "1. the next small action (10 min)\n2. the one after that (10 min)",
+    "Give two to five numbered steps, each one action in one short sentence, with your own rough time in brackets. If the work is bigger than that, stop at step five.",
+  ].join("\n\n"));
 const ENGINEERING_WORDS = /\b(op[- ]?amps?|transistors?|mosfets?|bjts?|diodes?|rectifiers?|capacitors?|inductors?|impedance|thevenin|norton|kirchhoff|kvl|kcl|bode|cutoff frequency|transfer function|laplace|fourier|convolution|duty cycle|pwm|flip[- ]flops?|karnaugh|k-map|multisim|ltspice|netlist|solidworks|simulink|matlab|mplab|atmega\w*|microcontrollers?|avr|assembly code)\b/i;
 // Added when a circuit, part, model or project is part of the question, or it reads like an engineering problem.
 const ENGINEERING_PROMPT = [
@@ -59,6 +70,7 @@ const state = {
   previewFile: null,
   deleted: new Set(), // chats deleted since DAJ opened, so a late answer can't bring one back
   answering: null, // the chat an answer is being written in
+  nextStep: localStorage.getItem("daj.nextStep") === "on", // short answers that start with what to do first
   classFiles: localStorage.getItem("daj.classFiles") !== "off", // class chats read the class's own files
   online: "", // the online model picked for chat. Never saved, so DAJ always opens with the local AI.
   onlineInfo: { available: false, providers: [] },
@@ -72,6 +84,7 @@ async function api(path, options = {}) {
   });
   const isJson = (r.headers.get("content-type") || "").includes("json");
   const body = isJson ? await r.json() : await r.text();
+  if (r.status === 401 && body?.signIn) location.assign("/login"); // on a home server, when the sign-in ran out
   if (!r.ok) throw Object.assign(new Error((body && body.error) || `HTTP ${r.status}`), { scanned: !!body?.scanned });
   return body;
 }
@@ -104,7 +117,7 @@ function answerBody(a) {
 }
 
 /** Class files DAJ read for this question, for the AI. Only the newest question carries them, so long chats still fit. */
-function contextWire(ctx, latest, question = "") {
+function contextWire(ctx, latest, question = "", online = false) {
   if (!ctx) return "";
   const where = courseLabel(ctx.course);
   if (!latest) return ctx.files.length ? `[DAJ gave the AI parts of these ${where} files here: ${ctx.files.map((f) => f.name).join(", ")}]\n\n` : "";
@@ -114,17 +127,19 @@ function contextWire(ctx, latest, question = "") {
   const parts = ctx.files.map((f) => `<<<FILE name="${f.name}" from="${f.place === "organized" && !isExample(f) ? "My files" : "Examples"}: ${f.path}"${f.part ? " (the parts that fit the question)" : ""}>>>\n${f.text}\n<<<END FILE>>>`);
   const classes = ctx.classes?.length ? `${ctx.classes.length > 1 ? `My ${where} classes` : "This class"}:\n${ctx.classes.join("\n")}\n\n` : "";
   const due = ctx.dueDates ? `<<<DUE DATES: from my school calendars>>>\n${ctx.dueDates}\n<<<END DUE DATES>>>\n\n` : "";
-  if (!ctx.total) return classes + due;
+  // What DAJ remembers from earlier chats (memory.js) stays on this computer.
+  const notes = ctx.memory && !online ? `<<<NOTES: what I said about myself in earlier chats>>>\n${ctx.memory}\n<<<END NOTES>>>\nLet these notes shape how you explain things. Don't mention them.\n\n` : "";
+  if (!ctx.total) return classes + due + notes;
   // Small AIs like to say a file covers something when it doesn't, so DAJ checks the words itself.
   const absent = parts.length ? window.dajCite.missing(question, [...ctx.files.map((f) => `${f.name} ${f.text}`), ctx.dueDates || ""]) : [];
   const checked = absent.length ? `[DAJ searched the file text above. These words from the question are nowhere in it: ${absent.join(", ")}. If the question is about them, the files don't cover it: begin with "Your files don't cover this." and name no file as the source.]\n\n` : "";
-  return `${classes}${due}${parts.length ? `Parts of my ${where} files that fit this question:\n\n${parts.join("\n\n")}\n\n` : `None of my ${where} files had text that fits this question.\n\n`}`
+  return `${classes}${due}${notes}${parts.length ? `Parts of my ${where} files that fit this question:\n\n${parts.join("\n\n")}\n\n` : `None of my ${where} files had text that fits this question.\n\n`}`
     + `<<<FILE LIST: names of my ${where} files, not their text>>>\n${names}${more > 0 ? `…and ${more} more\n` : ""}<<<END FILE LIST>>>\n\n${checked}`;
 }
 
 /** The user message text actually sent, with attached files wrapped in clear markers. */
-function userWireContent(msg, latest = true) {
-  const context = contextWire(msg.context, latest, msg.content);
+function userWireContent(msg, latest = true, online = false) {
+  const context = contextWire(msg.context, latest, msg.content, online);
   if (!msg.files || msg.files.length === 0) return context + msg.content;
   const blocks = msg.files.filter((f) => !f.image).map((f) => {
     const note = f.excerpt ? " (excerpt chosen by user)" : f.truncated ? ` (first ${f.text.length} characters; the file is longer)` : "";
@@ -148,7 +163,7 @@ function wireFor(model, messages) {
   const last = messages.findLast((m) => m.role === "user");
   for (const m of messages) {
     if (m.role === "user") {
-      const text = userWireContent(m, m === last);
+      const text = userWireContent(m, m === last, isOnline(model)) + (m === last && m.nextStep ? `\n\n${nextStepPrompt(m.content)}` : "");
       const pictures = (m.files || []).filter((f) => f.image);
       // Pictures are large, so only the newest question shows them again. Earlier ones are named.
       if (!pictures.length) wire.push({ role: "user", content: text });
@@ -196,6 +211,12 @@ async function autoPick(text) {
 }
 
 // ---------- screens ----------
+/** Where you last clicked, so a window can open from there (styles.css). With the keyboard it opens from the middle. */
+{
+  const at = document.documentElement.style;
+  addEventListener("pointerdown", (e) => { at.setProperty("--cx", `${e.clientX}px`); at.setProperty("--cy", `${e.clientY}px`); }, true);
+  addEventListener("keydown", () => { at.removeProperty("--cx"); at.removeProperty("--cy"); }, true);
+}
 const SCREENS = { organizer: "openOrganizer", lectures: "openLectures", review: "openReview" };
 /** Show one screen in place of chat, or chat when name is null. Each screen loads itself on "daj-screen". */
 function showScreen(name) {
@@ -299,7 +320,7 @@ function renderStatus() {
   sel.disabled = (!s.models.length && !onlineModels().length) || state.settings.councilOn;
   $("setupCard").classList.toggle("hidden", connected);
   $("setupDetail").textContent = s.detail || "";
-  $("setupSteps").classList.toggle("hidden", !!s.builtIn);
+  $("setupSteps").classList.toggle("hidden", !!s.builtIn || s.runtime === "Your server's AI");
   $("starters").classList.toggle("hidden", !connected);
   $("councilToggle").setAttribute("aria-pressed", String(!!state.settings.councilOn));
   $("councilBar").classList.toggle("hidden", !state.settings.councilOn);
@@ -327,6 +348,7 @@ function renderNote() {
     note += ` Sent with this message and kept in this chat: ${[texts.length && `the text of ${texts.length} file${texts.length === 1 ? "" : "s"} (${chars.toLocaleString()} characters)`, pictures && `${pictures} picture${pictures === 1 ? "" : "s"}`].filter(Boolean).join(" and ")}.`;
   } else if (connected && !(state.course && state.classFiles)) note += " No files attached.";
   if (connected && state.course && state.classFiles) note += ` DAJ reads the parts of your ${courseLabel(state.course)} files that fit each question.`;
+  $("nextBtn").setAttribute("aria-pressed", String(state.nextStep));
   $("classFilesBtn").classList.toggle("hidden", !state.course);
   $("classFilesBtn").setAttribute("aria-pressed", String(state.classFiles));
   $("classFilesBtn").textContent = state.classFiles ? "📚 Class files on" : "📚 Class files off";
@@ -415,6 +437,9 @@ async function streamLines(route, body, onProgress, signal) {
 function contextHtml(m, mi) {
   const ctx = m.context;
   if (!ctx) return "";
+  return readHtml(ctx, mi) + (ctx.memory ? `<div class="msg-context"><button type="button" class="file-tag" data-memory="${esc(ctx.course)}" title="What DAJ noted from your earlier chats in this class. Press to read or change it.">💭 ${ctx.memory.split("\n").length} from earlier chats</button></div>` : "");
+}
+function readHtml(ctx, mi) {
   if (!ctx.total) return ctx.dueDates ? `<div class="msg-context hint">📅 The AI read your ${esc(courseLabel(ctx.course))} due dates.</div>` : "";
   if (!ctx.files.length) return `<div class="msg-context hint">📚${ctx.dueDates ? " 📅 The AI read your due dates." : ""} None of your ${esc(courseLabel(ctx.course))} files fit this, so the AI only saw their names.</div>`;
   return `<div class="msg-context"><span class="hint">📚 Read from your ${esc(courseLabel(ctx.course))} files:</span> ${ctx.files.map((f, i) => `<button type="button" class="file-tag" data-ctx="${mi}:${i}" title="${esc(f.path)}">${esc(f.name)}</button>`).join(" ")}</div>`;
@@ -468,7 +493,7 @@ async function readClassFiles(text, history, chat, study = null) {
   const before = history.filter((m) => m.role === "user").slice(-2, -1).map((m) => m.content).join("\n");
   $("sendNote").textContent = `Looking through your ${courseLabel(course)} files…`;
   const result = await streamLines("/api/course/context", study ? { course, query: study.topic || "", overview: !study.topic } : { course, query: [text, before, helping && w.exampleQuery(chat.working)].filter(Boolean).join("\n") }, (v) => { $("sendNote").textContent = `Reading your ${courseLabel(course)} files (${v.done} of ${v.total}). The first time takes longest.`; }, state.abort.signal);
-  return result && (result.total || result.dueDates) ? { course, classes: result.classes, files: result.files, list: result.list, total: result.total, dueDates: result.dueDates || "" } : null;
+  return result && (result.total || result.dueDates || result.memory) ? { course, classes: result.classes, files: result.files, list: result.list, total: result.total, dueDates: result.dueDates || "", memory: result.memory || "" } : null;
 }
 
 /** Send the draft in this chat to Review a draft, with the other files and the chat as its instructions. */
@@ -519,7 +544,7 @@ function citedIn(a, mi) {
   const kept = citing.get(a);
   if (kept?.content === a.content) return kept.result;
   const sources = sourcesFor(mi);
-  const result = sources.length ? { ...window.dajCite.cite(window.dajMarkdown.parse(a.content, { math: true }), sources), sources } : null;
+  const result = sources.length ? { ...window.dajCite.cite(window.dajMarkdown.parse(a.content, { math: true }), sources), sources, asked: state.current.messages.slice(0, mi).findLast((m) => m.role === "user") } : null;
   citing.set(a, { content: a.content, result });
   return result;
 }
@@ -532,7 +557,8 @@ function citedHtml(c, key) {
 }
 function citedNote(c) {
   if (c.matched) return `<p class="hint">Press a number to open the part of your file that matches. DAJ adds the numbers by comparing words and figures, not the AI. No number means DAJ didn't find that sentence in the text it read, so check it yourself.</p>`;
-  return c.checked >= 3 ? `<p class="hint">DAJ couldn't match any sentence here to the text it read from your files, so check this answer yourself.</p>` : "";
+  const plan = c.asked?.nextStep && !QUICK_QUESTION.test(c.asked.content.trim()); // steps like "Open your notes (5 min)" have nothing to match
+  return c.checked >= 3 && !plan ? `<p class="hint">DAJ couldn't match any sentence here to the text it read from your files, so check this answer yourself.</p>` : "";
 }
 /** Open what a number points at. */
 function openCite(key) {
@@ -762,7 +788,7 @@ async function sendMessage(toAi = false) {
   state.study = null;
   const now = startChat(text);
   const make = study ? "" : window.dajMake.wants(text);
-  const user = { id: uid(), role: "user", content: text, files: state.attachments, createdAt: now, ...(far ? { sentTo: far.id } : {}), ...(make ? { make } : {}) };
+  const user = { id: uid(), role: "user", content: text, files: state.attachments, createdAt: now, ...(far ? { sentTo: far.id } : {}), ...(make ? { make } : {}), ...(study ? { study: study.kind } : {}), ...(state.nextStep && !study && !make ? { nextStep: true } : {}) };
   const chat = state.answering = state.current;
   const history = [...chat.messages, user];
   const assistant = { id: uid(), role: "assistant", council: !!state.settings.councilOn && !far, answers: auto ? [{ model: auto.model, auto: auto.note, content: "", state: "waiting", error: null }] : t.map((m) => ({ model: m, content: "", state: "waiting", error: null })), comparison: null, createdAt: now };
@@ -818,7 +844,7 @@ async function compareAnswers(mi) {
   const answers = m.answers.filter((a) => a.state === "done");
   const wire = [
     { role: "system", content: "You compare answers from different AI models. Point out where they agree, where they differ, and what each one missed or may have wrong. Do not declare a winner as fact; this is analysis for the user to weigh." },
-    { role: "user", content: `Question:\n${q ? userWireContent(q) : ""}\n\n` + answers.map((a, i) => `Answer ${i + 1} (from ${a.model}):\n${a.content}`).join("\n\n") },
+    { role: "user", content: `Question:\n${q ? userWireContent(q, true, isOnline(model)) : ""}\n\n` + answers.map((a, i) => `Answer ${i + 1} (from ${a.model}):\n${a.content}`).join("\n\n") },
   ];
   state.answering = chat;
   m.comparison = { model, content: "", state: "waiting", error: null };
@@ -836,6 +862,7 @@ function setBusy(b) {
   $("stopBtn").classList.toggle("hidden", !b);
   $("sendBtn").classList.toggle("hidden", b);
   renderNote();
+  window.dajKeep?.busy(b);
 }
 
 // ---------- attachments ----------
@@ -875,7 +902,7 @@ async function readPickedFile(f, say = (text) => { $("sendNote").textContent = t
 const SCAN_PAGES = 20;
 async function readScan(bytes, name, again, say = (text) => { $("sendNote").textContent = text; }) {
   const vision = await api("/api/vision").catch(() => ({}));
-  if (!vision.model) throw new Error("It's a scan, a photo, or handwriting, and none of the models on this computer can look at pictures. Qwen 3.5 4B, DAJ's own model, can: double-click Get the AI model in the DAJ folder, then open DAJ again.");
+  if (!vision.model) throw new Error("It's a scan, a photo, or handwriting, and none of the models on this computer can look at pictures. Qwen 3.5 4B, DAJ's own model, can: download it in Settings and privacy, under More AI models.");
   const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const pdf = await openPdf(bytes.slice()); // pdf.js takes over the bytes it's given
   const unread = [];
@@ -941,17 +968,20 @@ async function attachBrowserFiles(fileList) {
     if (!types.text.includes(extOf(f.name))) $("sendNote").textContent = `Reading ${f.name}…`;
     try {
       const { scanNote, ...r } = await readPickedFile(f);
-      state.attachments.push({ name: f.name, ...r, excerpt: false });
+      const attached = { name: f.name, ...r, excerpt: false };
+      state.attachments.push(attached);
       if (scanNote) scanNotes.push(scanNote);
-      read.push(f);
+      read.push({ file: f, attached, scan: !!scanNote });
     } catch (e) {
       skipped.push(`${f.name} (${e.message})`);
     }
   }
-  const kept = await keepInClass(read);
+  const inClass = !!state.course && !state.course.startsWith("@");
+  const kept = await keepInClass(read.map((r) => r.file));
   state.fileWarning = [skipped.length && `Not attached: ${skipped.join(" ")}`, ...scanNotes, kept].filter(Boolean).join(" ");
   $("fileInput").value = "";
   renderAttachments();
+  if (!inClass) window.dajKeep.offer(read); // which class is it from? You decide, see keep.js
 }
 function renderAttachments() {
   $("attachList").innerHTML = state.attachments.map((f, i) => `
@@ -994,7 +1024,7 @@ async function previewRequest() {
   let t = targets();
   if (t[0] === AUTO) t = [(await autoPick($("input").value.trim())).model].filter(Boolean);
   const model = t[0] || "(no model selected)";
-  const history = [...(state.current ? state.current.messages : []), { role: "user", content: $("input").value.trim() || "(your message)", files: state.attachments }];
+  const history = [...(state.current ? state.current.messages : []), { role: "user", content: $("input").value.trim() || "(your message)", files: state.attachments, nextStep: state.nextStep && !window.dajMake.wants($("input").value.trim()) }];
   const far = onlineProvider(state.online);
   $("requestHint").textContent = far ? `This goes to ${far.name} over the internet, with your key.` : `POST ${state.status.serverUrl || "(no local server)"}/v1/chat/completions for ${t.length > 1 ? t.join(", ") + " (one request each)" : model}. Nothing else is sent anywhere.`;
   $("requestText").textContent = JSON.stringify({ model: far ? model.split(":").slice(2).join(":") : model, messages: wireFor(model, history), stream: true }, (key, value) => (key === "url" && String(value).startsWith("data:") ? `(a picture, ${Math.round(value.length / 1365)} KB)` : value), 2);
@@ -1014,7 +1044,7 @@ async function loadFiles(rel = ".") {
       parts.map((p, i) => ` / <button data-dir="${esc(parts.slice(0, i + 1).join("/"))}">${esc(p)}</button>`).join("");
     $("fileList").innerHTML = r.entries.length
       ? r.entries.map((e) => `<li><button class="${e.dir || e.readable || e.picture ? "" : "unreadable"}" data-${e.dir ? "dir" : "file"}="${esc(e.path)}" ${e.picture ? "data-picture" : ""} title="${e.dir ? "Open folder" : e.readable || e.picture ? "Preview" : "DAJ can't read this file type"}">
-          <span>${e.dir ? "📁" : e.picture && !e.readable ? "🖼️" : "📄"} ${esc(e.name)}</span><span class="sz">${e.dir ? "" : fmtSize(e.size)}</span></button></li>`).join("")
+          <span>${e.dir ? "📁" : e.picture && !e.readable ? "🖼" : "📄"} ${esc(e.name)}</span><span class="sz">${e.dir ? "" : fmtSize(e.size)}</span></button></li>`).join("")
       : `<li class="none">This folder is empty.</li>`;
   } catch (e) {
     $("fileList").innerHTML = `<li class="none">${esc(e.message)}</li>`;
@@ -1160,6 +1190,11 @@ function bind() {
     localStorage.setItem("daj.classFiles", state.classFiles ? "on" : "off");
     renderNote();
   });
+  $("nextBtn").addEventListener("click", () => {
+    state.nextStep = !state.nextStep;
+    localStorage.setItem("daj.nextStep", state.nextStep ? "on" : "off");
+    renderNote();
+  });
   $("fileInput").addEventListener("change", (e) => attachBrowserFiles(e.target.files));
   $("previewBtn").addEventListener("click", previewRequest);
   $("requestClose").addEventListener("click", () => $("requestDialog").close());
@@ -1221,7 +1256,7 @@ function bind() {
     const ed = e.target.closest("[data-edit]")?.dataset.edit;
     const rm = e.target.closest("[data-remove]")?.dataset.remove;
     if (ed !== undefined) openEditor(Number(ed));
-    if (rm !== undefined) { state.attachments.splice(Number(rm), 1); renderAttachments(); }
+    if (rm !== undefined) { window.dajKeep.drop(state.attachments.splice(Number(rm), 1)[0]); renderAttachments(); }
   });
   $("editCancel").addEventListener("click", () => $("editDialog").close());
   $("editSave").addEventListener("click", () => {

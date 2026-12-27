@@ -5,6 +5,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 const { createUpdater, compare } = require("../updater");
 
 const ENGINES = "electron-1 llama-1";
@@ -65,6 +66,31 @@ test("a newer version is downloaded, checked, unpacked, and put in when DAJ clos
   assert.match(script, /Rename-Item[\s\S]*app-next[\s\S]*Start-Process 'DAJ.exe'/);
   assert.equal(updater.install(), false, "it only goes in once");
 });
+
+test("on Windows the old version stays when the new one can't be moved in", { skip: process.platform !== "win32" }, async (t) => {
+  const { appDir, updater, spawned } = setup(t, github());
+  await updater.check();
+  updater.install();
+  const swap = () => {
+    spawnSync("powershell.exe", ["-NoProfile", "-EncodedCommand", spawned[0][1].join(" ").split("-EncodedCommand ")[1]]);
+    return JSON.parse(fs.readFileSync(path.join(appDir, "package.json"))).version;
+  };
+  const held = fs.openSync(path.join(`${appDir}-next`, "package.json"), "r"); // stands in for a virus scanner
+  try { assert.equal(swap(), "0.2.4"); } finally { fs.closeSync(held); }
+  assert.equal(swap(), "0.3.0", "once the file is free, the new version goes in");
+});
+
+for (const [refused, then] of [[99, "is kept"], [3, "comes back"]]) {
+  test(`when Windows refuses to move the new version in and the old one back ${refused} times, the old one ${then}`, { skip: process.platform !== "win32" }, async (t) => {
+    const { appDir, updater, spawned } = setup(t, github());
+    await updater.check();
+    updater.install();
+    const script = Buffer.from(spawned[0][1].join(" ").split("-EncodedCommand ")[1], "base64").toString("utf16le");
+    const windows = `$n = ${refused}; function Start-Sleep {}; function Rename-Item { if ($args[0] -like '*-next' -or ($args[0] -like '*-old' -and $global:n-- -gt 0)) { if ($args -contains 'Stop') { throw 'held' }; return }; Microsoft.PowerShell.Management\\Rename-Item $args[0] $args[1] }; `;
+    spawnSync("powershell.exe", ["-NoProfile", "-EncodedCommand", Buffer.from(windows + script, "utf16le").toString("base64")]);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(refused > 30 ? `${appDir}-old` : appDir, "package.json"))).version, "0.2.4");
+  });
+}
 
 test("nothing happens when DAJ is up to date", async (t) => {
   const gh = github({ version: "0.2.4" });
@@ -145,4 +171,23 @@ test("Linux runs the updated copy only when it's newer and made for the same eng
   assert.equal(pickCode(builtIn, make("same", { version: "0.2.11", dajEngines: ENGINES })), builtIn);
   assert.equal(pickCode(builtIn, make("engines", { version: "0.3.0", dajEngines: "electron-2 llama-1" })), builtIn, "made for other AI programs");
   assert.equal(pickCode(builtIn, make("half", { version: "0.3.0", dajEngines: ENGINES }, false)), builtIn, "a half-unpacked copy is ignored");
+});
+
+test("every file DAJ needs is on the list of all three installers", () => {
+  const root = path.join(__dirname, "..");
+  const files = fs.readdirSync(root).filter((f) => /\.js(on)?$/.test(f));
+  const needed = new Set(["main.js"]); // and every file whose name is written in one that is needed
+  const folders = new Set(["public"]); // and every folder one of them loads code from, such as phone
+  for (const f of needed) {
+    const text = fs.readFileSync(path.join(root, f), "utf8");
+    for (const [, folder] of text.matchAll(/require\("\.\/([\w-]+)\//g)) folders.add(folder);
+    const words = new Set(text.match(/[\w-]+(\.js(on)?)?(?=["'`])/g));
+    for (const file of files) if (words.has(file) || words.has(file.replace(/\.js$/, ""))) needed.add(file);
+  }
+  assert.ok(needed.size > 40, "it finds DAJ's files");
+  for (const script of ["build-windows.ps1", "build-mac.sh", "build-linux.sh"]) {
+    const line = fs.readFileSync(path.join(root, "tools", script), "utf8").split("\n").find((l) => /^for(each)? .*server\.js/.test(l)), list = line.match(/[\w-]+\.js(on)?/g);
+    assert.deepEqual([...folders].filter((d) => !new RegExp(`[ '"]${d}['";) ]`).test(line)), [], `${script} misses a folder, so an installed DAJ would not start`);
+    assert.deepEqual([...needed].filter((f) => !list.includes(f)), [], `${script} misses files, so an installed DAJ would not start`);
+  }
 });

@@ -27,10 +27,11 @@
       .replace(/\^([0-9n+-])/g, (all, c) => UP[c]).replace(/_([0-9])/g, (all, c) => DOWN[c]).replace(/[{}]/g, "").replace(/\\([%$#_& ])/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
   }
   /** Between dollar signs: a formula such as x, f(x) or V_{in}, or just prices? */
+  const NUMBER = /^[-+]?\d(?:[\d.,]*\d)?$/; // $0.707$ is a number, not a price
   const isMath = (t) => /[\\^_={}]|^[a-zA-Z]$/.test(t) || (/^[a-zA-Z(]/.test(t) && /[()+\-*/|<>!]/.test(t) && !/[a-zA-Z]{3}/.test(t));
   /** Replace the LaTeX in a piece of text. Dollar signs used for money are left alone. */
   const plainMath = (text) => text.replace(/\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$/g, (all, a, b) => formula(a ?? b)).replace(/\\\((.+?)\\\)/g, (all, a) => formula(a))
-    .replace(/\$(?!\s)([^$\n]{1,300}?)(?<!\s)\$(?!\d)/g, (all, a) => (isMath(a) ? formula(a) : all))
+    .replace(/\$(?!\s)([^$\n]{1,300}?)(?<!\s)\$(?!\d)/g, (all, a) => (NUMBER.test(a) ? a : isMath(a) ? formula(a) : all))
     .replace(/\\(?:frac|sqrt|text|mathrm)\s*\{[^\n]*/g, (all) => formula(all));
 
   // Formulas kept as LaTeX, for a page that can typeset them (see mathHtml). Each one holds its place in the text as a private character pair.
@@ -40,20 +41,20 @@
     return text.replace(/[\uE010\uE011]/g, "")
       .replace(/\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$/g, (all, a, b) => hold(a ?? b, all, true))
       .replace(/\\\((.+?)\\\)/g, (all, a) => hold(a, all, false))
-      .replace(/(?<!\\)\$(?!\s)([^$\n]{1,300}?)(?<!\s)\$(?!\d)/g, (all, a) => (isMath(a) || /^[a-zA-Z]\w?$/.test(a) ? hold(a, all, false) : all));
+      .replace(/(?<!\\)\$(?!\s)([^$\n]{1,300}?)(?<!\s)\$(?!\d)/g, (all, a) => (NUMBER.test(a) ? a : isMath(a) || /^[a-zA-Z]\w?$/.test(a) ? hold(a, all, false) : all));
   }
 
   /** **bold**, *italic*, `code` and [links](https://…) in one line, as [{ text, bold, italic, code, href }]. */
   function inline(text) {
     const runs = [];
-    const re = /`([^`\n]+)`|\*\*([\s\S]+?)\*\*|(?<![\w*])\*([^*\s](?:[^*\n]*[^*\s])?)\*(?![\w*])|\[([^\]\n]{1,200})\]\((https:\/\/[^\s()<>"']{1,500})\)/g;
+    const re = /`([^`\n]+)`|\*\*([\s\S]+?)\*\*|(?<![\w*])\*([^*\s](?:[^*\n]*[^*\s])?)\*(?![\w*])|\[([^\]\n]{1,200})\]\((https:\/\/[^\s()<>"']{1,500}|[a-z][a-z0-9+.-]{1,20}:[^\s()<>"']{1,500})\)/g;
     let at = 0;
     for (const m of text.matchAll(re)) {
       if (m.index > at) runs.push({ text: text.slice(at, m.index) });
       if (m[1] !== undefined) runs.push({ text: m[1], code: true });
       else if (m[2] !== undefined) runs.push(...inline(m[2]).map((r) => ({ ...r, bold: true })));
       else if (m[3] !== undefined) runs.push({ text: m[3], italic: true });
-      else runs.push({ text: m[4], href: m[5] });
+      else runs.push(m[5].startsWith("https://") ? { text: m[4], href: m[5] } : { text: m[4] }); // small models make up file links, which lead nowhere
       at = m.index + m[0].length;
     }
     if (at < text.length) runs.push({ text: text.slice(at) });
@@ -122,9 +123,10 @@
   const plain = (runs) => runs.map((r) => r.text).join("");
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  let mathAs = "html"; // or "mathml", which phones draw by themselves, without KaTeX's fonts
   const runHtml = (runs) => runs.map((r) => {
     if (r.math && root.katex) { // typeset it; anything KaTeX can't read is shown as plain text instead
-      try { return root.katex.renderToString(r.math, { displayMode: !!r.display, throwOnError: true, trust: false, strict: "ignore", maxExpand: 200, output: "html" }); } catch { /* below */ }
+      try { return root.katex.renderToString(r.math, { displayMode: !!r.display, throwOnError: true, trust: false, strict: "ignore", maxExpand: 200, output: mathAs }); } catch { /* below */ }
     }
     let h = esc(r.text).replace(/\n/g, "<br>");
     if (r.code) h = `<code>${h}</code>`;
@@ -154,7 +156,7 @@
     if (b.type === "table") return `<div class="table-wrap"><table><thead><tr>${b.rows[0].map((c) => `<th>${runHtml(c)}</th>`).join("")}</tr></thead><tbody>${b.rows.slice(1).map((r) => `<tr>${r.map((c) => `<td>${runHtml(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
     return `<p>${runHtml(b.runs)}</p>`;
   }).join("");
-  const toHtml = (text, options) => blocksHtml(parse(text, options));
+  const toHtml = (text, options) => { mathAs = options?.mathml ? "mathml" : "html"; try { return blocksHtml(parse(text, options)); } finally { mathAs = "html"; } };
 
   // What a code block's name says about the file it belongs in.
   const LANGS = {

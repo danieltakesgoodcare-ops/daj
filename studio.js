@@ -1,4 +1,4 @@
-// The Studio: turns a class's files into flashcards, a quiz, a mind map, slides, an infographic, a data table, a report or a narrated video,
+// The Studio: turns a class's files into flashcards, a quiz, a mind map, a diagram, slides, an infographic, a data table, a report or a narrated video,
 // like NotebookLM's toolbar but on this computer. The local AI fills in a fixed form (a JSON schema), so the page can always draw it.
 "use strict";
 const fsp = require("fs/promises");
@@ -49,6 +49,12 @@ const KINDS = {
     label: "Mind map",
     ask: (n) => `Make a mind map. The title is the main subject. Give it ${[4, 5, 7][n]} branches, each with ${[2, 3, 4][n]} or more points, and add details under a point where the files have them. Labels are 1 to 6 words. "note" is one sentence that explains the branch or point.`,
     form: (n) => form({ title: text("the main subject", 60), branches: list(form({ label: text("1 to 6 words", 60), note: text("one sentence", 220), items: list(form({ label: text("1 to 6 words", 60), note: text("one sentence", 220), details: list(text("1 to 8 words", 70), 0, 4) }), 2, [3, 5, 6][n]) }), 3, [4, 6, 8][n]) }),
+  },
+  // One column of steps. A test after a step goes on for yes, and jumps to a numbered step for no.
+  diagram: {
+    label: "Diagram",
+    ask: (n) => `Make a diagram of how something in the files happens, in order: a process, a method for solving a problem, a signal's path, or a history. Choose the one the files explain best. Use about ${[4, 7, 11][n]} steps. "label" is the step in 2 to 8 words. "note" is one sentence that explains it. "when" is the date, week or time the files give for that step, copied exactly, or empty. Most steps have none, so never make one up. "test" is for a step whose result has to be checked before going on: a yes-or-no question where yes means it went well, such as "Is the reading close to the calculated value?". Then "no" is the number of the step to go back or skip to when the answer is no, counting from 1. Add a test wherever the files say what to do if something is wrong or different. For every other step, "test" is empty and "no" is 0.`,
+    form: (n) => form({ title: text("what the diagram shows", 70), steps: list(form({ label: text("2 to 8 words", 80), note: text("one sentence", 220), when: text("copied from the files, or empty", 30), test: text("a question where yes means it went well, or empty", 110), no: { type: "integer" } }), 3, [5, 9, 14][n]) }),
   },
   // Short notes that point at each other, like a second brain. They save as plain .md files with [[links]], which Obsidian opens too.
   wiki: {
@@ -138,6 +144,20 @@ function tidy(kind, d, shuffle = Math.random) {
     const branches = all(d.branches, (b) => clean(b?.label) && { label: clean(b.label, 80), note: clean(b.note, 300), items: all(b.items, (i) => clean(i?.label) && { label: clean(i.label, 80), note: clean(i.note, 300), details: all(i.details, (x) => clean(x, 90)) }) });
     return title && branches.length ? { title, branches } : null;
   }
+  if (kind === "diagram") {
+    const raw = (Array.isArray(d.steps) ? d.steps : []).map((x) => ({ label: clean(x?.label, 100).replace(/^(step\s*)?\d+[.):]\s+/i, ""), note: clean(x?.note, 300), when: clean(x?.when, 40).replace(/^(none|n\/a|empty|null|-+)\.?$/i, ""), test: clean(x?.test, 130), to: Number(x?.no) - 1 }));
+    const steps = [];
+    const first = new Map(); // each of the AI's steps, and where it starts here
+    raw.forEach((x, i) => {
+      if (!x.label) return;
+      first.set(i, steps.push({ label: x.label, note: x.note, when: x.when, no: 0 }));
+      // A test needs a real question, and a "no" that leads somewhere other than the next step. Small AIs also ask some backwards
+      // ("Do they differ by more than 10%?"), which would send you the wrong way, so those are left out.
+      if (/\?$/.test(x.test) && !/\b(differ|differs|wrong|incorrect|fails?|failed|exceeds?)\b/i.test(x.test) && raw[x.to]?.label && x.to !== i + 1 && !steps.some((s) => s.label === x.test)) steps.push({ label: x.test, note: "", when: "", to: x.to });
+    });
+    for (const x of steps) if (x.to !== undefined) { x.no = first.get(x.to); delete x.to; }
+    return title && first.size > 1 ? { title, steps } : null;
+  }
   if (kind === "wiki") {
     const seen = new Set();
     const notes = all(d.notes, (n) => { const t = clean(n?.title, 80).replace(/[[\]|#^]/g, " ").trim(); const text = clean(n?.note, 1200).replace(/\[\[([^\]|]*)(?:\|[^\]]*)?\]\]/g, "$1"); if (!t || !text || seen.has(t.toLowerCase())) return null; seen.add(t.toLowerCase()); return { title: t, text, wants: all(n.links, (l) => clean(l, 80).toLowerCase()), file: Number(n.file) || 0 }; });
@@ -222,6 +242,7 @@ function asMarkdown(item) {
     return `${top}${d.questions.map((q, i) => `**${i + 1}. ${q.question}** (${q.worth} point${q.worth === 1 ? "" : "s"})${q.type === "choice" ? `\n\n${q.choices.map((c, n) => `- ${"ABCD"[n]}. ${c}`).join("\n")}` : ""}`).join("\n\n")}\n\n## Answer key\n\n${d.questions.map((q, i) => `${i + 1}. ${key(q)}`).join("\n")}`;
   }
   if (item.kind === "mindmap") return top + d.branches.map((b) => `## ${b.label}\n\n${b.note ? `${b.note}\n\n` : ""}${b.items.map((i) => `- **${i.label}**${i.note ? `: ${i.note}` : ""}${i.details.map((x) => `\n    - ${x}`).join("")}`).join("\n")}`).join("\n\n");
+  if (item.kind === "diagram") return top + d.steps.map((x, i) => `${i + 1}. **${x.label}**${x.when ? ` (${x.when})` : ""}${x.note ? `: ${x.note}` : ""}${x.no ? ` Yes: ${i + 1 < d.steps.length ? `go to step ${i + 2}` : "done"}. No: go to step ${x.no}.` : ""}`).join("\n");
   if (item.kind === "wiki") return top + d.notes.map((n) => `## ${n.title}\n\n${n.text}${n.links.length ? `\n\nSee also: ${n.links.join(", ")}` : ""}`).join("\n\n");
   if (item.kind === "slides" || item.kind === "video") return top + d.slides.map((s) => `## ${s.title}\n\n${s.bullets.map((b) => `- ${b}`).join("\n")}${s.notes ? `\n\nNotes: ${s.notes.replace(/\s*\n\s*/g, " ")}` : ""}`).join("\n\n");
   if (item.kind === "infographic") return `${top}${d.subtitle}\n\n${d.stats.map((s) => `- **${s.value}** ${s.label}`).join("\n")}\n\n${d.sections.map((s) => `## ${s.heading}\n\n${s.text}`).join("\n\n")}\n\n> ${d.takeaway}`;
@@ -304,6 +325,8 @@ function createStudio({ dir, ask, context }) {
         if (k.form) { try { value = JSON.parse(answer); } catch { value = null; } } // cut short: try once more
         data = tidy(kind, value);
       }
+      // Small AIs make up dates to fill the space, so a diagram only keeps the ones the files really have.
+      if (kind === "diagram" && data) for (const step of data.steps) if (!files.toLowerCase().includes(step.when.toLowerCase())) step.when = "";
       if (!data) throw bad("The AI's answer couldn't be used. Try again, or pick a shorter size or another model.", 502);
       const heading = kind === "report" ? /^\s*#\s+(.+)$/m.exec(data.text)?.[1] : data.title;
       const title = clean((heading || "").replace(/[*_`#]/g, ""), 100) || topic || (kind === "report" ? (REPORTS[style] || REPORTS.briefing)[0] : k.label);

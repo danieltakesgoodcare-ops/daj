@@ -2,6 +2,11 @@
 
 The newest version is on the [Releases page](https://github.com/danieltakesgoodcare-ops/daj/releases/latest).
 
+**New in 0.4.1**
+- **DAJ opens on Today** once you have classes, even when the intro plays every time. Before, the intro always ended on Organize files.
+- **A long class list is easier to use:** the whole left side scrolls together, instead of your classes sharing a small box.
+- **Safer saving:** closing DAJ in the middle of a save can't leave a half-written chat, Google sign-in or upload record any more.
+
 **New in 0.4.0**
 - **🏠 Today:** DAJ opens on what's worth doing now, and why: what's due, tests coming up, flashcards, weak spots and your next class. One press starts it.
 - **🧑‍🏫 Work it out with me:** type, paste or photograph a problem and press the button under the message box. DAJ splits it into small steps and you do each one. Ask for a nudge, a hint or the step itself.

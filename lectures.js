@@ -203,14 +203,16 @@ function createLectures({ dir, getConfig, speech = null }) {
     return out.sort((a, b) => b.startedAt - a.startedAt);
   }
 
-  async function start() {
+  /** startedAt: when a recording made elsewhere (DAJ's phone page) began, so it gets that day's name. */
+  async function start({ startedAt } = {}) {
+    const began = Number.isSafeInteger(startedAt) && startedAt > Date.now() - 366 * 86400000 && startedAt < Date.now() + 86400000 ? startedAt : Date.now();
     await fsp.mkdir(dir, { recursive: true });
     const disk = await fsp.statfs(dir);
     if (disk.bavail * disk.bsize < MIN_FREE) throw fail("There isn't enough free space to record. Free up at least 500 MB first.");
     const id = crypto.randomUUID();
     await fsp.mkdir(folder(id));
     await fsp.writeFile(working(id), wavHeader(0), { flag: "wx" });
-    return store({ id, startedAt: Date.now(), state: "recording", seconds: 0 });
+    return store({ id, startedAt: began, state: "recording", seconds: 0 });
   }
 
   /** Write one piece at its place in the recording. Sending the same piece twice is harmless. */

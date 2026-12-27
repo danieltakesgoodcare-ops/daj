@@ -131,7 +131,7 @@ function createScans({ dir }) {
       const done = await page(hash, number);
       if (done) return { text: done.text, model: done.model, saved: true };
       if (typeof image !== "string" || image.length > 8e6 || !IMAGE.test(image)) throw bad("DAJ couldn't prepare a picture of this page.");
-      if (!model) throw bad("None of the models on this computer can look at pictures, so DAJ can't read scans yet. Qwen 3.5 4B, DAJ's own model, can: double-click Get the AI model in the DAJ folder, then open DAJ again.");
+      if (!model) throw bad("None of the models on this computer can look at pictures, so DAJ can't read scans yet. Qwen 3.5 4B, DAJ's own model, can: download it in Settings and privacy, under More AI models.");
       const out = cleanPage(await ask(readRequest(image), model));
       await save(hash, number, total, out, model);
       return { text: out, model, saved: false };

@@ -19,7 +19,7 @@
 
   function html(m, mi) {
     const t = m.tutor;
-    const head = `<div class="answer-head"><span>🧑‍🏫 Work it out with me${t.title ? ` · <b>${esc(t.title)}</b>` : ""}</span>${t.steps ? `<span>${t.work.filter((w) => w.done).length} of ${t.steps.length} steps</span>` : ""}</div>`;
+    const head = `<div class="answer-head"><span>🎓 Work it out with me${t.title ? ` · <b>${esc(t.title)}</b>` : ""}</span>${t.steps ? `<span>${t.work.filter((w) => w.done).length} of ${t.steps.length} steps</span>` : ""}</div>`;
     if (t.state === "making") return `<div class="msg"><div class="answer tutor">${head}<p class="tutor-wait" role="status"><i></i>${esc(t.note || "Reading the problem…")}</p></div></div>`;
     if (t.state !== "ready") return `<div class="msg"><div class="answer error">${head}<div class="answer-body">${esc(t.error || "It stopped before the steps were ready.")}</div><button type="button" class="btn btn-outline sm" data-tutor="${mi}:retry">Try again</button></div></div>`;
     const now = at(t);
@@ -32,7 +32,7 @@
         ${w.tries.map((x) => `<div class="tutor-try ${x.verdict}"><p>${esc(x.text)}</p><p>${x.verdict === "right" ? "✓" : x.verdict === "close" ? "◐" : "✗"} ${line(x.say)}</p></div>`).join("")}
         ${helps.slice(0, w.help).map(([k, l]) => `<p class="tutor-help"><b>${l}</b> ${line(s[k])}</p>`).join("")}
         <div class="tutor-write"><textarea rows="1" id="tutorBox" data-tutor-box="${mi}" placeholder="${s.value !== undefined ? "Your number, with its unit" : "Your answer for this step"}" aria-label="Your answer for this step" ${checking === m ? "disabled" : ""}>${esc(t.draft || "")}</textarea><button type="button" class="btn btn-primary" data-tutor="${mi}:check" ${checking === m ? "disabled" : ""}>${checking === m ? "Checking…" : "Check"}</button></div>
-        <div class="study-buttons">${w.help < helps.length ? `<button type="button" class="btn btn-outline sm" data-tutor="${mi}:help">${w.help ? "A bigger hint" : "Give me a nudge"}</button>` : ""}<button type="button" class="btn btn-ghost sm" data-tutor="${mi}:show">Show me this step</button></div>${t.warn ? `<p class="hint" role="alert">⚠️ ${esc(t.warn)}</p>` : ""}</li>`;
+        <div class="study-buttons">${w.help < helps.length ? `<button type="button" class="btn btn-outline sm" data-tutor="${mi}:help">${w.help ? "A bigger hint" : "Give me a nudge"}</button>` : ""}<button type="button" class="btn btn-ghost sm" data-tutor="${mi}:show">Show me this step</button></div>${t.warn ? `<p class="hint" role="alert">⚠ ${esc(t.warn)}</p>` : ""}</li>`;
     }).join("");
     const mine = t.work.filter((w) => w.done === "you").length;
     return `<div class="msg"><div class="answer tutor">${head}<div class="tutor-bar">${t.work.map((w, i) => `<i class="${w.done || (i === now ? "now" : "")}"></i>`).join("")}</div><ol class="tutor-steps">${steps}</ol>

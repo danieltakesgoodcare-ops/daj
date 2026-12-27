@@ -12,7 +12,7 @@ window.dajExam = (box, d, item, { note, ask, model, restart, setKeys }) => {
   let timer = null;
   const spent = () => Math.round(run.spent + (Date.now() - run.began) / 1000);
   let saving = 0;
-  const send = () => api("/api/exam/draft", { method: "POST", body: JSON.stringify({ id: item.id, draft: item.draft }) }).catch((e) => note(`⚠️ Your answers aren't being saved: ${e.message}`));
+  const send = () => api("/api/exam/draft", { method: "POST", body: JSON.stringify({ id: item.id, draft: item.draft }) }).catch((e) => note(`⚠ Your answers aren't being saved: ${e.message}`));
   /** Kept with the exam in DAJ's data folder, so closing DAJ halfway loses nothing. */
   const keep = () => { item.draft = { ...run, spent: spent() }; clearTimeout(saving); saving = setTimeout(send, 600); };
   const clock = (s) => `${s < 0 ? "+" : ""}${Math.floor(Math.abs(s) / 60)}:${String(Math.abs(s) % 60).padStart(2, "0")}`;
@@ -89,7 +89,7 @@ window.dajExam = (box, d, item, { note, ask, model, restart, setKeys }) => {
       if (!alive()) return;
       run = { ...mine, began: Date.now(), spent: seconds };
       begin();
-      note(`⚠️ ${e.message} Your answers are still here.`);
+      note(`⚠ ${e.message} Your answers are still here.`);
     }
   }
   function results(first = false) {
@@ -119,7 +119,7 @@ window.dajExam = (box, d, item, { note, ask, model, restart, setKeys }) => {
     if (at("[data-pick]")) return pick(Number(at("[data-pick]").dataset.pick));
     if (at("[data-mark]")) {
       const [n, got] = at("[data-mark]").dataset.mark.split(":").map(Number);
-      try { item.attempts[item.attempts.length - 1] = await api("/api/exam/mark", { method: "POST", body: JSON.stringify({ id: item.id, n, got }) }); const y = box.scrollTop; results(); box.scrollTop = y; } catch (err) { note(`⚠️ ${err.message}`); }
+      try { item.attempts[item.attempts.length - 1] = await api("/api/exam/mark", { method: "POST", body: JSON.stringify({ id: item.id, n, got }) }); const y = box.scrollTop; results(); box.scrollTop = y; } catch (err) { note(`⚠ ${err.message}`); }
       return;
     }
     if (at("[data-explain]")) { const q = qs[at("[data-explain]").dataset.explain]; return ask(`Explain this exam question step by step: "${q.question}" ${q.type === "short" ? `A full answer has these facts: ${q.points.join("; ")}.` : `The right answer is ${q.type === "choice" ? q.choices[q.answer] : `${window.dajGrade.tidyNumber(q.value)} ${q.unit}`}. Check that it's right.`}`); }

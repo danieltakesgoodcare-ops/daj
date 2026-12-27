@@ -16,7 +16,7 @@ This is a preview. Please tell us on Discord how it goes.
 1. Open **Settings**, then **About ChromeOS**, then **Developers**.
 2. Next to **Linux development environment**, click **Set up**, then **Next**.
 3. When it asks for a disk size, choose **Custom** and pick **15 GB** or more. Click **Install**.
-4. Wait a few minutes. A black **Terminal** window opens when it's done. Leave it open for step 3.
+4. Wait a few minutes. A black **Terminal** window opens when it's done. You can close it.
 
 ## 2. Install DAJ
 
@@ -24,15 +24,10 @@ This is a preview. Please tell us on Discord how it goes.
 2. Open the **Files** app, go to **Downloads**, and double-click the file you downloaded.
 3. Click **Install**. It takes a minute or two, and the Chromebook tells you when it's done.
 
-## 3. Get the AI
+## 3. Open DAJ and get the AI
 
-1. Click in the **Terminal** window. (If you closed it, find **Terminal** in your apps and open it.)
-2. Type `daj-get-model` and press **Enter**.
-3. It downloads the AI once, about 3.3 GB. Keep the lid open until it says **The AI model is ready**. If it stops, type `daj-get-model` again and it carries on.
-
-## 4. Open DAJ
-
-Open your apps (the circle in the corner of the screen). DAJ is in the **Linux apps** folder. Right-click it and choose **Pin to shelf** to keep it handy.
+1. Open your apps (the circle in the corner of the screen). DAJ is in the **Linux apps** folder. Right-click it and choose **Pin to shelf** to keep it handy.
+2. Open DAJ and press **Download** on its first page. It gets the AI once, about 3.3 GB. Keep the lid open until the top of the page says **DAJ's AI is ready**. If it stops, press **Download** again and it carries on.
 
 ## A few things to know
 
