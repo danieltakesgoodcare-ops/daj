@@ -330,6 +330,7 @@ const DAJ_FOLDERS = /^(Examples|Study tools|Lectures)$/i; // DAJ's own, so nothi
 // newer export is never copied again. Notability has no such job, so a note you changed is saved beside the old one.
 const NOTE_APPS = [
   { key: "squid", name: "Squid", shelf: /^(my )?squid notes$/i, from: /^squid( notes)?$/i, filed: true },
+  { key: "strike", name: "Strike Notes", shelf: /^(my )?strike notes$/i, from: /^strike notes$/i, filed: true },
   { key: "notability", name: "Notability", shelf: /^(my )?notability( notes)?$/i, from: /^notability( notes| backups?| auto-?backups?)?$/i },
 ];
 const fromApp = (app, full) => path.dirname(full).split(path.sep).some((part) => app.from.test(part));

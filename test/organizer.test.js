@@ -360,6 +360,12 @@ test("notes exported from Squid go in the class's Squid notes folder with their 
   assert.deepEqual((await o.makePlan(weeks, items)).entries.map((e) => path.posix.dirname(e.to.split(path.sep).join("/"))), ["UNV-115/Squid Notes", "UNV-115/Week 6"], "week folders still work for the rest");
 });
 
+test("notes from Strike Notes go in the class's Strike Notes folder too", async (t) => {
+  const { root, where } = await byHand(t);
+  fs.mkdirSync(path.join(root, "out/DOE/My Strike Notes"), { recursive: true });
+  assert.deepEqual(await where([{ path: "Strike Notes/PDFs/DOE/HW 3.pdf", course: "ESG-374" }, { path: "HW 3 notes.pdf", course: "ESG-374" }]), ["DOE/My Strike Notes", "DOE"]);
+});
+
 test("a date written in the file picks the week, but the day a file was last saved doesn't", async (t) => {
   const { where } = await byHand(t);
   assert.deepEqual(await where([
