@@ -26,10 +26,20 @@ async function loadPdfjs() {
   return pdfjs;
 }
 
-async function readPdf(bytes, { maxPages, maxChars }) {
+/** A big PDF, read from the disk only where pdf.js asks for it, so 5 GB doesn't have to fit in memory. */
+function fromDisk(lib, file) {
+  const fs = require("fs"), fd = fs.openSync(file, "r"), { size } = fs.fstatSync(fd);
+  const piece = (from, to) => { const b = Buffer.alloc(Math.min(to, size) - from); fs.readSync(fd, b, 0, b.length, from); return new Uint8Array(b.buffer, b.byteOffset, b.length).slice(); };
+  const range = new lib.PDFDataRangeTransport(size, piece(0, 65536));
+  range.requestDataRange = (from, to) => setImmediate(() => { try { range.onDataRange(from, piece(from, to)); } catch {} });
+  return { source: { range, rangeChunkSize: 1024 * 1024, disableAutoFetch: true, disableStream: true }, close: () => fs.closeSync(fd) };
+}
+
+async function readPdf(bytes, { file, maxPages, maxChars }) {
   const lib = await loadPdfjs();
+  const disk = file ? fromDisk(lib, file) : null;
   const task = lib.getDocument({
-    data: new Uint8Array(bytes), verbosity: 0, isEvalSupported: false, disableFontFace: true, useSystemFonts: false,
+    ...(disk ? disk.source : { data: new Uint8Array(bytes) }), verbosity: 0, isEvalSupported: false, disableFontFace: true, useSystemFonts: false,
     cMapUrl: VENDOR.replaceAll("\\", "/") + "/cmaps/", cMapPacked: true,
   });
   try {
@@ -48,6 +58,7 @@ async function readPdf(bytes, { maxPages, maxChars }) {
     throw friendly("This PDF is damaged or isn't a real PDF.");
   } finally {
     await task.destroy();
+    disk?.close();
   }
 }
 
@@ -185,9 +196,9 @@ const READERS = {
   ".zip": readMplabZip, ".mc3": readMc3, ".hex": readHex,
 };
 
-parentPort.on("message", async ({ id, bytes, ext, maxPages, maxChars }) => {
+parentPort.on("message", async ({ id, bytes, file, ext, maxPages, maxChars }) => {
   try {
-    const r = ext === ".pdf" ? await readPdf(bytes, { maxPages, maxChars }) : READERS[ext](bytes);
+    const r = ext === ".pdf" ? await readPdf(bytes, { file, maxPages, maxChars }) : READERS[ext](file ? require("fs").readFileSync(file) : bytes);
     const text = r.text.replace(/\0/g, "").replace(/[^\S\n]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
     parentPort.postMessage({ id, circuit: r.circuit, text: text.slice(0, maxChars), totalChars: text.length, truncated: r.more || text.length > maxChars });
   } catch (err) {

@@ -246,7 +246,13 @@ async function openPdf(bytes) {
   const base = `${location.origin}/vendor/pdfjs/`;
   const pdfjs = await import(`${base}pdf.min.mjs`);
   pdfjs.GlobalWorkerOptions.workerSrc = `${base}pdf.worker.min.mjs`;
-  const task = pdfjs.getDocument({ data: bytes, verbosity: 0, isEvalSupported: false, wasmUrl: `${base}wasm/`, cMapUrl: `${base}cmaps/`, cMapPacked: true });
+  let source = { data: bytes };
+  if (bytes instanceof Blob) { // a big file: only the pieces pdf.js asks for are read
+    const range = new pdfjs.PDFDataRangeTransport(bytes.size, new Uint8Array(await bytes.slice(0, 65536).arrayBuffer()));
+    range.requestDataRange = (from, to) => bytes.slice(from, to).arrayBuffer().then((b) => range.onDataRange(from, new Uint8Array(b)));
+    source = { range, rangeChunkSize: 1024 * 1024, disableAutoFetch: true, disableStream: true };
+  }
+  const task = pdfjs.getDocument({ ...source, verbosity: 0, isEvalSupported: false, wasmUrl: `${base}wasm/`, cMapUrl: `${base}cmaps/`, cMapPacked: true });
   return {
     pages: async () => (await task.promise).numPages,
     /** Every bit of text on a page, in the order DAJ reads them. */
@@ -887,11 +893,11 @@ async function readPickedFile(f, say = (text) => { $("sendNote").textContent = t
     // A scan that was only partly read before, such as when DAJ was closed, is finished now.
     return read().then((x) => (x.left ? Promise.reject(Object.assign(new Error("partly read"), { scanned: true })) : x)).catch(async (e) => {
       if (!e.scanned) throw e;
-      return readScan(new Uint8Array(await f.arrayBuffer()), f.name, read, say);
+      return readScan(f.size > BIG ? f : new Uint8Array(await f.arrayBuffer()), f.name, read, say);
     });
   }
   if (!types.text.includes(ext)) throw new Error(`DAJ can't read ${ext || "this kind of"} files. It reads documents, slides, spreadsheets, code, pictures, and engineering files such as Multisim, SolidWorks, MATLAB and MPLAB X.`);
-  const full = await f.text();
+  const full = await f.slice(0, BIG).text();
   return { text: full.slice(0, MAX_FILE_CHARS), truncated: full.length > MAX_FILE_CHARS, totalChars: full.length };
 }
 /**
@@ -900,11 +906,18 @@ async function readPickedFile(f, say = (text) => { $("sendNote").textContent = t
  * Returns the file's text with `scanNote`, a line for the user about pages that couldn't be read.
  */
 const SCAN_PAGES = 20;
+const BIG = 50 * 1024 * 1024; // the same line as in reader.js
+/** What a scan is known by: all of its bytes, or for a big file its size, start and end (reader.js, bigPrint). */
+async function printOf(file) {
+  if (!(file instanceof Blob)) return file;
+  const part = 4 * 1024 * 1024;
+  return new Blob([`big|${file.size}|`, file.slice(0, part), file.slice(file.size - part)]).arrayBuffer();
+}
 async function readScan(bytes, name, again, say = (text) => { $("sendNote").textContent = text; }) {
   const vision = await api("/api/vision").catch(() => ({}));
   if (!vision.model) throw new Error("It's a scan, a photo, or handwriting, and none of the models on this computer can look at pictures. Qwen 3.5 4B, DAJ's own model, can: download it in Settings and privacy, under More AI models.");
-  const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  const pdf = await openPdf(bytes.slice()); // pdf.js takes over the bytes it's given
+  const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await printOf(bytes)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const pdf = await openPdf(bytes instanceof Blob ? bytes : bytes.slice()); // pdf.js takes over the bytes it's given
   const unread = [];
   let total = 0;
   let count = 0;
@@ -1064,7 +1077,7 @@ async function previewPicture(rel, token, place, quote = "") {
   }
   const r = await fetch(address);
   if (!r.ok) throw new Error((await r.json()).error);
-  const pdf = await openPdf(new Uint8Array(await r.arrayBuffer()));
+  const pdf = await openPdf(Number(r.headers.get("content-length")) > BIG ? await r.blob() : new Uint8Array(await r.arrayBuffer()));
   const total = await pdf.pages().catch((e) => { pdf.close(); throw e; });
   if (state.previewToken !== token) return pdf.close();
   state.previewPdf = pdf;

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>DAJ library</title>
+<style>
+  :root { --bg: #0e1114; --panel: #171b1f; --line: #2a3036; --text: #f4f1ea; --soft: #a9b1b9; --accent: #5fb3aa; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  header b { font-size: 20px; margin-right: 6px; }
+  form { flex: 1 1 280px; display: flex; gap: 8px; }
+  input { flex: 1; min-width: 0; font: inherit; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+  button, .btn { font: inherit; min-height: 44px; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
+  .go { background: var(--accent); border-color: var(--accent); color: #0e1114; font-weight: 600; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 18px 16px 80px; }
+  h1 { font-size: 24px; margin: 6px 0 2px; } h2 { font-size: 17px; margin: 22px 0 8px; }
+  .soft { color: var(--soft); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+  .grid button { text-align: left; padding: 14px 16px; } .grid b { display: block; font-size: 18px; }
+  ul { list-style: none; margin: 0; padding: 0; } li button { width: 100%; text-align: left; margin-bottom: 8px; }
+  .tag { display: inline-block; font-size: 13px; color: var(--accent); border: 1px solid var(--line); border-radius: 99px; padding: 0 9px; margin-right: 6px; }
+  mark { background: #4a4320; color: inherit; border-radius: 3px; }
+  .bit { display: block; color: var(--soft); font-size: 14px; margin-top: 4px; }
+  #view { user-select: none; } #view canvas, #view img { display: block; width: 100%; height: auto; margin: 0 0 12px; border-radius: 6px; background: #fff; } #view pre { white-space: pre-wrap; font: 15px/1.6 ui-monospace, Consolas, monospace; background: var(--panel); padding: 16px; border-radius: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+  [hidden] { display: none !important; }
+  @media print { body { display: none; } }
+</style>
+</head>
+<body>
+<header><b>DAJ library</b><form id="ask"><input id="q" type="search" placeholder="What are you stuck on? Such as: eigenvectors of a 2x2 matrix" aria-label="Search"><button class="go">Search</button></form></header>
+<main>
+  <section id="home"><h1>Pick your course</h1><p class="soft">Notes and work from students who shared them, with no names. Check them against your own class: they can have mistakes.</p><div id="packs" class="grid"></div></section>
+  <section id="list" hidden><div class="row"><button data-home>← All courses</button></div><h1 id="listTitle"></h1><p id="listNote" class="soft"></p><ul id="files"></ul></section>
+  <section id="open" hidden><div class="row"><button id="back">← Back</button><button id="report">Report this file</button></div><h1 id="openTitle"></h1><p id="openNote" class="soft"></p><div id="view"></div></section>
+  <p id="say" class="soft" role="status"></p>
+</main>
+<script type="module">
+const $ = (id) => document.getElementById(id), esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const say = (t = "") => { $("say").textContent = t; };
+let code = ""; // kept only in this tab, so a library computer forgets it
+async function call(p, method = "GET", raw = false) {
+  if (!code) code = sessionStorage.getItem("code") || (await fetch("join", { method: "POST" }).then((r) => r.json())).code;
+  sessionStorage.setItem("code", code);
+  const r = await fetch(p, { method, headers: { Authorization: `Bearer ${code}` } });
+  if (r.status === 401) { sessionStorage.removeItem("code"); code = ""; }
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "The library isn't answering. Try again in a minute.");
+  return raw ? r : r.json();
+}
+const show = (id) => { for (const x of ["home", "list", "open"]) $(x).hidden = x !== id; scrollTo(0, 0); say(); };
+const KIND = { work: "A student's work", slides: "Class slides", notes: "Notes", studio: "Study guide (AI)" };
+const row = (f) => `<li><button data-file="${esc(f.id)}" data-name="${esc(f.name)}" data-kind="${esc(f.kind)}" data-year="${esc(f.year || "")}"><span class="tag">${KIND[f.kind] || "File"}</span>${esc(f.name)} <span class="soft">${f.course ? esc(f.course) : ""} ${f.year || ""}</span>${f.bit ? `<span class="bit">${mark(f.bit)}</span>` : ""}</button></li>`;
+let words = [];
+const mark = (t) => { const e = esc(t); return words.length ? e.replace(new RegExp(`(${words.map((w) => w.replace(/[^\p{L}\p{N}]/gu, "")).filter(Boolean).join("|")})`, "giu"), "<mark>$1</mark>") : e; };
+const groups = (files) => Object.keys(KIND).map((k) => [k, files.filter((f) => f.kind === k)]).filter(([, l]) => l.length).map(([k, l]) => `<li><h2>${KIND[k]}</h2></li>${l.map(row).join("")}`).join("");
+let last = "home", task = null, now = null;
+async function home() {
+  const packs = await call("packs");
+  $("packs").innerHTML = packs.length ? packs.map((p) => `<button data-course="${esc(p.course)}"><b>${esc(p.course)}</b><span class="soft">${p.files} file${p.files === 1 ? "" : "s"}</span></button>`).join("") : `<p class="soft">Nothing is shared yet.</p>`;
+}
+async function course(c) { words = []; const p = await call(`packs/${encodeURIComponent(c)}`); $("listTitle").textContent = `${p.course} content pack`; $("listNote").textContent = `${p.files.length} files`; $("files").innerHTML = groups(p.files); last = "list"; show("list"); }
+async function search(q) {
+  words = q.split(/\s+/).filter((w) => w.length > 2);
+  const r = await call(`search?q=${encodeURIComponent(q)}`);
+  $("listTitle").textContent = r.length ? `Found for "${q}"` : `Nothing found for "${q}"`;
+  $("listNote").textContent = r.length ? "Compare a few of them before you trust one." : "Try fewer or different words, or open your course.";
+  $("files").innerHTML = groups(r); last = "list"; show("list");
+}
+async function open(b) {
+  now = b.dataset; show("open"); $("openTitle").textContent = now.name; $("openNote").textContent = `${KIND[now.kind] || "File"}${now.year ? `, ${now.year}` : ""}. For looking at, not for saving.`; $("view").innerHTML = ""; say("Opening…");
+  const box = $("view"), mine = now, ext = now.name.split(".").pop().toLowerCase();
+  if (["png", "jpg", "jpeg", "webp"].includes(ext)) { const i = new Image(); i.alt = now.name; i.draggable = false; i.src = URL.createObjectURL(await (await call(`files/${now.id || now.file}`, "GET", true)).blob()); box.append(i); return say(); }
+  if (ext !== "pdf") { const t = document.createElement("pre"); t.textContent = (await call(`files/${now.file}/text`)).text || "This file has no text to show here. Open it in the DAJ app."; box.append(t); return say(); }
+  const lib = await import("./pdfjs/pdf.min.mjs"); lib.GlobalWorkerOptions.workerSrc = new URL("pdfjs/pdf.worker.min.mjs", location.href).href;
+  task?.destroy(); task = lib.getDocument({ data: new Uint8Array(await (await call(`files/${now.file}`, "GET", true)).arrayBuffer()), isEvalSupported: false, verbosity: 0, wasmUrl: new URL("pdfjs/wasm/", location.href).href, cMapUrl: new URL("pdfjs/cmaps/", location.href).href, cMapPacked: true });
+  const doc = await task.promise, wide = Math.min(box.clientWidth, 1100) * Math.min(devicePixelRatio, 2);
+  // Pages are drawn when you get near them, so a 270-page PDF opens at once.
+  const eye = new IntersectionObserver((seen) => { for (const s of seen) if (s.isIntersecting) { eye.unobserve(s.target); draw(s.target); } }, { rootMargin: "1200px" });
+  const draw = async (c) => { const p = await doc.getPage(Number(c.dataset.n)), v = p.getViewport({ scale: wide / p.getViewport({ scale: 1 }).width }); c.width = v.width; c.height = v.height; c.style.aspectRatio = ""; await p.render({ canvas: c, viewport: v }).promise; p.cleanup(); };
+  const v1 = (await doc.getPage(1)).getViewport({ scale: 1 });
+  if (now !== mine) return;
+  for (let n = 1; n <= doc.numPages; n++) { const c = document.createElement("canvas"); c.dataset.n = n; c.style.aspectRatio = `${v1.width} / ${v1.height}`; c.setAttribute("aria-label", `Page ${n} of ${doc.numPages}`); box.append(c); eye.observe(c); }
+  say();
+}
+const run = (p) => p.catch((e) => say(e.message));
+document.addEventListener("click", (e) => { const t = e.target.closest("button"); if (!t) return; if (t.dataset.course) run(course(t.dataset.course)); else if (t.dataset.file) run(open(t)); else if ("home" in t.dataset) { last = "home"; show("home"); } });
+$("back").addEventListener("click", () => { now = null; task?.destroy(); task = null; show(last); });
+$("report").addEventListener("click", () => { if (now && confirm("Report this file? It's hidden until the owner has looked at it.")) run(call(`files/${now.file}/report`, "POST").then(() => { show("home"); say("Thanks. The file is hidden until someone has checked it."); return home(); })); });
+$("ask").addEventListener("submit", (e) => { e.preventDefault(); if ($("q").value.trim()) run(search($("q").value.trim())); });
+$("view").addEventListener("contextmenu", (e) => e.preventDefault());
+run(home());
+</script>
+</body>
+</html>

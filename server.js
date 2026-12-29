@@ -825,7 +825,13 @@ async function handleApi(req, res, url) {
     }
   }
   if (p === "/api/file/picture" && req.method === "GET") {
-    const { bytes, type } = await openPicture(await workspaceFile(url.searchParams.get("path"), url.searchParams.get("place") || ""));
+    const shown = await workspaceFile(url.searchParams.get("path"), url.searchParams.get("place") || "");
+    const { size } = await fsp.stat(shown);
+    if (/\.pdf$/i.test(shown) && size > reader.MAX_BYTES && size <= reader.MAX_FILE) { // a big PDF goes out piece by piece
+      res.writeHead(200, { "Content-Type": "application/pdf", "Content-Length": size, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin" });
+      return require("stream").pipeline(fs.createReadStream(shown), res, () => {});
+    }
+    const { bytes, type } = await openPicture(shown);
     res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin" });
     return res.end(bytes);
   }
@@ -1325,7 +1331,18 @@ async function handleApi(req, res, url) {
 
   // Text of a PDF or Word file picked in the browser. The file itself isn't saved.
   if (p === "/api/extract" && req.method === "POST") {
-    return send(res, 200, await reader.extractText(await readRaw(req, reader.MAX_BYTES), fileNameOf(req), { maxChars: MAX_FILE_CHARS }));
+    if (!(Number(req.headers["content-length"]) > reader.MAX_BYTES)) return send(res, 200, await reader.extractText(await readRaw(req, reader.MAX_BYTES), fileNameOf(req), { maxChars: MAX_FILE_CHARS }));
+    // A big file goes to the disk first, is read there, and the copy is removed again.
+    if (Number(req.headers["content-length"]) > reader.MAX_FILE) return send(res, 413, { error: "This file is over 5 GB, the most DAJ takes." });
+    const temp = path.join(os.tmpdir(), `daj-big-${crypto.randomUUID()}${path.extname(fileNameOf(req)).toLowerCase()}`);
+    try {
+      let size = 0;
+      await require("stream/promises").pipeline(req, async function* (parts) { for await (const c of parts) { size += c.length; if (size > reader.MAX_FILE) throw Object.assign(new Error("This file is over 5 GB, the most DAJ takes."), { status: 413 }); yield c; } }, fs.createWriteStream(temp));
+      return send(res, 200, await reader.extractFile(temp, { name: fileNameOf(req), maxChars: MAX_FILE_CHARS }));
+    } catch (e) {
+      if (e.code === "ENOSPC") return send(res, 507, { error: "There isn't enough free space on this computer to read this file." });
+      throw e;
+    } finally { await fsp.rm(temp, { force: true }); }
   }
 
   // One page of a scanned PDF, drawn by DAJ's page, read by a model on this computer that can look at pictures.

@@ -44,7 +44,7 @@ test("unticking the box takes your files out, and only yours", async (t) => {
 });
 test("tests, answer keys, programs and fakes are refused, and strangers get nothing", async (t) => {
   const { call, join } = await open(t, { review: false }), a = await join();
-  for (const n of ["Exam 1.pdf", "HW 2 solutions.pdf", "Course Text Book.pdf", "run.exe", "page.html", "x"]) assert.equal((await call(a, "POST", `/packs/ESE-374?name=${encodeURIComponent(n)}`, PDF("x"))).status, 400, n);
+  for (const n of ["Exam 1.pdf", "Midterm.pdf", "Course Text Book.pdf", "run.exe", "page.html", "x"]) assert.equal((await call(a, "POST", `/packs/ESE-374?name=${encodeURIComponent(n)}`, PDF("x"))).status, 400, n);
   assert.equal((await call(a, "POST", "/packs/ESE-374?name=fake.pdf", "MZ program")).status, 400);
   assert.equal((await call(a, "POST", "/packs/ESE-374?name=big.txt", Buffer.alloc(41 * 1024 * 1024))).status, 413);
   for (const p of ["/packs", "/mine", "/waiting"]) assert.equal((await call("wrong", "GET", p)).status, 401);
@@ -84,4 +84,18 @@ test("DAJ's side: nothing goes out before you agree, the packs come in view-only
   assert.deepEqual(fs.readdirSync(path.join(bo.d, "shared", p.id, "files")).sort(), ["ANOVA guide.md", "Week 1.md"], "a file you delete leaves the pack");
   await amy.c.set({ send: false }); await bo.c.sync(); assert.deepEqual(await bo.shared.list(), [], "unticking takes everything out");
   await bo.c.set({ receive: false });
+});
+
+test("the library: any browser can open it, search finds the right page of work, and taken-out files are out of the search too", async (t) => {
+  const { call, join } = await open(t, { review: false, read: async (f) => fs.readFileSync(f, "utf8") }), a = await join();
+  await call(a, "POST", "/packs/MAT-345?name=HW%203.1%20solutions.md", "Problem 4. Find the eigenvectors of the matrix [2 1; 1 2]. The eigenvalues are 1 and 3.");
+  await call(a, "POST", "/packs/MAT-345?name=Lecture%207%20slides.md", "To find eigenvectors, solve (A - lambda I) x = 0 for each eigenvalue.");
+  await call(a, "POST", "/packs/EEE-302?name=Lab.md", "Bode plot of a filter");
+  const page = await call("", "GET", "/"); assert.equal(page.status, 200); assert.match(page.b.toString(), /DAJ library/);
+  assert.equal((await call("", "GET", "/pdfjs/pdf.min.mjs")).status, 200);
+  for (const p of ["/pdfjs/..%2f..%2fserver.js", "/pdfjs/../server.js", "/community.json"]) assert.notEqual((await call("", "GET", p)).status, 200, p);
+  const r = (await call(a, "GET", "/search?q=how+to+find+eigenvectors+of+a+matrix")).j;
+  assert.deepEqual(r.map((x) => [x.name, x.kind]), [["HW 3.1 solutions.md", "work"], ["Lecture 7 slides.md", "slides"]]); assert.match(r[0].bit, /eigenvectors/); assert.ok(!("by" in r[0]));
+  assert.equal((await call("", "GET", "/search?q=x1")).status, 401);
+  await call(a, "DELETE", "/mine"); assert.deepEqual((await call(a, "GET", "/search?q=eigenvectors")).j, []);
 });

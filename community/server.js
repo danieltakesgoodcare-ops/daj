@@ -8,7 +8,11 @@ const http = require("http"), crypto = require("crypto"), fsp = require("fs/prom
 
 const KINDS = { ".pdf": "application/pdf", ".docx": "application/octet-stream", ".pptx": "application/octet-stream", ".xlsx": "application/octet-stream", ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8", ".csv": "text/plain; charset=utf-8", ".m": "text/plain; charset=utf-8", ".c": "text/plain; charset=utf-8", ".h": "text/plain; charset=utf-8", ".py": "text/plain; charset=utf-8", ".ino": "text/plain; charset=utf-8", ".v": "text/plain; charset=utf-8", ".asm": "text/plain; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
 const STARTS = { ".pdf": "%PDF-", ".docx": "PK", ".pptx": "PK", ".xlsx": "PK" };
-const NEVER = /solution|answer|\bkey\b|quiz|\bexam|midterm|\btests?\b|text ?book/i;
+// Real quizzes and exams, and books somebody sells. Review sheets and practice exams are fine.
+const NEVER = /^(?!.*(?:review|practi[cs]e|study|guide)).*(?:quiz|\bexams?\b|midterm|\btests?\b)|text ?book/i;
+const kindOf = (f) => (f.studio ? "studio" : /slides?\b|lecture|\bwk ?\d+ ?(?:d\d|day)|\.pptx$/i.test(f.name) ? "slides" : /notes?\b/i.test(f.name) ? "notes" : "work");
+const WEB = { "": ["library.html", "text/html; charset=utf-8"] };
+const PDFJS = [path.join(__dirname, "pdfjs"), path.join(__dirname, "..", "vendor", "pdfjs")];
 const FILE = 40 * 1024 * 1024, MEMBER = 1024 * 1024 * 1024;
 const hash = (s) => crypto.createHash("sha256").update(s).digest("hex");
 const same = (a, b) => crypto.timingSafeEqual(Buffer.from(hash(String(a))), Buffer.from(hash(String(b))));
@@ -22,7 +26,8 @@ function courseOf(s) {
 }
 const nameOf = (s) => String(s || "").split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]+/g, " ").replace(/\s+/g, " ").trim().replace(/^\.+/, "").slice(-120);
 
-async function createCommunity({ dir, ownerKey, review = true, room = 200 * 1024 * 1024 * 1024 }) {
+/** read(full path, name): the text in a file, for search. */
+async function createCommunity({ dir, ownerKey, read = readText, review = true, room = 200 * 1024 * 1024 * 1024 }) {
   if (String(ownerKey || "").length < 24) throw new Error("Set OWNER_KEY to a secret of 24 letters or more.");
   const store = path.join(dir, "files"), book = path.join(dir, "community.json");
   await fsp.mkdir(store, { recursive: true });
@@ -31,12 +36,40 @@ async function createCommunity({ dir, ownerKey, review = true, room = 200 * 1024
   const save = () => (last = last.catch(() => {}).then(async () => { await fsp.writeFile(`${book}.new`, JSON.stringify(db)); await fsp.rename(`${book}.new`, book); }));
   const all = () => Object.entries(db.files).map(([id, f]) => ({ id, ...f }));
   const shown = (f) => f.ok && !f.reported;
-  const seen = (f) => ({ id: f.id, name: f.name, size: f.size, year: f.year, studio: !!f.studio }); // never who it came from
+  const seen = (f) => ({ id: f.id, name: f.name, size: f.size, year: f.year, studio: !!f.studio, kind: kindOf(f) }); // never who it came from
   async function drop(list) {
     for (const f of list) { delete db.files[f.id]; }
     await save();
-    for (const f of list) if (!all().some((x) => x.sha === f.sha)) await fsp.rm(path.join(store, f.sha), { force: true });
+    for (const f of list) if (!all().some((x) => x.sha === f.sha)) { texts.delete(f.sha); await fsp.rm(path.join(store, f.sha), { force: true }); await fsp.rm(path.join(store, `${f.sha}.txt`), { force: true }); }
     return { removed: list.length };
+  }
+  // The words in each file, for search: read once, kept next to the file.
+  const texts = new Map();
+  let reading = Promise.resolve();
+  async function textOf(f) {
+    if (texts.has(f.sha)) return texts.get(f.sha);
+    const full = path.join(store, f.sha), kept = `${full}.txt`;
+    let t = await fsp.readFile(kept, "utf8").catch(() => null);
+    if (t === null) { t = String(await (reading = reading.catch(() => {}).then(() => read(full, f.name))).catch(() => "")).slice(0, 400000); if (all().some((x) => x.sha === f.sha)) await fsp.writeFile(kept, t); }
+    if (texts.size > 3000) texts.clear();
+    texts.set(f.sha, t);
+    return t;
+  }
+  async function search(q) {
+    const want = [...new Set(String(q).toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || [])].filter((w) => !/^(?:the|and|for|with|how|what|why|does|you|are|is|of|to|in|an|do|on)$/.test(w)).slice(0, 12).map((w) => w.replace(/(?:es|s)$/, (x) => (w.length > 4 ? "" : x)));
+    if (!want.length) return [];
+    const out = [];
+    for (const f of all().filter(shown)) {
+      const t = await textOf(f), low = t.toLowerCase(), name = `${f.name} ${f.course}`.toLowerCase();
+      let score = 0, have = 0, at = -1;
+      for (const w of want) { const n = low.split(w).length - 1, m = name.includes(w); if (n || m) have++; score += Math.min(n, 8) + (m ? 6 : 0); if (n && at < 0) at = low.indexOf(w); }
+      if (have < Math.ceil(want.length / 2)) continue;
+      // The spot where most of the words stand together
+      let best = 0;
+      for (const w of want) for (let i = low.indexOf(w), k = 0; i >= 0 && k < 40; i = low.indexOf(w, i + 1), k++) { const near = low.slice(Math.max(0, i - 120), i + 180), c = want.filter((x) => near.includes(x)).length; if (c > best) { best = c; at = i; } }
+      out.push({ ...seen(f), course: f.course, bit: at < 0 ? "" : t.slice(Math.max(0, at - 90), at + 170).replace(/\s+/g, " ").trim(), score: have * 20 + best * 10 + score });
+    }
+    return out.sort((a, b) => b.score - a.score).slice(0, 40).map(({ score, ...x }) => x);
   }
   const tries = new Map();
   const slow = (who, max) => { const now = Date.now(), t = (tries.get(who) || []).filter((x) => now - x < 3600000); if (t.length >= max) throw fail(429, "Too many requests. Try again in an hour."); t.push(now); tries.set(who, t); if (tries.size > 5000) tries.clear(); };
@@ -48,6 +81,13 @@ async function createCommunity({ dir, ownerKey, review = true, room = 200 * 1024
     const body = async (max) => { const b = []; let n = 0; for await (const c of req) { n += c.length; if (n <= max) b.push(c); else if (n > max * 3) break; } if (n > max) throw fail(413, "That file is too big. 40 MB is the most."); return Buffer.concat(b); }; // reads a little past the limit, so the sender gets the answer
     const json = (v, status = 200) => { res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(v)); };
     if (M === "GET" && p === "/health") return json({ ok: true });
+    // The library page, for any browser. It asks for everything else with a member code of its own.
+    if (M === "GET" && p === "/") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'unsafe-inline'; img-src blob:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'" }); return res.end(await fsp.readFile(path.join(__dirname, "library.html"))); }
+    const vendor = /^\/pdfjs\/((?:wasm\/|cmaps\/)?[\w.-]+\.(mjs|wasm|bcmap|js))$/.exec(p);
+    if (M === "GET" && vendor) {
+      for (const d of PDFJS) { const b = await fsp.readFile(path.join(d, vendor[1])).catch(() => null); if (b) { res.writeHead(200, { "Content-Type": { mjs: "text/javascript", js: "text/javascript", wasm: "application/wasm" }[vendor[2]] || "application/octet-stream", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" }); return res.end(b); } }
+      throw fail(404, "Not found.");
+    }
     if (M === "POST" && p === "/join") {
       slow(`join|${hash(String(req.headers["x-forwarded-for"] || req.socket.remoteAddress))}`, 20);
       const code = crypto.randomBytes(24).toString("base64url");
@@ -61,6 +101,7 @@ async function createCommunity({ dir, ownerKey, review = true, room = 200 * 1024
       for (const f of all().filter(shown)) { const x = (packs[f.course] ||= { course: f.course, files: 0, bytes: 0 }); x.files++; x.bytes += f.size; }
       return json(Object.values(packs).sort((a, b) => a.course.localeCompare(b.course)));
     }
+    if (M === "GET" && p === "/search") { slow(`search|${me || "owner"}`, 300); return json(await search(u.searchParams.get("q"))); }
     let m = /^\/packs\/([^/]+)$/.exec(p);
     if (m && M === "GET") { const c = courseOf(decodeURIComponent(m[1])); return json({ course: c, files: all().filter((f) => f.course === c && shown(f)).map(seen) }); }
     if (m && M === "POST") {
@@ -88,9 +129,10 @@ async function createCommunity({ dir, ownerKey, review = true, room = 200 * 1024
       const c = u.searchParams.get("course") ? courseOf(u.searchParams.get("course")) : "";
       return json(await drop(all().filter((f) => f.by === me && (!c || f.course === c))));
     }
-    if ((m = /^\/files\/([\w-]{12})(\/report)?$/.exec(p))) {
+    if ((m = /^\/files\/([\w-]{12})(\/report|\/text)?$/.exec(p))) {
       const f = db.files[m[1]] && { id: m[1], ...db.files[m[1]] };
       if (!f || !(shown(f) || owner || f.by === me)) throw fail(404, "That file isn't in the community any more.");
+      if (m[2] === "/text") { if (M !== "GET") throw fail(404, "Not found."); return json({ text: await textOf(f) }); }
       if (m[2] && M === "POST") { slow(`report|${me}`, 20); db.files[f.id].reported = true; await save(); return json({ ok: true }); } // hidden at once, until the owner looks
       if (!m[2] && M === "DELETE") { if (!owner && f.by !== me) throw fail(403, "That isn't your file."); return json(await drop([f])); }
       if (!m[2] && M === "PATCH") {
@@ -117,6 +159,12 @@ async function createCommunity({ dir, ownerKey, review = true, room = 200 * 1024
     res.writeHead(e.status || 500, { "Content-Type": "application/json", Connection: "close" });
     res.end(JSON.stringify({ error: e.status ? e.message : "Something went wrong." }));
   }));
+}
+/** DAJ's own reader. It goes by the ending of the name, and files are stored without one. */
+async function readText(full, name) {
+  const reader = require("../reader");
+  if (!reader.DOC_EXT.has(path.extname(name).toLowerCase())) return /\.(png|jpe?g|webp)$/i.test(name) ? "" : (await fsp.readFile(full, "utf8"));
+  return (await reader.extractFile(full, { name, maxChars: 400000 })).text;
 }
 module.exports = { createCommunity, courseOf };
 if (require.main === module) createCommunity({ dir: process.env.DATA || "data", ownerKey: process.env.OWNER_KEY, review: process.env.REVIEW !== "0" }).then((s) => s.listen(Number(process.env.PORT) || 8095, () => console.log("community ready"))).catch((e) => { console.error(e.message); process.exit(1); });

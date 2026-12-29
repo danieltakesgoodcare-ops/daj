@@ -7,7 +7,7 @@
 const crypto = require("crypto"), fsp = require("fs/promises"), path = require("path");
 const { withoutNames } = require("./shared");
 const TERMS = 1; // raise it when the terms change: DAJ then asks again before it sends anything
-const NEVER = /solution|answer|\bkey\b|quiz|\bexam|midterm|\btests?\b|text ?book/i;
+const NEVER = /^(?!.*(?:review|practi[cs]e|study|guide)).*(?:quiz|\bexams?\b|midterm|\btests?\b)|text ?book/i; // the same as in community/server.js
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const plain = (code) => /^\s*([a-z]{2,5})[\s_-]*(\d{2,4}[a-z]{0,2})\s*$/i.exec(String(code || ""))?.slice(1).join("-").toUpperCase() || "";
@@ -47,7 +47,7 @@ function createCommunity({ file, address, classes, list, made = async () => [], 
   async function send(s, report) {
     const there = await call(s, "GET", "/mine");
     for (const c of await wanted(s)) {
-      const course = plain(c.code), files = (await list(c.code)).filter((f) => { const no = NEVER.test(f.path); if (no) report.left.push({ path: f.path, why: "it looks like a test, answer key or textbook" }); return !no; });
+      const course = plain(c.code), files = (await list(c.code)).filter((f) => { const no = NEVER.test(f.path); if (no) report.left.push({ path: f.path, why: "it looks like a real quiz or exam, or a textbook" }); return !no; });
       const names = String(s.names || "").split(/[,;\n]/), { keep, left } = await screen({ files, names, hideNames: true });
       report.left.push(...left);
       for (const m of await made(c.code)) { const [title, text] = withoutNames([m.title, m.markdown], names); keep.push({ path: `${title.replace(/[\\/]+/g, " ")}.md`, bytes: Buffer.from(text), studio: true }); }

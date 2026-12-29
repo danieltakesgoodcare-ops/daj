@@ -11,7 +11,21 @@ const { projectLine, plain } = require("./mplab");
 /** Engineering files. Their text is a full description, so it's best read whole (see search.js). */
 const ENGINEERING = new Set([".ms14", ".ms13", ".ms12", ".ms11", ".ms10", ".sldprt", ".sldasm", ".slddrw", ".mat", ".fig", ".stl", ".vi", ".vit", ".slx", ".zip", ".mc3", ".hex"]);
 const DOC_EXT = new Set([".pdf", ".docx", ".pptx", ".xlsx", ".mlx", ".mlapp", ".mcdx", ...ENGINEERING]);
-const MAX_BYTES = 50 * 1024 * 1024;
+const MAX_BYTES = 50 * 1024 * 1024; // up to here a file is read into memory whole
+const MAX_FILE = 5 * 1024 * 1024 * 1024; // a big PDF is read piece by piece, straight from the disk
+const MAX_OFFICE = 1024 * 1024 * 1024; // big Word, PowerPoint and Excel files: the pictures inside are skipped
+const OFFICE = new Set([".docx", ".pptx", ".xlsx"]);
+const PRINT = 4 * 1024 * 1024;
+/** The start, the end and the size of a big file, which stand for the whole of it. DAJ's page makes the same (app.js, printOf). */
+async function bigPrint(file, size) {
+  const h = await fsp.open(file, "r");
+  try {
+    const out = Buffer.alloc(PRINT * 2);
+    await h.read(out, 0, PRINT, 0);
+    await h.read(out, PRINT, PRINT, size - PRINT);
+    return Buffer.concat([Buffer.from(`big|${size}|`), out]);
+  } finally { await h.close(); }
+}
 const TIMEOUT_MS = 20000;
 const bad = (message) => Object.assign(new Error(message), { status: 415 });
 
@@ -61,7 +75,13 @@ async function extractText(bytes, name, { maxPages = 300, maxChars = 60000, time
   }
   if (!DOC_EXT.has(ext)) throw bad(`DAJ can't read ${ext || "this kind of"} files yet.`);
   if (bytes.length > MAX_BYTES) throw bad("This file is over the 50 MB reading limit.");
-  const job = { id: nextId++, bytes, ext, maxPages, maxChars, timeoutMs };
+  return run1({ bytes, ext, maxPages, maxChars, timeoutMs }, async () => bytes);
+}
+
+/** print(): the bytes a scan is known by. */
+async function run1(rest, print) {
+  const { ext, maxChars } = rest;
+  const job = { id: nextId++, ...rest };
   const turn = queue.then(() => runOne(job)); // one file at a time
   queue = turn.catch(() => {});
   const { circuit, ...result } = await turn;
@@ -70,8 +90,8 @@ async function extractText(bytes, name, { maxPages = 300, maxChars = 60000, time
     Object.assign(result, { text: text.slice(0, maxChars), totalChars: text.length, truncated: text.length > maxChars });
   }
   if (!result.text && ext === ".pdf" && scans) { // a scan DAJ already read
-    const text = await scans.textFor(bytes);
-    if (text) return { text: text.slice(0, maxChars), totalChars: text.length, truncated: text.length > maxChars, scan: true, left: await scans.leftFor(bytes) };
+    const text = await scans.textFor(await print());
+    if (text) return { text: text.slice(0, maxChars), totalChars: text.length, truncated: text.length > maxChars, scan: true, left: await scans.leftFor(await print()) };
   }
   if (!result.text) throw Object.assign(bad(ext === ".pdf" ? "No text found. This PDF is probably a scan, a photo, or handwriting." : "No text found in this file."), { scanned: ext === ".pdf" });
   return result;
@@ -79,8 +99,13 @@ async function extractText(bytes, name, { maxPages = 300, maxChars = 60000, time
 
 async function extractFile(file, options) {
   if (path.basename(file).startsWith("~$")) throw bad("This is a small lock file another program makes while the real file is open. Pick the one without ~$ in its name.");
-  if ((await fsp.stat(file)).size > MAX_BYTES) throw bad("This file is over the 50 MB reading limit.");
-  return extractText(await fsp.readFile(file), file, options);
+  const { size } = await fsp.stat(file), ext = path.extname(options?.name || file).toLowerCase();
+  if (size > MAX_BYTES) {
+    const most = ext === ".pdf" ? MAX_FILE : OFFICE.has(ext) ? MAX_OFFICE : MAX_BYTES;
+    if (size > most) throw bad(`This file is over the ${most === MAX_FILE ? "5 GB" : most === MAX_OFFICE ? "1 GB" : "50 MB"} reading limit.`);
+    return run1({ file, ext, maxPages: options?.maxPages || 300, maxChars: options?.maxChars || 60000, timeoutMs: Math.max(120000, options?.timeoutMs || 0) }, () => bigPrint(file, size));
+  }
+  return extractText(await fsp.readFile(file), options?.name || file, options);
 }
 
 /** Files that are already plain text, including code. */
@@ -132,4 +157,4 @@ async function readPlain(file) {
   return NETLIST.has(path.extname(file).toLowerCase()) ? withSimulation(text) : (await projectLine(file)) + text;
 }
 
-module.exports = { useScans, TEXT_EXT, DOC_EXT, ENGINEERING, NETLIST, readPlain, graphFile, MAX_BYTES, extractText, extractFile };
+module.exports = { useScans, TEXT_EXT, DOC_EXT, ENGINEERING, NETLIST, readPlain, graphFile, MAX_BYTES, MAX_FILE, extractText, extractFile };

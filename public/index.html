@@ -27,6 +27,7 @@
         <button id="openOrganizer" aria-pressed="false"><span aria-hidden="true">📥</span>Organize files</button>
         <button id="openLectures" aria-pressed="false"><span aria-hidden="true">🎤</span>Lectures</button>
         <button id="openReview" aria-pressed="false"><span aria-hidden="true">✎</span>Review a draft</button>
+        <button type="button" id="openSmaller"><span aria-hidden="true">⇲</span>Make a PDF smaller</button>
       </nav>
       <div class="section-label">Classes and projects</div>
       <div id="courseList" class="chat-list course-list"></div>
@@ -276,6 +277,17 @@
       <div class="dialog-row"><button type="button" id="comClose" class="btn btn-outline">Not now</button><button id="comSave" class="btn btn-primary">Save</button></div>
     </form>
   </dialog>
+  <!-- Dialog: make a PDF smaller (smaller.js) -->
+  <dialog id="smallDialog" aria-labelledby="smallTitle">
+    <form id="smallForm">
+      <h2 id="smallTitle">Make a PDF smaller</h2>
+      <p class="hint">For school sites with a size limit. DAJ makes the sharpest copy that fits, on this computer only. Every page becomes a picture, so its text can't be searched or copied after this. Your own PDF stays as it is.</p>
+      <label class="field">PDF, up to 5 GB <input id="smallFile" type="file" accept=".pdf,application/pdf" /></label>
+      <label class="field">It has to fit in <select id="smallMost"><option value="38">40 MB (Halo)</option><option value="95">100 MB</option><option value="23">25 MB (email)</option><option value="9.5">10 MB</option><option value="4.7">5 MB</option></select></label>
+      <p id="smallStatus" class="hint" role="status"></p>
+      <div class="dialog-row"><button type="button" id="smallClose" class="btn btn-outline">Close</button><button id="smallGo" class="btn btn-primary">Make it smaller</button></div>
+    </form>
+  </dialog>
   <!-- Dialog: open a class link -->
   <dialog id="classOpen" aria-labelledby="classOpenTitle">
     <form id="classOpenForm">
@@ -439,6 +451,7 @@
   <script src="/share.js"></script>
   <script src="/classlink.js"></script>
   <script src="/community-page.js"></script>
+  <script src="/smaller.js"></script>
   <script src="/space.js"></script>
   <script src="/tutor.js"></script>
   <script src="/memory.js"></script>
