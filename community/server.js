@@ -1,0 +1,122 @@
+// The DAJ community: one content pack for each course, made of files students chose to share. One small program with no
+// add-ons, meant to run on one always-on computer; people who use DAJ need nothing but DAJ.
+//   DATA=/data PORT=8095 OWNER_KEY=<long secret> node community/server.js
+// What it never keeps: names, emails, addresses or chats. A member is a random code; only its fingerprint is stored, so a
+// member can take their files out again. New files wait until the owner lets them in (REVIEW=0 turns that off).
+"use strict";
+const http = require("http"), crypto = require("crypto"), fsp = require("fs/promises"), path = require("path");
+
+const KINDS = { ".pdf": "application/pdf", ".docx": "application/octet-stream", ".pptx": "application/octet-stream", ".xlsx": "application/octet-stream", ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8", ".csv": "text/plain; charset=utf-8", ".m": "text/plain; charset=utf-8", ".c": "text/plain; charset=utf-8", ".h": "text/plain; charset=utf-8", ".py": "text/plain; charset=utf-8", ".ino": "text/plain; charset=utf-8", ".v": "text/plain; charset=utf-8", ".asm": "text/plain; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
+const STARTS = { ".pdf": "%PDF-", ".docx": "PK", ".pptx": "PK", ".xlsx": "PK" };
+const NEVER = /solution|answer|\bkey\b|quiz|\bexam|midterm|\btests?\b|text ?book/i;
+const FILE = 40 * 1024 * 1024, MEMBER = 1024 * 1024 * 1024;
+const hash = (s) => crypto.createHash("sha256").update(s).digest("hex");
+const same = (a, b) => crypto.timingSafeEqual(Buffer.from(hash(String(a))), Buffer.from(hash(String(b))));
+const fail = (status, message) => Object.assign(new Error(message), { status });
+
+/** "ese 374", "ESE374" and "ESE-374L" are one course each: "ESE-374", "ESE-374", "ESE-374L". */
+function courseOf(s) {
+  const m = /^\s*([a-z]{2,5})[\s_-]*(\d{2,4}[a-z]{0,2})\s*$/i.exec(String(s || ""));
+  if (!m) throw fail(400, "That isn't a course code, such as ESE-374.");
+  return `${m[1]}-${m[2]}`.toUpperCase();
+}
+const nameOf = (s) => String(s || "").split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]+/g, " ").replace(/\s+/g, " ").trim().replace(/^\.+/, "").slice(-120);
+
+async function createCommunity({ dir, ownerKey, review = true, room = 200 * 1024 * 1024 * 1024 }) {
+  if (String(ownerKey || "").length < 24) throw new Error("Set OWNER_KEY to a secret of 24 letters or more.");
+  const store = path.join(dir, "files"), book = path.join(dir, "community.json");
+  await fsp.mkdir(store, { recursive: true });
+  const db = await fsp.readFile(book, "utf8").then(JSON.parse, (e) => { if (e.code === "ENOENT") return { members: {}, files: {} }; throw e; });
+  let last = Promise.resolve();
+  const save = () => (last = last.catch(() => {}).then(async () => { await fsp.writeFile(`${book}.new`, JSON.stringify(db)); await fsp.rename(`${book}.new`, book); }));
+  const all = () => Object.entries(db.files).map(([id, f]) => ({ id, ...f }));
+  const shown = (f) => f.ok && !f.reported;
+  const seen = (f) => ({ id: f.id, name: f.name, size: f.size, year: f.year, studio: !!f.studio }); // never who it came from
+  async function drop(list) {
+    for (const f of list) { delete db.files[f.id]; }
+    await save();
+    for (const f of list) if (!all().some((x) => x.sha === f.sha)) await fsp.rm(path.join(store, f.sha), { force: true });
+    return { removed: list.length };
+  }
+  const tries = new Map();
+  const slow = (who, max) => { const now = Date.now(), t = (tries.get(who) || []).filter((x) => now - x < 3600000); if (t.length >= max) throw fail(429, "Too many requests. Try again in an hour."); t.push(now); tries.set(who, t); if (tries.size > 5000) tries.clear(); };
+
+  async function handle(req, res) {
+    const u = new URL(req.url, "http://x"), p = u.pathname, M = req.method;
+    const auth = String(req.headers.authorization || "").replace(/^Bearer /, "");
+    const owner = !!auth && same(auth, ownerKey), me = auth && db.members[hash(auth)] ? hash(auth) : "";
+    const body = async (max) => { const b = []; let n = 0; for await (const c of req) { n += c.length; if (n <= max) b.push(c); else if (n > max * 3) break; } if (n > max) throw fail(413, "That file is too big. 40 MB is the most."); return Buffer.concat(b); }; // reads a little past the limit, so the sender gets the answer
+    const json = (v, status = 200) => { res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(v)); };
+    if (M === "GET" && p === "/health") return json({ ok: true });
+    if (M === "POST" && p === "/join") {
+      slow(`join|${hash(String(req.headers["x-forwarded-for"] || req.socket.remoteAddress))}`, 20);
+      const code = crypto.randomBytes(24).toString("base64url");
+      db.members[hash(code)] = { since: new Date().toISOString().slice(0, 10) };
+      await save();
+      return json({ code });
+    }
+    if (!me && !owner) throw fail(401, "Join the community first.");
+    if (M === "GET" && p === "/packs") {
+      const packs = {};
+      for (const f of all().filter(shown)) { const x = (packs[f.course] ||= { course: f.course, files: 0, bytes: 0 }); x.files++; x.bytes += f.size; }
+      return json(Object.values(packs).sort((a, b) => a.course.localeCompare(b.course)));
+    }
+    let m = /^\/packs\/([^/]+)$/.exec(p);
+    if (m && M === "GET") { const c = courseOf(decodeURIComponent(m[1])); return json({ course: c, files: all().filter((f) => f.course === c && shown(f)).map(seen) }); }
+    if (m && M === "POST") {
+      if (!me) throw fail(403, "Only members add files.");
+      const course = courseOf(decodeURIComponent(m[1])), name = nameOf(u.searchParams.get("name")), ext = path.extname(name).toLowerCase();
+      if (!KINDS[ext]) throw fail(400, "The community doesn't take this kind of file.");
+      if (NEVER.test(name)) throw fail(400, "No tests, answer keys or textbooks.");
+      const mine = all().filter((f) => f.by === me), used = mine.reduce((n, f) => n + f.size, 0);
+      slow(`add|${me}`, 600);
+      const bytes = await body(FILE);
+      if (!bytes.length || (STARTS[ext] && !bytes.subarray(0, 5).toString("latin1").startsWith(STARTS[ext]))) throw fail(400, "That file isn't what its name says.");
+      if (used + bytes.length > MEMBER) throw fail(413, "You've shared 1 GB, the most for one person.");
+      if (all().reduce((n, f) => n + f.size, 0) + bytes.length > room) throw fail(507, "The community is full right now.");
+      const sha = hash(bytes), again = mine.find((f) => f.course === course && f.sha === sha);
+      if (again) return json({ id: again.id, waiting: !again.ok });
+      const y = Number(u.searchParams.get("year")), id = crypto.randomBytes(9).toString("base64url");
+      await fsp.writeFile(path.join(store, sha), bytes);
+      db.files[id] = { course, name, size: bytes.length, sha, by: me, ok: !review, year: y >= 2000 && y <= 2100 ? y : null, studio: u.searchParams.get("studio") === "1", added: new Date().toISOString().slice(0, 10) };
+      await save();
+      return json({ id, waiting: review });
+    }
+    if (M === "GET" && p === "/mine") return json(all().filter((f) => f.by === me).map((f) => ({ ...seen(f), course: f.course, sha: f.sha, waiting: !f.ok, reported: !!f.reported })));
+    if (M === "DELETE" && p === "/mine") { // the box was unticked: everything, or one course
+      if (!me) throw fail(403, "Only members have files.");
+      const c = u.searchParams.get("course") ? courseOf(u.searchParams.get("course")) : "";
+      return json(await drop(all().filter((f) => f.by === me && (!c || f.course === c))));
+    }
+    if ((m = /^\/files\/([\w-]{12})(\/report)?$/.exec(p))) {
+      const f = db.files[m[1]] && { id: m[1], ...db.files[m[1]] };
+      if (!f || !(shown(f) || owner || f.by === me)) throw fail(404, "That file isn't in the community any more.");
+      if (m[2] && M === "POST") { slow(`report|${me}`, 20); db.files[f.id].reported = true; await save(); return json({ ok: true }); } // hidden at once, until the owner looks
+      if (!m[2] && M === "DELETE") { if (!owner && f.by !== me) throw fail(403, "That isn't your file."); return json(await drop([f])); }
+      if (!m[2] && M === "PATCH") {
+        if (!owner) throw fail(403, "Only the owner changes files.");
+        const b = JSON.parse((await body(4096)).toString() || "{}"), t = db.files[f.id];
+        if (b.ok === true) { t.ok = true; delete t.reported; }
+        if (b.name) { const n = nameOf(b.name); if (path.extname(n).toLowerCase() !== path.extname(t.name).toLowerCase()) throw fail(400, "Keep the ending of the file name."); t.name = n; }
+        if (b.course) t.course = courseOf(b.course);
+        await save();
+        return json({ ok: true });
+      }
+      if (!m[2] && M === "GET") {
+        const bytes = await fsp.readFile(path.join(store, f.sha));
+        res.writeHead(200, { "Content-Type": KINDS[path.extname(f.name).toLowerCase()], "Content-Length": bytes.length, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox; default-src 'none'" });
+        return res.end(bytes);
+      }
+    }
+    if (M === "GET" && p === "/waiting" && owner) return json(all().filter((f) => !shown(f)).map((f) => ({ ...seen(f), course: f.course, reported: !!f.reported })));
+    throw fail(404, "Not found.");
+  }
+  return http.createServer((req, res) => handle(req, res).catch((e) => {
+    if (!e.status) console.error(e.message);
+    if (res.headersSent) return res.destroy();
+    res.writeHead(e.status || 500, { "Content-Type": "application/json", Connection: "close" });
+    res.end(JSON.stringify({ error: e.status ? e.message : "Something went wrong." }));
+  }));
+}
+module.exports = { createCommunity, courseOf };
+if (require.main === module) createCommunity({ dir: process.env.DATA || "data", ownerKey: process.env.OWNER_KEY, review: process.env.REVIEW !== "0" }).then((s) => s.listen(Number(process.env.PORT) || 8095, () => console.log("community ready"))).catch((e) => { console.error(e.message); process.exit(1); });

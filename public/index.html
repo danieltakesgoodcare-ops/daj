@@ -251,6 +251,31 @@
       <div class="dialog-row"><button type="button" id="classShareClose" class="btn btn-outline">Close</button><button id="classShareMake" class="btn btn-primary">Save the class file</button></div>
     </form>
   </dialog>
+  <!-- Dialog: the DAJ community (community-page.js) -->
+  <dialog id="communityDialog" aria-labelledby="communityTitle">
+    <form id="communityForm">
+      <h2 id="communityTitle">The DAJ community</h2>
+      <p class="hint">Every course has one content pack, made of files students chose to share. Your chats are private and are never shared.</p>
+      <label class="share-promise"><input id="comReceive" type="checkbox" /> <b>Get content packs.</b> The packs for your classes show up in DAJ, next to your own files. For looking and asking, not for saving.</label>
+      <label class="share-promise"><input id="comSend" type="checkbox" /> <b>Share my files.</b> Your files, and what you make in the Studio, go into the pack of each course. Nobody sees who they're from.</label>
+      <p><button type="button" class="btn btn-ghost sm" id="comBoth">Turn both on</button></p>
+      <div id="comMore" hidden>
+        <label class="field">Which classes <select id="comAll"><option value="all">All my classes</option><option value="some">Only the ones I pick</option></select></label>
+        <div id="comCourses" class="share-list"></div>
+        <label class="field">Names to keep out (yours and your classmates') <input id="comNames" type="text" maxlength="600" placeholder="Such as: Amy Lopez, Bo Chen" /></label>
+        <details><summary>The terms, in plain words</summary><ul class="hint">
+          <li>Share only your own work and notes. Not tests, answer keys, textbooks, or a teacher's files unless they said yes.</li>
+          <li>Follow your school's rules. The packs are for studying, not for handing in.</li>
+          <li>DAJ leaves out files with a name, email or phone number in them. It can't read handwriting or names in pictures, so check your files first.</li>
+          <li>The person who runs the community looks at new files, and can change, hide or delete any of them. Anyone can report a file.</li>
+          <li>Turn this off any time, and your files leave the packs. Somebody may already have seen or copied them.</li>
+        </ul></details>
+        <label class="share-promise"><input id="comAgree" type="checkbox" /> I read the terms, and I'm allowed to share these files.</label>
+      </div>
+      <p id="comStatus" class="hint" role="status"></p>
+      <div class="dialog-row"><button type="button" id="comClose" class="btn btn-outline">Not now</button><button id="comSave" class="btn btn-primary">Save</button></div>
+    </form>
+  </dialog>
   <!-- Dialog: open a class link -->
   <dialog id="classOpen" aria-labelledby="classOpenTitle">
     <form id="classOpenForm">
@@ -339,6 +364,7 @@
     </label>
     <p class="hint">Leave blank to use DAJ's built-in AI. If you run DAJ without the app, blank finds LM Studio (1234) or Ollama (11434). Only localhost addresses are accepted.</p>
     <div class="intro-setting" id="updateSetting">
+      <p id="communityRow" hidden><button type="button" class="btn btn-outline sm" id="communityOpen">The DAJ community…</button></p>
       <label><input id="autoUpdate" type="checkbox" /> Keep DAJ up to date by itself</label>
       <button id="updateCheck" type="button" class="btn btn-outline">Check now</button>
     </div>
@@ -412,6 +438,7 @@
   <script src="/phone-chat.js"></script>
   <script src="/share.js"></script>
   <script src="/classlink.js"></script>
+  <script src="/community-page.js"></script>
   <script src="/space.js"></script>
   <script src="/tutor.js"></script>
   <script src="/memory.js"></script>

@@ -69,7 +69,11 @@ For 64-bit computers with an Intel or AMD processor, with at least 8 GB of memor
 - iPhone photos (HEIC) can't be opened on Linux yet. Set the iPhone camera to **Most Compatible**, or send them as JPEG.
 - **To remove DAJ,** uninstall it from your apps (or delete the AppImage). To remove your data too, delete `.config/DAJ`.
 
-## DAJ on a home server (preview)
+## Extras for a home server (optional)
+
+Nobody needs one to use DAJ. If you have one, [here's what you can add](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/home-server.md).
+
+### DAJ on a home server (preview)
 
 Have a NAS or an old computer with Docker? DAJ can run there day and night, and you use it from the browser of any device. [How to set it up](docs/guide.md#daj-on-a-home-server).
 

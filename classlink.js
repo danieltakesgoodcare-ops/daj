@@ -123,9 +123,9 @@ function createClassLinks({ shared, read, file = "", get = fetch, inApp = !!proc
 
   const idOf = (where) => crypto.createHash("sha1").update(`class|${where.g || where.d}`).digest("hex").slice(0, 12);
 
-  /** Lock real files. With hideNames, plain text files get their names taken out; any other file with a name in it is left out and
+  /** Which files may leave this computer, and with which bytes. With hideNames, plain text files get their names taken out; any other file with a name in it is left out and
    *  listed, because DAJ doesn't change your documents. files: [{ full, path }]. */
-  async function make({ files, names = [], hideNames = true, ...info }) {
+  async function screen({ files, names = [], hideNames = true }) {
     const keep = [], left = [];
     for (const f of files) {
       const ext = path.extname(f.full).toLowerCase();
@@ -142,6 +142,12 @@ function createClassLinks({ shared, read, file = "", get = fetch, inApp = !!proc
       }
       keep.push({ path: f.path, bytes });
     }
+    return { keep, left };
+  }
+
+  /** Lock real files into one class file. */
+  async function make({ files, names, hideNames, ...info }) {
+    const { keep, left } = await screen({ files, names, hideNames });
     if (!keep.length) throw fail(`No file is left to share. ${left.length ? `The first one: ${left[0].path}: ${left[0].why}.` : ""}`);
     const old = (await saved())[clean(info.code, 40)] || {}, m = lock({ ...info, oldKey: old.key }, keep);
     if (info.code) await remember(info.code, { key: m.key });
@@ -175,7 +181,7 @@ function createClassLinks({ shared, read, file = "", get = fetch, inApp = !!proc
     const l = p.link;
     return open(Buffer.from(JSON.stringify({ ...(l.g ? { g: l.g } : { d: l.d }), k: l.key, t: l.title })).toString("base64url"), p.code);
   }
-  return { make, link, open, update };
+  return { screen, make, link, open, update };
 }
 
 module.exports = { createClassLinks, lock, unlock, makeLink, readLink, safePath, PAGE };

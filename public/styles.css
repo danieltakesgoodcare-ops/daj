@@ -407,6 +407,7 @@ body.dropping::after { content: "Drop files here"; position: fixed; inset: 12px;
 #spaceBody input[type="checkbox"] { width: auto; }
 #spaceBody .folder-row { display: flex; gap: 8px; align-items: center; }
 #spaceBody .folder-row input { flex: 1; min-width: 0; max-width: none; }
+.share-list[hidden] { display: none; }
 .share-list { display: grid; gap: 4px; max-height: 180px; overflow: auto; }
 .share-promise { display: block; margin-top: 12px; }
 #shareForm label:not(.share-promise) { display: grid; gap: 3px; margin: 6px 0; }
