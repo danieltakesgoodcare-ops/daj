@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>A class shared with you in DAJ</title>
+<style>
+  body { margin: 0; background: #0e1114; color: #f4f1ea; font: 17px/1.6 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { margin: 0 0 6px; font-size: 32px; }
+  h2 { margin-top: 38px; border-top: 1px solid #2a3036; padding-top: 22px; }
+  p, li { color: #c9ced4; }
+  a { color: #5fb3aa; }
+  code { background: #1b2025; padding: 2px 6px; border-radius: 5px; font-size: 15px; }
+  pre { background: #1b2025; padding: 12px 14px; border-radius: 8px; overflow-x: auto; }
+  .note { background: #16201f; border-left: 4px solid #5fb3aa; padding: 10px 16px; border-radius: 6px; }
+  nav a { display: inline-block; margin: 4px 12px 4px 0; }
+  ol li { margin-bottom: 8px; }
+  video { width: 100%; border-radius: 10px; background: #000; }
+  .big { display: inline-block; background: #5fb3aa; color: #0e1114; font: inherit; font-weight: 600; padding: 12px 22px; border: 0; border-radius: 8px; text-decoration: none; cursor: pointer; margin: 4px 8px 4px 0; }
+  .plain { background: #1b2025; color: #f4f1ea; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">A class shared with you in DAJ</h1>
+  <div id="has">
+    <p>Someone shared their class files with you. They open in DAJ, a free study app: you can read every file and ask questions about them.</p>
+    <h2>1. Get DAJ (skip this if you have it)</h2>
+    <p><a class="big plain" href="https://github.com/danieltakesgoodcare-ops/daj/releases/latest">Download DAJ</a></p>
+    <p>Free, for Windows, Mac and Linux. Open it once, then come back to this page.</p>
+    <h2>2. Open the class</h2>
+    <p><a class="big" id="open" href="#">Open in DAJ</a> <button class="big plain" id="copy" type="button">Copy the link</button></p>
+    <p id="said" role="status"></p>
+    <p>Nothing happens? Press <b>Copy the link</b>. In DAJ, open any class, press <b>Open a link</b> and paste it.</p>
+    <p class="note">This page can't see the files. The part of the link after # stays in your browser and is never sent to this website.</p>
+  </div>
+  <p id="none" hidden>This link isn't complete. Ask the person who sent it to copy the whole link again. <a href="https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/share-a-class.md">How sharing a class works</a>.</p>
+</main>
+<script>
+  const code = location.hash.slice(1);
+  let info = null;
+  try {
+    const raw = atob(code.replace(/-/g, "+").replace(/_/g, "/"));
+    info = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, (c) => c.charCodeAt(0))));
+  } catch {}
+  if (!info || !info.k) { document.getElementById("has").hidden = true; document.getElementById("none").hidden = false; }
+  else {
+    if (info.t) document.getElementById("title").textContent = String(info.t).slice(0, 120);
+    document.getElementById("open").href = "daj://class/#" + code;
+    document.getElementById("copy").addEventListener("click", async () => {
+      let ok = true;
+      await navigator.clipboard.writeText(location.href).catch(() => { ok = false; });
+      document.getElementById("said").textContent = ok ? "Copied." : "Copy the address at the top of your browser instead.";
+    });
+  }
+</script>
+</body>
+</html>

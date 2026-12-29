@@ -1096,6 +1096,7 @@ async function previewPicture(rel, token, place, quote = "") {
   return !!hit;
 }
 function closePreview() {
+  window.dajApp?.protect?.(false);
   state.previewToken = null;
   state.previewPdf?.close();
   state.previewPdf = null;
@@ -1122,6 +1123,9 @@ async function previewFile(rel, isPicture, place = "", quote = "") {
   const token = state.previewToken = {};
   state.previewPath = rel;
   state.previewPlace = place;
+  const locked = place === "shared" && /^[0-9a-f]{12}\/files\//.test(rel); // from a class link: look at it here only
+  window.dajApp?.protect?.(locked);
+  $("strikePreview").classList.toggle("hidden", locked);
   $("openPreview").classList.toggle("hidden", !window.dajApp || place === "shared" || !types.openable.includes(extOf(rel)));
   $("showPreview").classList.toggle("hidden", !window.dajApp || place === "shared"); // shared packs stay inside DAJ
   $("previewName").textContent = rel.split("/").pop();
@@ -1151,7 +1155,8 @@ async function previewFile(rel, isPicture, place = "", quote = "") {
     const r = await api(`/api/file?path=${encodeURIComponent(rel)}&place=${place}`);
     if (state.previewToken !== token) return;
     state.previewFile = r;
-    $("copyPreview").classList.toggle("hidden", !r.text);
+    $("copyPreview").classList.toggle("hidden", !r.text || locked);
+    $("previewText").style.userSelect = locked ? "none" : "";
     $("previewText").classList.toggle("hidden", shown && !solid); // the pages are easier to read than the bare text
     $("previewName").textContent = r.name + (r.truncated ? ` (first ${MAX_FILE_CHARS.toLocaleString()} chars)` : "");
     $("previewText").textContent = r.text;

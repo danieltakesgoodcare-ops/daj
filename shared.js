@@ -63,7 +63,7 @@ function createShared({ dir }) {
     const packs = [];
     for (const id of names) {
       const info = await fsp.readFile(path.join(dir, id, "pack.json"), "utf8").then(JSON.parse).catch(() => null);
-      if (info) packs.push({ id, title: info.title, from: info.from, course: info.course, made: info.made, note: info.note, code: info.code, files: info.files, space: info.space || null });
+      if (info) packs.push({ id, title: info.title, from: info.from, course: info.course, made: info.made, note: info.note, code: info.code, files: info.files, space: info.space || null, ...(info.viewOnly ? { viewOnly: true, link: info.link } : {}) });
     }
     return packs.sort((a, b) => a.title.localeCompare(b.title));
   }

@@ -5,4 +5,5 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("dajApp", {
   pickFolder: (current) => ipcRenderer.invoke("pick-folder", current),
   recording: (on) => ipcRenderer.send("recording", on),
+  protect: (on) => ipcRenderer.send("protect", on), // no screenshots while a file from a class link is open
 });

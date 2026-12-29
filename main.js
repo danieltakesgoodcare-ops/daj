@@ -82,6 +82,17 @@ function openWindow() {
   win.on("focus", () => win.flashFrame(false));
   win.on("closed", () => { win = null; setRecording(false); });
   win.loadURL(origin);
+  win.webContents.once("did-finish-load", () => handLink());
+}
+
+/** daj://class/... from the web page of a class link. DAJ's page asks before it adds anything. */
+let classLink = "";
+const linkIn = (args) => args.find((a) => /^daj:\/\/class\/?#?[\w-]{40,2000}\/?$/i.test(a)) || "";
+function handLink() {
+  if (!classLink || !win) return;
+  const link = classLink;
+  classLink = "";
+  win.webContents.executeJavaScript(`window.dajClassLink?.(${JSON.stringify(link)})`).catch(() => {});
 }
 
 async function start() {
@@ -136,6 +147,9 @@ async function start() {
     });
     return r.canceled ? "" : r.filePaths[0];
   });
+  // While a file from a class link is on the screen, Windows shows DAJ's window as black in screenshots and recordings.
+  // Older Macs do too, newer ones may not, and Linux has no such switch. It stops a quick screenshot, not a photo of the screen.
+  ipcMain.on("protect", (event, on) => { if (win && event.sender === win.webContents) win.setContentProtection(on === true); });
   ipcMain.on("recording", (event, on) => { if (win && event.sender === win.webContents) setRecording(on === true); });
   openWindow();
 }
@@ -143,7 +157,10 @@ async function start() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } else if (origin) openWindow(); }); // only the Examples window was left open
+  classLink = linkIn(process.argv);
+  if (app.isPackaged) app.setAsDefaultProtocolClient("daj");
+  app.on("open-url", (e, url) => { e.preventDefault(); classLink = linkIn([url]); handLink(); });
+  app.on("second-instance", (_, args) => { classLink = linkIn(args) || classLink; if (win) handLink(); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } else if (origin) openWindow(); }); // only the Examples window was left open
   app.on("activate", () => { if (!win && origin) openWindow(); });
   app.on("window-all-closed", () => app.quit());
   app.on("will-quit", () => { stopHelpers(); if (engine) engine.stop(); updater?.install(); }); // a downloaded update goes in once DAJ has closed

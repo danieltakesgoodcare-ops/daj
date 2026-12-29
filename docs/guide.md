@@ -162,6 +162,10 @@ For engineering questions, the AI on your computer thinks first, which takes lon
 
 **Use your class folders in other AI tools (optional, do it yourself):** on a class page, open **Use these files in other AI tools** and press **📂 Show the class folder**. [This guide](https://danieltakesgoodcare-ops.github.io/daj/diy.html) shows how to add that folder, or its Google Drive copy, to NotebookLM, Perplexity, ChatGPT Projects, Claude Projects, Claude Code, Codex, Gemini and Copilot.
 
+### Share a class by link
+
+One link opens a whole class in a classmate's DAJ, like a NotebookLM link. Your documents go in as they are; DAJ never rewrites them. [The steps, with pictures](share-a-class.md).
+
 ### Share study packs, not class files
 
 Want to help a classmate? Share what you made instead of your class files: on a class page, press **Share** next to **Shared with you**. Tick the chats you want (study guides, flashcards, quizzes, your questions and DAJ's answers, without attached files) and any notes you wrote yourself, confirm it's all your own work, and DAJ saves one `.dajpack` file. Send it on Discord or by email. Your classmate presses **Open a pack** on their class page, and it shows under **Shared with you**, read-only and with your name on it. Their class chats read it too. A pack is plain text: no slides, PDFs, answer keys or other people's work go in it.

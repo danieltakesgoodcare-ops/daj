@@ -228,6 +228,42 @@
   </dialog>
   <input id="packFile" type="file" accept=".dajpack" hidden />
 
+  <!-- Dialog: share a class by link (classlink.js) -->
+  <dialog id="classShare" aria-labelledby="classShareTitle">
+    <form id="classShareForm">
+      <h2 id="classShareTitle">Share this class by link</h2>
+      <p class="hint">Like a NotebookLM link: whoever has it can read these files in DAJ and ask questions about them. Your documents go in exactly as they are. DAJ never rewrites them.</p>
+      <label>Name <input id="classShareName" type="text" maxlength="120" /></label>
+      <label>A note (optional) <input id="classShareNote" type="text" maxlength="600" /></label>
+      <label class="share-promise"><input id="classShareHide" type="checkbox" checked /> Keep names private: a document with a name, email or phone number in it is left out, and you see which ones. In plain text and code files the name itself is taken out.</label>
+      <label id="classShareNamesRow">Names to look for <input id="classShareNames" type="text" maxlength="600" placeholder="Such as: Amy Lopez, Bo Chen" /></label>
+      <div class="course-head"><h3>Files <span class="hint" id="classShareCount"></span></h3><span><button type="button" class="btn btn-ghost sm" id="classShareAll">All</button><button type="button" class="btn btn-ghost sm" id="classShareNone">None</button></span></div>
+      <div id="classShareFiles" class="share-list"></div>
+      <label class="share-promise"><input id="classSharePromise" type="checkbox" /> I'm allowed to share these. No tests, answer keys, or anything a teacher or publisher doesn't let me pass on.</label>
+      <p id="classShareStatus" class="hint" role="status"></p>
+      <div id="classShareLeft"></div>
+      <div id="classShareStep2" hidden>
+        <h3>Now make the link</h3>
+        <ol class="hint"><li>Put the file DAJ just saved into Google Drive or Dropbox.</li><li>Share it with <b>Anyone with the link</b>. The file is locked, so Google or Dropbox can't read it.</li><li>Paste that share link here.</li></ol>
+        <div class="folder-row"><input id="classShareAt" type="url" placeholder="https://drive.google.com/file/d/…" aria-label="Share link of the file" /><button type="button" class="btn btn-primary" id="classShareLink">Make the link</button></div>
+        <div class="folder-row" id="classShareDone" hidden><input id="classShareOut" type="text" readonly aria-label="Your class link" /><button type="button" class="btn btn-outline" id="classShareCopy">Copy</button></div>
+      </div>
+      <div class="dialog-row"><button type="button" id="classShareClose" class="btn btn-outline">Close</button><button id="classShareMake" class="btn btn-primary">Save the class file</button></div>
+    </form>
+  </dialog>
+  <!-- Dialog: open a class link -->
+  <dialog id="classOpen" aria-labelledby="classOpenTitle">
+    <form id="classOpenForm">
+      <h2 id="classOpenTitle">Open a class link</h2>
+      <p class="hint" id="classOpenNote">Paste the link a classmate sent you. DAJ downloads the class and shows it under <b>Shared with you</b>.</p>
+      <label>Link <input id="classOpenLink" type="text" required placeholder="https://danieltakesgoodcare-ops.github.io/daj/class.html#…" /></label>
+      <label class="field">Keep it with <select id="classOpenCourse"></select></label>
+      <p class="hint">Only open links from people you know. You can look at the files here, not save or print them. On Windows, screenshots of them come out black.</p>
+      <p id="classOpenStatus" class="hint" role="status"></p>
+      <div class="dialog-row"><button type="button" id="classOpenClose" class="btn btn-outline">Cancel</button><button id="classOpenGo" class="btn btn-primary">Open it</button></div>
+    </form>
+  </dialog>
+
   <!-- Dialog: a shared space for a class (space.js) -->
   <dialog id="spaceDialog" aria-labelledby="spaceTitle">
     <form id="spaceForm">
@@ -375,6 +411,7 @@
   <script src="/phone.js"></script>
   <script src="/phone-chat.js"></script>
   <script src="/share.js"></script>
+  <script src="/classlink.js"></script>
   <script src="/space.js"></script>
   <script src="/tutor.js"></script>
   <script src="/memory.js"></script>

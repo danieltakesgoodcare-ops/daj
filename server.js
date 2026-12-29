@@ -30,6 +30,7 @@ const { saveJson } = require("./save");
 const { createMemory } = require("./memory");
 const { REASONING_MODEL } = require("./public/auto-model");
 const { createShared } = require("./shared");
+const { createClassLinks } = require("./classlink");
 const { createSpaces } = require("./spaces");
 const makers = require("./makers");
 const { createStudio, KINDS: STUDIO_KINDS, REPORTS, asMarkdown, noteFiles } = require("./studio");
@@ -342,6 +343,10 @@ async function readOrganizer() {
 }
 
 const shared = createShared({ dir: path.join(DATA_DIR, "shared") });
+// Class links (classlink.js): a class's real files behind one link.
+const classLinks = createClassLinks({ shared, file: path.join(DATA_DIR, "class-links.json"), read: async (file) => (reader.DOC_EXT.has(path.extname(file).toLowerCase()) ? (await reader.extractFile(file, { maxChars: 2000000 })).text : "") });
+/** Files from a class link can only be looked at inside DAJ. */
+const viewOnly = (rel, place) => place === "shared" && /^[0-9a-f]{12}[\\/]+files[\\/]/.test(String(rel || ""));
 const courses = createCourses({ getConfig: readOrganizer, shared });
 const spaces = createSpaces({
   file: path.join(DATA_DIR, "spaces.json"), shared,
@@ -816,6 +821,7 @@ async function handleApi(req, res, url) {
   }
   // The file itself, for Strike Notes (public/strike.js): PDFs and pictures only.
   if (p === "/api/file/raw" && req.method === "GET") {
+    if (viewOnly(url.searchParams.get("path"), url.searchParams.get("place"))) return send(res, 403, { error: "This file was shared to look at in DAJ. It can't be handed to another app." });
     const file = await workspaceFile(url.searchParams.get("path"), url.searchParams.get("place") || "");
     if (!/\.(pdf|png|jpe?g|webp|heic)$/i.test(file)) return send(res, 415, { error: "Only PDFs and pictures can be opened this way." });
     if ((await fsp.stat(file)).size > 200 * 1024 * 1024) return send(res, 413, { error: "That file is too big to hand over." });
@@ -832,6 +838,20 @@ async function handleApi(req, res, url) {
   if (p === "/api/spaces/sync" && req.method === "POST") { const b = await readBody(req); await spaces.sync(b.id ? String(b.id) : null); return send(res, 200, await spaces.list(b.code ? String(b.code) : null)); }
   if (p === "/api/shared/make" && req.method === "POST") return send(res, 200, shared.make(await readBody(req)));
   if (p === "/api/shared/open" && req.method === "POST") { const b = await readBody(req); return send(res, 200, await shared.open(b.pack, b.code)); }
+  if (p === "/api/class/make" && req.method === "POST") {
+    const b = await readBody(req);
+    const files = [];
+    for (const f of (Array.isArray(b.files) ? b.files : []).slice(0, 600)) {
+      if (!/^(?:organized|reference(?:-\d{1,2})?)$/.test(f?.place || "")) return send(res, 400, { error: "Pick files from your class." });
+      files.push({ full: await workspaceFile(f.path, f.place), path: String(f.name || f.path) });
+    }
+    const m = await classLinks.make({ title: b.title, code: b.code, name: b.name, note: b.note, hideNames: b.hideNames !== false, names: String(b.names || "").split(/[,;\n]/), files });
+    res.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-DAJ-Class": encodeURIComponent(JSON.stringify({ key: m.key, link: m.link, files: m.files, left: m.left.slice(0, 40), leftTotal: m.left.length })) });
+    return res.end(m.file);
+  }
+  if (p === "/api/class/link" && req.method === "POST") return send(res, 200, { link: await classLinks.link(await readBody(req)) });
+  if (p === "/api/class/open" && req.method === "POST") { const b = await readBody(req); return send(res, 200, await classLinks.open(b.link, b.code)); }
+  if (p === "/api/class/update" && req.method === "POST") return send(res, 200, await classLinks.update(String((await readBody(req)).id || "")));
   if (p === "/api/shared/remove" && req.method === "POST") return send(res, 200, await shared.remove((await readBody(req)).id));
   // A class's own folder, to add to NotebookLM, ChatGPT, Claude and the like (see docs/diy.html).
   if (p === "/api/course/folder" && req.method === "POST") {
@@ -849,11 +869,13 @@ async function handleApi(req, res, url) {
   }
   if (p === "/api/file/show" && req.method === "POST" && reveal) {
     const body = await readBody(req);
+    if (viewOnly(body.path, body.place)) return send(res, 403, { error: "This file was shared to look at in DAJ only." });
     reveal(await workspaceFile(body.path, body.place, true));
     return send(res, 200, { ok: true });
   }
   if (p === "/api/file/open" && req.method === "POST" && openFile) {
     const body = await readBody(req);
+    if (viewOnly(body.path, body.place)) return send(res, 403, { error: "This file was shared to look at in DAJ only." });
     const file = await workspaceFile(body.path, body.place);
     if (!OPENABLE.has(path.extname(file).toLowerCase())) return send(res, 400, { error: "DAJ only opens documents and pictures in other apps. Use Show in folder for this one." });
     await openFile(file);

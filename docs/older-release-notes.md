@@ -2,6 +2,11 @@
 
 The newest version is on the [Releases page](https://github.com/danieltakesgoodcare-ops/daj/releases/latest).
 
+**New in 0.6.0**
+- **Take names out of a study pack:** tick it in **Share a study pack**. The pack then comes from "an anonymous student", and names, emails, phone numbers and student numbers are removed from its text. It works on typed text and can miss some, so open the pack once before you send it.
+- **DAJ and Strike Notes work together:** open any document from DAJ in [Strike Notes](https://danieltakesgoodcare-ops.github.io/strike-notes/about.html), the free notes app, and write on it with a pen. PDFs and pictures open as they are, other documents as typed pages. Under an answer, press **Save as**, then **Export to Strike Notes**. Your browser hands the file over directly, and Strike Notes asks before it opens it.
+- **Notes from Strike Notes** that land in your class folders get sorted into the right class.
+
 **New in 0.5.0**
 - **Your phone and tablet** (iPhone, iPad, Android): scan pages, record lectures with the phone's microphone, and ask DAJ, from one page on your Home Screen. DAJ files pages in the right class and week and writes lectures down. With a home server it works while your laptop is closed; without one, while DAJ is open. It needs the free Tailscale app, and everything stays between your own devices. [How to set it up](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/guide.md#your-phone-and-tablet)
 - **DAJ on a home server** (preview): run DAJ on a NAS or an old computer with Docker, and use it from the browser of any device, so your laptop does none of the work. It has its own password and stays between your own Tailscale devices. [How to set it up](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/guide.md#daj-on-a-home-server)
