@@ -15,6 +15,27 @@ const fail = (message, status = 400) => Object.assign(new Error(message), { stat
 const clean = (s, n) => String(s || "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, n);
 const fileName = (s) => clean(s, 80).replace(/[<>:"/\\|?*]+/g, " ").replace(/\s+/g, " ").replace(/^[. ]+|[. ]+$/g, "") || "Item";
 
+/** Take people out of shared text: the names you give, names on lines such as "Name: ..." or "Prepared by ...", email addresses,
+ *  phone numbers and student numbers. It reads typed text only, so look the pack over before you send it. */
+const WHO = "a student";
+const NAME = "[\\p{Lu}][\\p{L}'’-]+(?:[ \\t]+(?:[\\p{Lu}][\\p{L}'’-]+|[\\p{Lu}]\\.?(?![\\p{L}]))){0,3}";
+const anyCase = (t) => t.replace(/(\\.)|([a-z])/g, (m, esc, c) => esc || `[${c.toUpperCase()}${c}]`);
+const LINE = new RegExp(`(${anyCase("(?:\\b(?:student(?:'s)?[ \\t]+name|name|author|student|prepared by|submitted by|written by|completed by|(?:lab |team )?partners?|(?:team |group )members?)[*_ \\t]*:[*_ \\t]*|\\b(?:prepared|submitted|written|completed) by[ \\t]+)")})(${NAME}(?:(?:[ \\t]*,[ \\t]*(?:and[ \\t]+)?|[ \\t]+(?:and|&)[ \\t]+)${NAME})*)`, "gu");
+const NOT_NAMES = /^(?:class|course|date|file|the|lab|topic|week|section|professor|instructor|variable|function|circuit|signal)$/i;
+function withoutNames(texts, names = []) {
+  const found = new Set(names.map((n) => clean(n, 80)).filter((n) => n.length > 1));
+  for (const t of texts) for (const m of String(t).matchAll(LINE)) for (const n of m[2].split(/\s*,\s*(?:and\s+)?|\s+(?:and|&)\s+/)) if (/^\p{Lu}/u.test(n) && !NOT_NAMES.test(n)) found.add(n);
+  const all = new Set(found);
+  for (const n of found) { const parts = n.split(/\s+/); if (parts.length > 1) { all.add(parts[0]); all.add(parts.at(-1)); } }
+  const words = [...all].filter((n) => n.length > 2 && !NOT_NAMES.test(n)).sort((x, y) => y.length - x.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"));
+  const people = words.length ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.join("|")})(?![\\p{L}\\p{N}])`, "gu") : null;
+  return texts.map((t) => {
+    let out = String(t).replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[email removed]").replace(/(?<![\d.])(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}(?![\d.])/g, "[phone removed]").replace(/\b(student (?:id|number)|id)([*_ \t]*[:#][*_ \t]*)\d{6,10}\b/gi, "$1$2[number removed]");
+    if (people) out = out.replace(people, WHO).replace(new RegExp(`${WHO}(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+(?:and|&)\\s+|\\s+)${WHO})+`, "g"), "students");
+    return out;
+  });
+}
+
 /** Check a pack (made here or opened from a file) and return a tidy copy. */
 function tidy(pack) {
   if (!pack || pack.format !== FORMAT) throw fail("That isn't a DAJ shared pack.");
@@ -48,7 +69,13 @@ function createShared({ dir }) {
   }
 
   /** Make a pack to save as a .dajpack file. */
-  const make = (pack) => tidy({ ...pack, format: FORMAT });
+  const make = (pack) => {
+    const p = tidy({ ...pack, format: FORMAT });
+    if (!pack.hideNames) return p;
+    const names = [...(Array.isArray(pack.names) ? pack.names : String(pack.names || "").split(/[,;\n]/)), p.from].filter(Boolean);
+    const [title, note, ...rest] = withoutNames([p.title, p.note, ...p.items.flatMap((i) => [i.title, i.text])], names);
+    return { ...p, title, note, from: "an anonymous student", items: p.items.map((i, n) => ({ ...i, title: rest[2 * n], text: rest[2 * n + 1] })) };
+  };
 
   /** Open a pack from a file and keep it with a class (code). Opening the same pack again replaces it. */
   async function open(raw, code) {
@@ -96,4 +123,4 @@ function createShared({ dir }) {
   return { list, make, open, put, remove, filesFor, dir };
 }
 
-module.exports = { createShared, tidy, FORMAT, fileName };
+module.exports = { createShared, tidy, withoutNames, FORMAT, fileName };

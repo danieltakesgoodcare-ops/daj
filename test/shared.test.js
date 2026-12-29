@@ -45,3 +45,17 @@ test("a pack is plain text, opens under a class, and that class's chats read it"
   assert.deepEqual(await shared.remove(list[0].id), []);
   await assert.rejects(shared.remove("../x"), /Unknown/);
 });
+
+test("take names out: given names, names on name lines, emails, phones and student numbers", () => {
+  const { withoutNames } = require("../shared");
+  const [a, b] = withoutNames(["Name: Amy Lopez\nLab partners: Bo Chen and Cy Dunn\namy.lopez@my.example.edu, 480-555-0100, Student ID: 20481234\nAmy found R1 = 470 ohm. Lopez used Kirchhoff's laws and Ohm's law. File name: Lab 3", "Sean's notes, by hand. Seanson stays. R = 12.345 678 9012"], ["Sean"]);
+  assert.doesNotMatch(a, /Amy|Lopez|Chen|Dunn|\bBo\b|@|555|20481234/);
+  assert.match(a, /R1 = 470 ohm/); assert.match(a, /Kirchhoff's laws and Ohm's law/); assert.match(a, /File name: Lab 3/);
+  assert.equal(withoutNames(["Name: Amy Lopez is here. Come here."])[0], "Name: a student is here. Come here.", "ordinary words stay");
+  assert.equal(withoutNames(["PREPARED BY: Amy B. Lopez"])[0], "PREPARED BY: a student");
+  assert.equal(b, "a student's notes, by hand. Seanson stays. R = 12.345 678 9012");
+  const shared = createShared({ dir: "x" }), items = [{ kind: "note", title: "Amy's sheet", text: "Written by Amy Lopez. Gain = 10." }];
+  const p = shared.make({ title: "Amy's pack", from: "Dan Example", hideNames: true, items });
+  assert.equal(p.from, "an anonymous student"); assert.doesNotMatch(JSON.stringify(p), /Amy|Lopez|Dan\b/); assert.match(p.items[0].text, /Gain = 10/);
+  assert.equal(shared.make({ title: "T", from: "Dan Example", items }).from, "Dan Example", "only when asked");
+});

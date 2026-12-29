@@ -814,6 +814,14 @@ async function handleApi(req, res, url) {
     res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin" });
     return res.end(bytes);
   }
+  // The file itself, for Strike Notes (public/strike.js): PDFs and pictures only.
+  if (p === "/api/file/raw" && req.method === "GET") {
+    const file = await workspaceFile(url.searchParams.get("path"), url.searchParams.get("place") || "");
+    if (!/\.(pdf|png|jpe?g|webp|heic)$/i.test(file)) return send(res, 415, { error: "Only PDFs and pictures can be opened this way." });
+    if ((await fsp.stat(file)).size > 200 * 1024 * 1024) return send(res, 413, { error: "That file is too big to hand over." });
+    res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Disposition": "attachment", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin" });
+    return res.end(await fsp.readFile(file));
+  }
   // Shared packs (shared.js): make one from your own chats and notes, or open one someone sent you.
   if (p === "/api/shared" && req.method === "GET") return send(res, 200, await shared.list());
   // Shared spaces (spaces.js): one folder you and classmates share; everyone's chats for the class, read-only to the others.

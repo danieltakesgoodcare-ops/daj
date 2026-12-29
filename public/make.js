@@ -75,7 +75,8 @@
     if (a.state !== "done" || !a.content) return "";
     const making = a.making ? `<p class="hint" role="status">Making the ${esc(nameOf(a.making))} file…</p>` : "";
     const menu = a.saveAs ? `<div class="save-as" role="group" aria-label="Save this answer as">${window.dajMarkdown.fitsFor(a.content).filter((f) => formats.has(f)).map((f) => `<button type="button" class="btn btn-outline sm" data-save="${key}" data-format="${f}">${FORMATS[f]?.icon || "💾"} ${esc(nameOf(f))}</button>`).join("")}</div>` : "";
-    return `${(a.made || []).map(fileCard).join("")}${making}${a.makeError ? `<p class="hint" role="alert">⚠ ${esc(a.makeError)}</p>` : ""}${menu}`;
+    const strike = a.saveAs && root.dajStrike ? `<div class="save-as"><button type="button" class="btn btn-outline sm" data-strike="${key}" title="Open this answer as typed pages you can write on">✒ Export to Strike Notes</button></div>` : "";
+    return `${(a.made || []).map(fileCard).join("")}${making}${strike}${a.makeError ? `<p class="hint" role="alert">⚠ ${esc(a.makeError)}</p>` : ""}${menu}`;
   };
   const headButton = (a, key) => (a.state === "done" && a.content ? `<button class="lec-link" data-saveas="${key}" aria-expanded="${!!a.saveAs}" title="Save this answer as a Word, PowerPoint, PDF or other file">Save as</button>` : "");
   async function save(chat, a, ext, title) {
@@ -97,6 +98,8 @@
   document.addEventListener("click", async (e) => {
     const menu = e.target.closest("[data-saveas]");
     if (menu) { const a = find(menu.dataset.saveas); if (a) { a.saveAs = !a.saveAs; a.makeError = ""; renderMessages(); } return; }
+    const s = e.target.closest("[data-strike]");
+    if (s) { const a = find(s.dataset.strike); return a && root.dajStrike.sendText(state.current.title || "From DAJ", a.content); }
     const b = e.target.closest("[data-save]");
     if (b) {
       const [mi] = b.dataset.save.split(":");

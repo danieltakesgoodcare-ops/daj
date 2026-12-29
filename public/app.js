@@ -1287,6 +1287,10 @@ function bind() {
   // Examples are for reading: no copying, dragging out or saving pictures.
   for (const ev of ["copy", "cut", "contextmenu", "dragstart"]) $("preview").addEventListener(ev, (e) => { if (document.querySelector(".app").classList.contains("example-view")) e.preventDefault(); });
   $("biggerPreview").addEventListener("click", () => { $("biggerPreview").textContent = document.querySelector(".app").classList.toggle("big-preview") ? "Smaller" : "Bigger"; });
+  $("strikePreview").addEventListener("click", () => {
+    if (document.querySelector(".app").classList.contains("example-view")) return alert("Examples are only for reading.");
+    window.dajStrike.sendFile(state.previewPath, state.previewPlace);
+  });
   $("showPreview").classList.toggle("hidden", !window.dajApp);
   $("showPreview").addEventListener("click", () => api("/api/file/show", { method: "POST", body: JSON.stringify({ path: state.previewPath, place: state.previewPlace }) }).catch((e) => alert(e.message)));
   $("openPreview").addEventListener("click", () => api("/api/file/open", { method: "POST", body: JSON.stringify({ path: state.previewPath, place: state.previewPlace }) }).catch((e) => alert(e.message)));

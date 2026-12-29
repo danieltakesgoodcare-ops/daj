@@ -36,6 +36,7 @@
     return { kind: "chat", title: c.title || "Chat", text: parts.join("\n\n") };
   }
 
+  $("shareHide").addEventListener("change", () => { $("shareNamesRow").hidden = !$("shareHide").checked; });
   $("shareForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const chats = [...document.querySelectorAll("#shareChats [data-chat]:checked")].map((x) => x.dataset.chat);
@@ -50,7 +51,7 @@
       for (const id of made) { const i = await api(`/api/studio/${id}`); items.push({ kind: "chat", title: i.title, text: i.markdown }); }
       for (const p of notes) { const f = await api(`/api/file?path=${encodeURIComponent(p)}&place=organized`); items.push({ kind: "note", title: f.name.replace(/\.[^.]+$/, ""), text: f.text }); }
       localStorage.setItem("daj.shareFrom", $("shareFrom").value.trim());
-      const pack = await api("/api/shared/make", { method: "POST", body: JSON.stringify({ title: $("shareName").value, from: $("shareFrom").value, note: $("shareNote").value, course: { code: info.code, name: info.name }, items }) });
+      const pack = await api("/api/shared/make", { method: "POST", body: JSON.stringify({ title: $("shareName").value, from: $("shareFrom").value, note: $("shareNote").value, hideNames: $("shareHide").checked, names: $("shareNames").value, course: { code: info.code, name: info.name }, items }) });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([JSON.stringify(pack, null, 1)], { type: "application/json" }));
       a.download = `${pack.title.replace(/[<>:"/\\|?*]+/g, " ").trim() || "study pack"}.dajpack`;
