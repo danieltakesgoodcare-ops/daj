@@ -1,16 +1,9 @@
-**DAJ 0.5.0: DAJ on your phone, just the next step, and a memory you control.** [▶ Watch the 1-minute video of 0.4](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
+**DAJ 0.6.0: share what you made without names, and write on anything with a pen.** [▶ Watch the videos](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
 
-**New in 0.5.0**
-- **Your phone and tablet** (iPhone, iPad, Android): scan pages, record lectures with the phone's microphone, and ask DAJ, from one page on your Home Screen. DAJ files pages in the right class and week and writes lectures down. With a home server it works while your laptop is closed; without one, while DAJ is open. It needs the free Tailscale app, and everything stays between your own devices. [How to set it up](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/guide.md#your-phone-and-tablet)
-- **DAJ on a home server** (preview): run DAJ on a NAS or an old computer with Docker, and use it from the browser of any device, so your laptop does none of the work. It has its own password and stays between your own Tailscale devices. [How to set it up](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/guide.md#daj-on-a-home-server)
-- **Just the next step:** press it under the message box when an answer feels like too much. DAJ starts with the one thing to do first, and gives up to five small steps with a rough time for each. It stays on until you press it again.
-- **Diagrams** (in a class's Studio): your files as a picture of what leads to what, step by step, with yes-or-no branches. Click a step to read about it.
-- **DAJ remembers:** when a class chat has been quiet for a minute, the AI on your computer notes what you finished, what's hard for you, and how you like things explained. Your next chats in that class use it. Press **Open** beside **DAJ remembers** on the class page to read, fix or delete notes, or to turn them off. They stay on your computer.
-- **Easier to start:** press **Download** on the first page and DAJ gets its AI by itself, even if your internet drops in between. It also suggests your Downloads folder and fills in the semester.
-- **A calmer look:** drawn icons, windows that open from where you clicked, and Studio buttons that fill up while they work.
-- **Faster with Ollama and LM Studio:** answers start right away. Some models used to think in silence for a minute or two first.
-- **Safer updates on Windows:** if another program holds one of DAJ's files during an update, you keep the version you had. That protects every update after this one.
-- The AI can still note or draw something wrong, so check it against your files.
+**New in 0.6.0**
+- **Take names out of a study pack:** tick it in **Share a study pack**. The pack then comes from "an anonymous student", and names, emails, phone numbers and student numbers are removed from its text. It works on typed text and can miss some, so open the pack once before you send it.
+- **DAJ and Strike Notes work together:** open any document from DAJ in [Strike Notes](https://danieltakesgoodcare-ops.github.io/strike-notes/about.html), the free notes app, and write on it with a pen. PDFs and pictures open as they are, other documents as typed pages. Under an answer, press **Save as**, then **Export to Strike Notes**. Your browser hands the file over directly, and Strike Notes asks before it opens it.
+- **Notes from Strike Notes** that land in your class folders get sorted into the right class.
 - If you have 0.2.10 or newer, this update installs itself when you close DAJ.
 
 **To install (64-bit Windows 10 or 11, about 6 GB free)**
