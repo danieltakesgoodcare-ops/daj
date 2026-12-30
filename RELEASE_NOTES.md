@@ -1,7 +1,8 @@
-**DAJ 0.8.0: the DAJ library, with real course files from other students.** [▶ Watch the videos](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
+**DAJ 0.8.0: DAJ in your browser, and real course files from other students.** [▶ Watch the videos](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
 
-**New in 0.8.0: the DAJ library**
-- **Real course files from other students, free:** homework, notes, lecture slides and code, by course. Open [the library](https://daj-library.tailb9a0a5.ts.net) in any browser, on a library computer or a phone, with nothing to install. [How it works](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/library.md).
+**New in 0.8.0: DAJ in your browser, and the DAJ library**
+- **Open [DAJ in any browser](https://danieltakesgoodcare-ops.github.io/daj/web.html)**, on a library computer or a phone, with nothing to install. Pick your course and ask. The answers come from files students shared, with the sources under each one. [How it works](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/library.md).
+- **Real course files, free:** homework, notes, lecture slides and code, by course.
 - **Search every course at once**, and get the exact page, or the exact line of code.
 - **A Code master guide:** short lessons for MATLAB, AVR assembly and Arduino, each next to real programs from classes.
 - **In DAJ, two switches, both off until you turn them on:** get the files of your courses, and share your own. You pick the courses. DAJ leaves out files with a name in them, tests and textbooks. Turn sharing off, and your files come out again. Your chats are never shared.

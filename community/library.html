@@ -30,13 +30,17 @@
   [hidden] { display: none !important; }
   @media print { body { display: none; } }
 .code{display:block;margin-top:6px;padding:8px 0;border-radius:8px;background:#17131f;color:#e9e4f5;font:13px/1.55 ui-monospace,Consolas,monospace;overflow-x:auto;text-align:left}.code span{display:block;white-space:pre;padding:0 10px;min-width:max-content}.code i{display:inline-block;width:3em;margin-right:1em;text-align:right;color:#9d92b8;font-style:normal;user-select:none}.code .hit{background:#4b3580}.code mark{background:#ffd866;color:#17131f}
+#home{display:grid;gap:20px}@media(min-width:900px){#home{grid-template-columns:1fr 340px;align-items:start}main{max-width:1240px}}#side{min-width:0}#side .grid{grid-template-columns:1fr 1fr}#chat{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:16px;background:var(--panel);min-height:min(66vh,640px);padding:16px}#talk{flex:1;overflow-wrap:anywhere}#talk .me{margin:14px 0 14px auto;width:fit-content;max-width:85%;background:#22403d;border-radius:14px;padding:10px 14px;white-space:pre-wrap}#talk .ai{margin:0 0 18px}#talk .ai p{margin:0 0 8px;white-space:pre-wrap}#talk .from{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}#talk .from button{min-height:36px;padding:4px 10px;font-size:14px;text-align:left}#talk .n{min-height:0;padding:0 6px;font-size:13px;border-radius:6px;color:var(--accent)}#asks{flex:none;margin-top:12px;align-items:flex-end}#asks textarea{flex:1;min-width:0;font:inherit;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);resize:none;max-height:180px}#try{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}#side [aria-pressed=true]{border-color:var(--accent);background:#1d2f2d}
 .wide{display:block;width:100%;text-align:left}.wide .soft{display:block}#lessons section{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;background:var(--panel)}#lessons h2{margin:0 0 4px;font-size:18px}#lessons pre{white-space:pre;overflow-x:auto}#langs [aria-pressed=true]{background:var(--accent);color:#0e1114;font-weight:600}
 </style>
 </head>
 <body>
-<header><b>DAJ library</b><form id="ask"><input id="q" type="search" placeholder="What are you stuck on? Such as: eigenvectors of a 2x2 matrix" aria-label="Search"><button class="go">Search</button></form></header>
+<header><b>DAJ library</b><form id="ask"><input id="q" type="search" placeholder="Search all files, such as: eigenvectors of a 2x2 matrix" aria-label="Search"><button class="go">Search</button></form></header>
 <main>
-  <section id="home"><h1>Pick your course</h1><p class="soft">Notes and work from students who shared them, with no names. Check them against your own class: they can have mistakes.</p><div id="packs" class="grid"></div><h2>Learn to code</h2><button data-guide class="wide"><b>Code master guide</b><span class="soft">Short lessons, and real code from every class</span></button></section>
+  <section id="home">
+    <div id="chat"><h1 id="chatTitle">Ask your course</h1><p id="chatNote" class="soft">Answers come from files students shared, with the sources under each one. Nothing to install, and your chat isn't saved.</p><div id="talk" aria-live="polite"></div><div id="try"></div><form id="asks"><textarea id="ask1" rows="1" maxlength="1000" placeholder="Ask anything about your class" aria-label="Your question"></textarea><button class="go" id="send">Ask</button></form><p class="soft" style="margin:8px 0 0;font-size:14px">The AI is small and can be wrong, so check the sources. Learn from it, and hand in your own work.</p></div>
+    <div id="side"><h2 style="margin-top:0">Pick your course</h2><div id="packs" class="grid"></div><button id="toFiles" class="wide" hidden style="margin-top:10px"></button><h2>Learn to code</h2><button data-guide class="wide"><b>Code master guide</b><span class="soft">Short lessons, and real code from every class</span></button><h2>Want more?</h2><p class="soft" style="margin:0">The free <a style="color:var(--accent)" href="https://danieltakesgoodcare-ops.github.io/daj/" target="_blank" rel="noopener noreferrer">DAJ app</a> also sorts your own files, records lectures and makes flashcards.</p></div>
+  </section>
   <section id="guide" hidden><div class="row"><button data-home>← All courses</button></div><h1>Code master guide</h1><p class="soft">Read a lesson, then press "Show real code" to see how students did it in class. Use it to understand, then write your own.</p><div id="langs" class="row"></div><div id="lessons"></div><h2 id="allCode"></h2><ul id="codeFiles"></ul></section>
   <section id="list" hidden><div class="row"><button data-home>← All courses</button><button id="toGuide" data-guide="" hidden>← Code guide</button></div><h1 id="listTitle"></h1><p id="listNote" class="soft"></p><ul id="files"></ul></section>
   <section id="open" hidden><div class="row"><button id="back">← Back</button><button id="report">Report this file</button></div><h1 id="openTitle"></h1><p id="openNote" class="soft"></p><div id="view"></div></section>
@@ -63,7 +67,31 @@ const groups = (files) => Object.keys(KIND).map((k) => [k, files.filter((f) => f
 let last = "home", task = null, now = null;
 async function home() {
   const packs = await call("packs");
-  $("packs").innerHTML = packs.length ? packs.map((p) => `<button data-course="${esc(p.course)}"><b>${esc(p.course)}</b><span class="soft">${p.files} file${p.files === 1 ? "" : "s"}</span></button>`).join("") : `<p class="soft">Nothing is shared yet.</p>`;
+  $("packs").innerHTML = packs.length ? packs.map((p) => `<button data-course="${esc(p.course)}" aria-pressed="false"><b>${esc(p.course)}</b><span class="soft">${p.files} file${p.files === 1 ? "" : "s"}</span></button>`).join("") : `<p class="soft">Nothing is shared yet.</p>`;
+}
+// The chat. It asks about one course, or about all of them, and keeps the talk only in this tab.
+let about = "", past = [], busy = null;
+/** A few signs of Markdown, made from text that is already harmless. [1] becomes a button that opens the file. */
+const pretty = (t, n) => t.split(/```\w*\n?/).map((x, i) => i % 2 ? `<pre class="code" style="white-space:pre;padding:10px">${esc(x.trimEnd())}</pre>` : x.split(/\n{2,}/).filter((p) => p.trim()).map((p) => `<p>${esc(p.trim()).replace(/^#+ (.*)$/gm, "<b>$1</b>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/^\s*[*-] /gm, "• ").replace(/\[(\d)\]/g, (m, k) => (k >= 1 && k <= n ? `<button class="n" data-nr="${k}" aria-label="Open source ${k}">${k}</button>` : ""))}</p>`).join("")).join("");
+function pick(c, quiet) {
+  if (busy) busy.abort(); if (about !== c) { past = []; $("talk").innerHTML = ""; }
+  about = c; for (const b of document.querySelectorAll("#packs [data-course]")) b.setAttribute("aria-pressed", b.dataset.course === c);
+  $("chatTitle").textContent = c ? `Ask about ${c}` : "Ask your course"; $("toFiles").hidden = !c; $("toFiles").innerHTML = c ? `<b>See the ${esc(c)} files</b><span class="soft">Homework, notes and slides</span>` : ""; $("toFiles").dataset.files = c;
+  $("try").innerHTML = (c ? ["What topics are in this course?", "Show me a worked homework problem", "What should I know for the final?"] : ["How do I find the eigenvalues of a 2x2 matrix?", "Explain Ohm's law with an example", "How do I blink an LED in AVR assembly?"]).map((x) => `<button data-try>${esc(x)}</button>`).join("");
+  if (!quiet) history.replaceState(null, "", c ? `#${encodeURIComponent(c)}` : location.pathname);
+}
+async function chat(q) {
+  if (busy) return; const stop = (busy = new AbortController()), me = document.createElement("div"), it = document.createElement("div"); me.className = "me"; me.textContent = q; it.className = "ai"; it.innerHTML = `<p class="soft">Looking through the files…</p>`; $("talk").append(me, it); $("try").innerHTML = ""; $("send").textContent = "Stop"; me.scrollIntoView({ block: "start", behavior: "smooth" });
+  let text = "", from = [], error = "";
+  const draw = (wait) => { it.innerHTML = (text ? pretty(text, from.length) : "") + (wait ? `<p class="soft">${esc(wait)}</p>` : "") + (from.length ? `<div class="from">${from.map((f, i) => `<button data-file="${esc(f.id)}" data-name="${esc(f.name)}" data-kind="${esc(f.kind)}" data-year="${esc(f.year || "")}" data-line="${Number(f.line) || ""}">${i + 1}. ${esc(f.name)} <span class="soft">${esc(f.course)}</span></button>`).join("")}</div>` : ""); };
+  try {
+    if (!code) await call("ask");
+    const r = await fetch("ask", { method: "POST", signal: stop.signal, headers: { Authorization: `Bearer ${code}` }, body: JSON.stringify({ q, course: about, before: past.slice(-2) }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "The library isn't answering. Try again in a minute.");
+    let rest = ""; const dec = new TextDecoder(), rd = r.body.getReader();
+    for (let x; !(x = await rd.read()).done; ) { rest += dec.decode(x.value, { stream: true }); const l = rest.split("\n"); rest = l.pop(); for (const y of l) { if (!y) continue; const d = JSON.parse(y); if (d.sources) { from = d.sources; draw(d.ahead ? `${d.ahead} ${d.ahead === 1 ? "question is" : "questions are"} ahead of yours…` : from.length ? "Reading these files. The answer starts in about 15 seconds…" : "No file fits, so I'm answering from general knowledge…"); } else if (d.t) { text += d.t; draw(); } else if (d.error) { error = d.error; draw(error); } } }
+  } catch (e) { if (e.name !== "AbortError") { error = e.message; draw(error); } else draw(text ? "Stopped." : "Stopped before the answer."); }
+  if (text && !error) past.push({ q, a: text }); busy = null; $("send").textContent = "Ask";
 }
 async function course(c) { words = []; const p = await call(`packs/${encodeURIComponent(c)}`); $("listTitle").textContent = `${p.course} content pack`; $("listNote").textContent = `${p.files.length} files`; $("files").innerHTML = groups(p.files); last = "list"; show("list"); }
 async function search(q) {
@@ -127,7 +155,7 @@ function links(t) {
   parts.forEach((x, i) => { if (!(i % 2)) return t.append(x.replace(/\*\*/g, "").replace(/^#+ /gm, "")); const a = document.createElement("a"); a.href = x; a.textContent = x; a.target = "_blank"; a.rel = "noopener noreferrer"; t.append(a); });
 }
 async function open(b) {
-  now = b.dataset; show("open"); $("openTitle").textContent = now.name; $("openNote").textContent = `${KIND[now.kind] || "File"}${now.year ? `, ${now.year}` : ""}. For looking at, not for saving.`; $("view").innerHTML = ""; say("Opening…");
+  if (b.closest("#talk")) last = "home"; now = b.dataset; show("open"); $("openTitle").textContent = now.name; $("openNote").textContent = `${KIND[now.kind] || "File"}${now.year ? `, ${now.year}` : ""}. For looking at, not for saving.`; $("view").innerHTML = ""; say("Opening…");
   const box = $("view"), mine = now, ext = now.name.split(".").pop().toLowerCase();
   if (["png", "jpg", "jpeg", "webp"].includes(ext)) { const i = new Image(); i.alt = now.name; i.draggable = false; i.src = URL.createObjectURL(await (await call(`files/${now.id || now.file}`, "GET", true)).blob()); box.append(i); return say(); }
   if (CODE.includes(ext)) { const line = Number(now.line) || 0, d = program((await call(`files/${now.file}/text`)).text || "This file is empty.", line); if (now !== mine) return; box.append(d); if (line) $("openNote").textContent += ` Line ${line} fits your question best.`; d.querySelector(".hit")?.scrollIntoView({ block: "center" }); return say(); }
@@ -144,12 +172,18 @@ async function open(b) {
   say();
 }
 const run = (p) => p.catch((e) => say(e.message));
-document.addEventListener("click", (e) => { const t = e.target.closest("button"); if (!t) return; if ("guide" in t.dataset) run(guide(t.dataset.guide || "MATLAB")); else if (t.dataset.example) run(example(t)); else if (t.dataset.course) run(course(t.dataset.course)); else if (t.dataset.file) run(open(t)); else if ("home" in t.dataset) { last = "home"; show("home"); } });
+document.addEventListener("click", (e) => { const t = e.target.closest("button"); if (!t) return; if ("guide" in t.dataset) run(guide(t.dataset.guide || "MATLAB")); else if ("try" in t.dataset) run(chat(t.textContent)); else if (t.dataset.nr) run(open(t.closest(".ai").querySelectorAll(".from button")[t.dataset.nr - 1])); else if (t.dataset.files) run(course(t.dataset.files)); else if (t.dataset.example) run(example(t)); else if (t.dataset.course) pick(t.dataset.course === about ? "" : t.dataset.course); else if (t.dataset.file) run(open(t)); else if ("home" in t.dataset) { last = "home"; show("home"); } });
 $("back").addEventListener("click", () => { now = null; task?.destroy(); task = null; show(last); });
 $("report").addEventListener("click", () => { if (now && confirm("Report this file? It's hidden until the owner has looked at it.")) run(call(`files/${now.file}/report`, "POST").then(() => { show("home"); say("Thanks. The file is hidden until someone has checked it."); return home(); })); });
 $("ask").addEventListener("submit", (e) => { e.preventDefault(); if ($("q").value.trim()) run(search($("q").value.trim())); });
 $("view").addEventListener("contextmenu", (e) => e.preventDefault());
-run(home());
+$("asks").addEventListener("submit", (e) => { e.preventDefault(); if (busy) return busy.abort(); const q = $("ask1").value.trim(); if (!q) return; $("ask1").value = ""; $("ask1").style.height = ""; run(chat(q)); });
+$("ask1").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("asks").requestSubmit(); } });
+$("ask1").addEventListener("input", (e) => { e.target.style.height = "auto"; e.target.style.height = `${e.target.scrollHeight + 2}px`; });
+// A link such as .../#EEE-302 opens the chat on that course right away.
+const there = () => { const c = decodeURIComponent(location.hash.slice(1)).toUpperCase(); return /^[A-Z]{2,5}-\d{2,4}[A-Z]{0,2}$/.test(c) ? c : ""; };
+addEventListener("hashchange", () => { last = "home"; show("home"); pick(there(), true); });
+run(home().then(() => { pick(there(), true); return call("ask"); }).then((a) => { if (a.on) return; $("asks").hidden = $("try").hidden = true; $("chatNote").textContent = "The chat is resting. Pick a course to see its files, or search at the top."; }));
 </script>
 </body>
 </html>

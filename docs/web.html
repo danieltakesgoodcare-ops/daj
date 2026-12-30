@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAJ in your browser</title>
+<style>body{margin:0;background:#0e1114;color:#f4f1ea;font:18px/1.6 "Segoe UI",system-ui,sans-serif}main{max-width:640px;margin:0 auto;padding:18vh 20px}a{color:#5fb3aa}</style>
+</head>
+<body>
+<main>
+  <h1>Opening DAJ…</h1>
+  <p id="say">If nothing happens, <a id="go" href="https://daj-library.tailb9a0a5.ts.net/">open it here</a>.</p>
+</main>
+<script>
+// An easy address for DAJ in the browser. web.html#EEE-302 opens the chat on that course.
+const to = "https://daj-library.tailb9a0a5.ts.net/" + location.hash; document.getElementById("go").href = to;
+const timer = setTimeout(() => { document.querySelector("h1").textContent = "DAJ is offline right now"; document.getElementById("say").insertAdjacentText("afterbegin", "It runs on one home server, so it takes a break sometimes. Try again later. "); }, 9000);
+fetch("https://daj-library.tailb9a0a5.ts.net/health", { mode: "no-cors" }).then(() => { clearTimeout(timer); location.replace(to); }, () => {});
+</script>
+</body>
+</html>

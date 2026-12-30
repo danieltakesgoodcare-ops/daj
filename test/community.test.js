@@ -141,3 +141,25 @@ test("files that nobody has looked at can't fill the disk", async (t) => {
   assert.equal((await call(a, "POST", "/packs/ESE-374?name=a.pdf", PDF("0123456789"))).status, 200);
   assert.equal((await call(a, "POST", "/packs/ESE-374?name=b.pdf", PDF("9876543210"))).status, 507);
 });
+test("the chat: sources first, then the answer, only for members, and one at a time", async (t) => {
+  const http = require("http"), asked = []; let now = 0, most = 0;
+  const ai = http.createServer(async (q, r) => { let b = ""; for await (const c of q) b += c; asked.push(JSON.parse(b)); most = Math.max(most, ++now); await new Promise((x) => setTimeout(x, 60)); r.write('{"message":{"content":"Use V = "}}\n{"mess'); await new Promise((x) => setTimeout(x, 20)); now--; r.end('age":{"content":"I*R [1]"}}\n{"done":true}\n'); });
+  await new Promise((r) => ai.listen(0, "127.0.0.1", r)); t.after(() => { ai.closeAllConnections(); ai.close(); });
+  const { call, join } = await open(t, { review: false, ai: `http://127.0.0.1:${ai.address().port}`, model: "small" }), a = await join();
+  await call(a, "POST", "/packs/EEE-202?name=Ohms%20law.txt", "Ohms law says the voltage is the current times the resistance.");
+  await call(a, "POST", "/packs/PHY-122?name=Secret%20other.txt", "Ohms law in physics, voltage too.");
+  assert.equal((await call("", "POST", "/ask", "{}")).status, 401);
+  assert.equal((await call(a, "POST", "/ask", "nonsense")).status, 400); assert.equal((await call(a, "POST", "/ask", '{"q":" "}')).status, 400);
+  assert.equal((await call(a, "POST", "/ask", '{"q":"x","course":"../etc"}')).status, 400);
+  const ask = (q, more) => call(a, "POST", "/ask", JSON.stringify({ q, course: "eee 202", ...more })).then((r) => r.b.toString().trim().split("\n").map((x) => JSON.parse(x)));
+  const [one] = await Promise.all([ask("please explain ohms law voltage to me slowly", { before: [{ q: "old", a: "older" }] }), ask("ohms law"), ask("ohms law")]);
+  assert.deepEqual(one[0].sources.map((f) => f.name), ["Ohms law.txt"], "only the course that was picked"); assert.ok(!("bit" in one[0].sources[0]) && !JSON.stringify(one).includes('"by"'));
+  assert.equal(one.filter((x) => x.t).map((x) => x.t).join(""), "Use V = I*R [1]"); assert.equal(one.at(-1).end, true); assert.equal(most, 1, "one at a time");
+  assert.match(asked[0].messages.at(-1).content, /\[1\] Ohms law\.txt \(EEE-202\)/); assert.equal(asked[0].messages[1].content, "old");
+  const off = await open(t, { review: false }), b = await off.join(); assert.deepEqual((await off.call(b, "GET", "/ask")).j, { on: false, ahead: 0 }); assert.equal((await off.call(b, "POST", "/ask", '{"q":"x"}')).status, 503);
+});
+test("a chat with a broken AI says so and lets the next one ask", async (t) => {
+  const { call, join } = await open(t, { review: false, ai: "http://127.0.0.1:9", model: "small" }), a = await join();
+  for (let i = 0; i < 2; i++) assert.match((await call(a, "POST", "/ask", '{"q":"ohm"}')).b.toString(), /couldn't answer/);
+  assert.equal((await call(a, "GET", "/ask")).j.ahead, 0);
+});

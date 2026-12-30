@@ -1,12 +1,19 @@
-# The DAJ library
+# DAJ in your browser: the DAJ library
 
 Course files that students share with each other: homework, notes, lecture slides and code. It's free, and you don't need an account.
 
 ## In a browser
 
-1. Open **[the library](https://daj-library.tailb9a0a5.ts.net)** on any computer, tablet or phone.
-2. Pick your course, or type what you're stuck on. The search looks through every course and shows the page or the line of code.
-3. **Code master guide** has short lessons for MATLAB, AVR assembly and Arduino. **Show real code** opens programs that students wrote for class.
+1. Open **[DAJ in your browser](https://danieltakesgoodcare-ops.github.io/daj/web.html)** on any computer, tablet or phone.
+2. Pick your course and ask a question. The answer comes from files students shared. Press a number in it, or a file under it, to see where it's from. The first words take about 15 seconds.
+3. **See the files** opens the whole course. The search at the top looks through every course.
+4. **Code master guide** has short lessons for MATLAB, AVR assembly and Arduino. **Show real code** opens programs that students wrote for class.
+
+A link can open one course right away: put its code at the end, such as `web.html#EEE-302`.
+
+The AI is a small one on the library's own server. It answers one person at a time, so you may wait a little. Your questions aren't saved, and they aren't sent to any other company. It can be wrong, so check the sources.
+
+**What needs the app:** your own files, recording lectures, flashcards, due dates and everything else that works with folders on your computer.
 
 ## In DAJ (0.8.0 or newer)
 
