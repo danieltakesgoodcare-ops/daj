@@ -347,7 +347,12 @@ const shared = createShared({ dir: path.join(DATA_DIR, "shared") });
 // Class links (classlink.js): a class's real files behind one link.
 const classLinks = createClassLinks({ shared, file: path.join(DATA_DIR, "class-links.json"), read: async (file) => (reader.DOC_EXT.has(path.extname(file).toLowerCase()) ? (await reader.extractFile(file, { maxChars: 2000000 })).text : "") });
 /** Files from a class link can only be looked at inside DAJ. */
-const viewOnly = (rel, place) => place === "shared" && /^[0-9a-f]{12}[\\/]+files[\\/]/.test(String(rel || ""));
+/** Files other students shared (a class link or the community) are for looking at in DAJ. This checks the real file on the disk, so no
+ * way of writing the path gets one into Strike Notes, another app, a folder window or a new link. */
+async function viewOnly(rel, place) {
+  const root = await fsp.realpath(shared.dir).catch(() => ""), real = root && (await workspaceFile(rel, place, true).catch(() => ""));
+  return !!real && /^[0-9a-f]{12}[\\/]+files[\\/]/i.test(path.relative(root, real));
+}
 const courses = createCourses({ getConfig: readOrganizer, shared });
 const spaces = createSpaces({
   file: path.join(DATA_DIR, "spaces.json"), shared,
@@ -837,7 +842,7 @@ async function handleApi(req, res, url) {
   }
   // The file itself, for Strike Notes (public/strike.js): PDFs and pictures only.
   if (p === "/api/file/raw" && req.method === "GET") {
-    if (viewOnly(url.searchParams.get("path"), url.searchParams.get("place"))) return send(res, 403, { error: "This file was shared to look at in DAJ. It can't be handed to another app." });
+    if (await viewOnly(url.searchParams.get("path"), url.searchParams.get("place"))) return send(res, 403, { error: "This file was shared to look at in DAJ. It can't be handed to another app." });
     const file = await workspaceFile(url.searchParams.get("path"), url.searchParams.get("place") || "");
     if (!/\.(pdf|png|jpe?g|webp|heic)$/i.test(file)) return send(res, 415, { error: "Only PDFs and pictures can be opened this way." });
     if ((await fsp.stat(file)).size > 200 * 1024 * 1024) return send(res, 413, { error: "That file is too big to hand over." });
@@ -859,6 +864,7 @@ async function handleApi(req, res, url) {
     const files = [];
     for (const f of (Array.isArray(b.files) ? b.files : []).slice(0, 600)) {
       if (!/^(?:organized|reference(?:-\d{1,2})?)$/.test(f?.place || "")) return send(res, 400, { error: "Pick files from your class." });
+      if (await viewOnly(f.path, f.place)) throw Object.assign(new Error("Files other students shared can't go into your own link."), { status: 403 });
       files.push({ full: await workspaceFile(f.path, f.place), path: String(f.name || f.path) });
     }
     const m = await classLinks.make({ title: b.title, code: b.code, name: b.name, note: b.note, hideNames: b.hideNames !== false, names: String(b.names || "").split(/[,;\n]/), files });
@@ -888,13 +894,13 @@ async function handleApi(req, res, url) {
   }
   if (p === "/api/file/show" && req.method === "POST" && reveal) {
     const body = await readBody(req);
-    if (viewOnly(body.path, body.place)) return send(res, 403, { error: "This file was shared to look at in DAJ only." });
+    if (await viewOnly(body.path, body.place)) return send(res, 403, { error: "This file was shared to look at in DAJ only." });
     reveal(await workspaceFile(body.path, body.place, true));
     return send(res, 200, { ok: true });
   }
   if (p === "/api/file/open" && req.method === "POST" && openFile) {
     const body = await readBody(req);
-    if (viewOnly(body.path, body.place)) return send(res, 403, { error: "This file was shared to look at in DAJ only." });
+    if (await viewOnly(body.path, body.place)) return send(res, 403, { error: "This file was shared to look at in DAJ only." });
     const file = await workspaceFile(body.path, body.place);
     if (!OPENABLE.has(path.extname(file).toLowerCase())) return send(res, 400, { error: "DAJ only opens documents and pictures in other apps. Use Show in folder for this one." });
     await openFile(file);
