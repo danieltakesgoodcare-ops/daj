@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DAJ community - owner</title>
+<style>:root{color-scheme:light dark}body{font:16px system-ui;max-width:760px;margin:0 auto;padding:16px}h1{font-size:20px}input,button{font:inherit;padding:9px 12px;border-radius:9px;border:1px solid #8886}button{cursor:pointer;min-height:42px}.f{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-top:1px solid #8884}.n{flex:1 1 260px;overflow-wrap:anywhere}.n small{opacity:.7;display:block}#say{min-height:24px}</style>
+<h1>DAJ community</h1><p>New and reported files wait here. Nobody else sees them until you let them in.</p><p id="say" role="status"></p><p><button id="all" hidden>Let all in</button></p><div id="list"></div>
+<script>
+"use strict";
+const $ = (x) => document.getElementById(x), say = (t) => { $("say").textContent = t; };
+const api = async (p, method = "GET", body) => { const r = await fetch(p, { method, headers: { "X-Owner": "1" }, body: body && JSON.stringify(body) }), j = await r.json(); if (!r.ok) throw new Error(j.error); return j; };
+async function open(f) { const b = await (await fetch(`/files/${f.id}`)).blob(), a = document.createElement("a"); a.href = URL.createObjectURL(b); if (/\.pdf$/i.test(f.name)) a.target = "_blank"; else a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+async function load() {
+  const w = await api("/waiting"), list = $("list"); list.replaceChildren(); $("all").hidden = !w.some((f) => !f.reported);
+  say(w.length ? `${w.length} waiting` : "Nothing is waiting.");
+  for (const f of w) {
+    const d = document.createElement("div"), n = document.createElement("div"), s = document.createElement("small"); d.className = "f"; n.className = "n"; n.textContent = f.name; s.textContent = `${f.course}${f.year ? ` · ${f.year}` : ""}${f.reported ? " · somebody reported this" : ""}`; n.append(s); d.append(n);
+    const b = (t, go) => { const x = document.createElement("button"); x.textContent = t; x.onclick = () => go().catch((e) => say(e.message)); d.append(x); };
+    b("Look", () => open(f)); b("Let in", async () => { await api(`/files/${f.id}`, "PATCH", { ok: true }); await load(); }); b("Remove", async () => { if (confirm(`Remove ${f.name}?`)) { await api(`/files/${f.id}`, "DELETE"); await load(); } });
+    list.append(d);
+  }
+  $("all").onclick = async () => { if (!confirm("Let in every file that nobody reported?")) return; try { for (const f of w.filter((x) => !x.reported)) await api(`/files/${f.id}`, "PATCH", { ok: true }); } catch (e) { say(e.message); } await load(); };
+}
+load().catch((e) => say(e.message));
+</script></html>

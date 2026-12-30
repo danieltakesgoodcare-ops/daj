@@ -2,6 +2,13 @@
 
 The newest version is on the [Releases page](https://github.com/danieltakesgoodcare-ops/daj/releases/latest).
 
+**New in 0.7.0**
+- **Share a class with one link:** press **Share by link** on a class page. Whoever has the link opens the class in DAJ, reads the files and asks questions about them, like a shared NotebookLM notebook. [The steps, with pictures](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/share-a-class.md).
+- **Your documents stay as they are.** DAJ never rewrites them. With **Keep names private** on, a document with a name, email or phone number in it is left out, and DAJ tells you which ones. It can miss a name, so look through the files first.
+- **For looking, not for copying:** shared files have no save, print or open button. On Windows, screenshots of an open shared file come out black. That stops a quick copy, not a photo of the screen or somebody who knows computers well.
+- **You keep control:** the files sit locked in your own Google Drive or Dropbox. Delete that file, and the link stops working. Classes people already opened stay on their computers.
+- If you have 0.2.10 or newer, this update installs itself when you close DAJ.
+
 **New in 0.6.0**
 - **Take names out of a study pack:** tick it in **Share a study pack**. The pack then comes from "an anonymous student", and names, emails, phone numbers and student numbers are removed from its text. It works on typed text and can miss some, so open the pack once before you send it.
 - **DAJ and Strike Notes work together:** open any document from DAJ in [Strike Notes](https://danieltakesgoodcare-ops.github.io/strike-notes/about.html), the free notes app, and write on it with a pen. PDFs and pictures open as they are, other documents as typed pages. Under an answer, press **Save as**, then **Export to Strike Notes**. Your browser hands the file over directly, and Strike Notes asks before it opens it.

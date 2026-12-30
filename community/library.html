@@ -29,13 +29,16 @@
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
   [hidden] { display: none !important; }
   @media print { body { display: none; } }
+.code{display:block;margin-top:6px;padding:8px 0;border-radius:8px;background:#17131f;color:#e9e4f5;font:13px/1.55 ui-monospace,Consolas,monospace;overflow-x:auto;text-align:left}.code span{display:block;white-space:pre;padding:0 10px;min-width:max-content}.code i{display:inline-block;width:3em;margin-right:1em;text-align:right;color:#9d92b8;font-style:normal;user-select:none}.code .hit{background:#4b3580}.code mark{background:#ffd866;color:#17131f}
+.wide{display:block;width:100%;text-align:left}.wide .soft{display:block}#lessons section{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;background:var(--panel)}#lessons h2{margin:0 0 4px;font-size:18px}#lessons pre{white-space:pre;overflow-x:auto}#langs [aria-pressed=true]{background:var(--accent);color:#0e1114;font-weight:600}
 </style>
 </head>
 <body>
 <header><b>DAJ library</b><form id="ask"><input id="q" type="search" placeholder="What are you stuck on? Such as: eigenvectors of a 2x2 matrix" aria-label="Search"><button class="go">Search</button></form></header>
 <main>
-  <section id="home"><h1>Pick your course</h1><p class="soft">Notes and work from students who shared them, with no names. Check them against your own class: they can have mistakes.</p><div id="packs" class="grid"></div></section>
-  <section id="list" hidden><div class="row"><button data-home>← All courses</button></div><h1 id="listTitle"></h1><p id="listNote" class="soft"></p><ul id="files"></ul></section>
+  <section id="home"><h1>Pick your course</h1><p class="soft">Notes and work from students who shared them, with no names. Check them against your own class: they can have mistakes.</p><div id="packs" class="grid"></div><h2>Learn to code</h2><button data-guide class="wide"><b>Code master guide</b><span class="soft">Short lessons, and real code from every class</span></button></section>
+  <section id="guide" hidden><div class="row"><button data-home>← All courses</button></div><h1>Code master guide</h1><p class="soft">Read a lesson, then press "Show real code" to see how students did it in class. Use it to understand, then write your own.</p><div id="langs" class="row"></div><div id="lessons"></div><h2 id="allCode"></h2><ul id="codeFiles"></ul></section>
+  <section id="list" hidden><div class="row"><button data-home>← All courses</button><button id="toGuide" data-guide="" hidden>← Code guide</button></div><h1 id="listTitle"></h1><p id="listNote" class="soft"></p><ul id="files"></ul></section>
   <section id="open" hidden><div class="row"><button id="back">← Back</button><button id="report">Report this file</button></div><h1 id="openTitle"></h1><p id="openNote" class="soft"></p><div id="view"></div></section>
   <p id="say" class="soft" role="status"></p>
 </main>
@@ -51,9 +54,9 @@ async function call(p, method = "GET", raw = false) {
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "The library isn't answering. Try again in a minute.");
   return raw ? r : r.json();
 }
-const show = (id) => { for (const x of ["home", "list", "open"]) $(x).hidden = x !== id; scrollTo(0, 0); say(); };
+const show = (id) => { if (id === "home" || id === "guide") $("toGuide").hidden = true; for (const x of ["home", "list", "open", "guide"]) $(x).hidden = x !== id; scrollTo(0, 0); say(); };
 const KIND = { work: "A student's work", slides: "Class slides", notes: "Notes", studio: "Study guide (AI)" };
-const row = (f) => `<li><button data-file="${esc(f.id)}" data-name="${esc(f.name)}" data-kind="${esc(f.kind)}" data-year="${esc(f.year || "")}"><span class="tag">${KIND[f.kind] || "File"}</span>${esc(f.name)} <span class="soft">${f.course ? esc(f.course) : ""} ${f.year || ""}</span>${f.bit ? `<span class="bit">${mark(f.bit)}</span>` : ""}</button></li>`;
+const row = (f) => `<li><button data-file="${esc(f.id)}" data-name="${esc(f.name)}" data-kind="${esc(f.kind)}" data-year="${esc(f.year || "")}" data-line="${f.code ? Number(f.code.line) : ""}"><span class="tag">${KIND[f.kind] || "File"}</span>${esc(f.name)} <span class="soft">${f.course ? esc(f.course) : ""} ${f.year || ""}</span>${f.code ? `<span class="code">${f.code.lines.map((l, i) => `<span${f.code.from + i === f.code.line ? ' class="hit"' : ""}><i>${f.code.from + i}</i>${mark(l) || " "}</span>`).join("")}</span>` : f.bit ? `<span class="bit">${mark(f.bit)}</span>` : ""}</button></li>`;
 let words = [];
 const mark = (t) => { const e = esc(t); return words.length ? e.replace(new RegExp(`(${words.map((w) => w.replace(/[^\p{L}\p{N}]/gu, "")).filter(Boolean).join("|")})`, "giu"), "<mark>$1</mark>") : e; };
 const groups = (files) => Object.keys(KIND).map((k) => [k, files.filter((f) => f.kind === k)]).filter(([, l]) => l.length).map(([k, l]) => `<li><h2>${KIND[k]}</h2></li>${l.map(row).join("")}`).join("");
@@ -64,17 +67,71 @@ async function home() {
 }
 async function course(c) { words = []; const p = await call(`packs/${encodeURIComponent(c)}`); $("listTitle").textContent = `${p.course} content pack`; $("listNote").textContent = `${p.files.length} files`; $("files").innerHTML = groups(p.files); last = "list"; show("list"); }
 async function search(q) {
+  $("toGuide").hidden = true;
   words = q.split(/\s+/).filter((w) => w.length > 2);
   const r = await call(`search?q=${encodeURIComponent(q)}`);
   $("listTitle").textContent = r.length ? `Found for "${q}"` : `Nothing found for "${q}"`;
   $("listNote").textContent = r.length ? "Compare a few of them before you trust one." : "Try fewer or different words, or open your course.";
   $("files").innerHTML = groups(r); last = "list"; show("list");
 }
+/** A program with its line numbers. The line that fits the question is marked and in view. */
+function program(text, line) {
+  const d = document.createElement("div"); d.className = "code whole";
+  text.split(/\r?\n/).forEach((l, i) => { const r = document.createElement("span"), n = document.createElement("i"); n.textContent = i + 1; r.append(n, l || " "); if (i + 1 === line) r.className = "hit"; d.append(r); });
+  return d;
+}
+const GUIDE = {
+  "MATLAB": { ext: "m", what: "For math, data and plots. Used in most engineering classes.", list: [
+    ["Variables and vectors", "A variable keeps a value. A vector keeps a row of them. A semicolon at the end stops MATLAB from printing the result.", "R = 1000;            % one number\nt = 0:0.01:1;        % 0 to 1 in steps of 0.01\nv = 5*exp(-t/0.2);   % one result for each t", "vector values step"],
+    ["Plot a result", "Give plot the x values, then the y values. Always label the axes with units.", "plot(t, v)\nxlabel('Time (s)')\nylabel('Voltage (V)')\ngrid on", "plot xlabel ylabel"],
+    ["If and else", "The program picks a way. Compare with == (two equal signs), because one equal sign stores a value.", "if v > 3.3\n    disp('high')\nelse\n    disp('low')\nend", "if else end"],
+    ["Repeat with a loop", "for repeats a known number of times, while repeats until something changes.", "total = 0;\nfor k = 1:10\n    total = total + k;\nend", "for loop end"],
+    ["Write a function", "A function takes inputs and gives back a result, so you write a formula once and use it everywhere.", "function p = power_w(v, r)\n    p = v^2 / r;\nend", "function"],
+    ["Read data from a file", "Load the numbers, then pick columns with (:, 1).", "d = readmatrix('data.csv');\nx = d(:, 1);\ny = d(:, 2);", "read data file"]] },
+  "AVR assembly": { ext: "asm", what: "One instruction at a time, right on the chip (ATmega328P). Used in embedded systems.", list: [
+    ["Registers and numbers", "The chip works with small boxes called registers, r0 to r31. ldi puts a number into r16 to r31.", "ldi r16, 0x0F    ; put 15 into r16\nldi r17, 3       ; put 3 into r17\nadd r16, r17     ; r16 is now 18", "ldi add register"],
+    ["Turn on an LED", "First make the pin an output with DDRB, then switch it with sbi (on) and cbi (off).", "sbi DDRB, 5      ; pin PB5 is an output\nsbi PORTB, 5     ; LED on\ncbi PORTB, 5     ; LED off", "LED on PORTB output"],
+    ["Read a button", "Make the pin an input with its pull-up on. Then a pressed button reads 0. sbic skips the next line when the bit is 0.", "cbi DDRD, 2      ; PD2 is an input\nsbi PORTD, 2     ; pull-up on\nwait:\n  sbic PIND, 2   ; skip the jump when it reads 0\n  rjmp wait      ; not pressed yet", "button pressed switch"],
+    ["Loops and jumps", "A label marks a place, and a jump goes back to it. dec counts down, brne jumps while the result isn't zero.", "ldi r18, 10\nagain:\n  dec r18\n  brne again     ; runs 10 times", "loop dec brne"],
+    ["Subroutines", "rcall runs a piece of code and ret comes back. Set the stack pointer first on older chips.", "rcall delay\nrjmp main\n\ndelay:\n  ldi r20, 255\nd1:\n  dec r20\n  brne d1\n  ret", "delay call ret"],
+    ["Timers", "A timer counts by itself. Pick its speed with the prescaler, and the value where it starts over with OCR.", "; 16 MHz / 1024 = 15625 counts a second\n; count to 15624 for one second", "timer prescaler compare"],
+    ["Interrupts", "The chip stops what it does, runs your routine and goes back. Turn on the one you need, then all of them with sei. End the routine with reti.", "ldi r16, (1<<OCIE1A)\nsts TIMSK1, r16  ; allow this interrupt\nsei              ; allow interrupts", "interrupt enable sei reti"],
+    ["Read a sensor (ADC)", "The ADC turns 0 to 5 V into 0 to 1023. Start it, wait until it's done, and read the low byte first.", "lds r16, ADCSRA\nori r16, (1<<ADSC)\nsts ADCSRA, r16  ; start", "ADC conversion start read"]] },
+  "Arduino": { ext: "ino,c,h", what: "C++ for boards like the Uno. setup runs once, loop runs again and again.", list: [
+    ["Setup and loop", "Say in setup what each pin does. Everything that repeats goes into loop.", "void setup() {\n  pinMode(13, OUTPUT);\n}\nvoid loop() {\n  digitalWrite(13, HIGH);\n  delay(500);\n  digitalWrite(13, LOW);\n  delay(500);\n}", "setup pinMode loop"],
+    ["Read a sensor", "analogRead gives 0 to 1023 for 0 to 5 V. Print it to see what the board sees.", "int raw = analogRead(A0);\nfloat volts = raw * 5.0 / 1023.0;\nSerial.println(volts);", "analogRead sensor Serial"],
+    ["Fade or set a speed (PWM)", "analogWrite takes 0 to 255, on the pins marked with ~.", "analogWrite(9, 128);   // about half", "analogWrite brightness speed"],
+    ["Decide with if", "Compare the reading with a limit and act on it.", "if (volts > 2.5) {\n  digitalWrite(13, HIGH);\n} else {\n  digitalWrite(13, LOW);\n}", "if else digitalWrite"]] },
+};
+/** The guide: lessons for one language, and under them all programs in it, class by class. New uploads show up by themselves. */
+async function guide(name) {
+  $("toGuide").dataset.guide = name;
+  const g = GUIDE[name], exts = g.ext.split(","); words = [];
+  $("langs").innerHTML = Object.keys(GUIDE).map((k) => `<button data-guide="${esc(k)}" aria-pressed="${k === name}">${esc(k)}</button>`).join("");
+  $("lessons").innerHTML = `<p>${esc(g.what)}</p>` + g.list.map(([t, w, c, q]) => `<section><h2>${esc(t)}</h2><p>${esc(w)}</p><pre class="code">${esc(c)}</pre><button data-example="${esc(q)}" data-ext="${esc(g.ext)}" data-title="${esc(t)}">Show real code</button></section>`).join("");
+  last = "guide"; show("guide");
+  const files = (await call("code")).filter((f) => exts.includes(f.name.split(".").pop().toLowerCase())), by = {};
+  for (const f of files) (by[f.course] ||= []).push(f);
+  $("allCode").textContent = `All ${name} code from class: ${files.length} file${files.length === 1 ? "" : "s"}`;
+  $("codeFiles").innerHTML = Object.entries(by).map(([c, l]) => `<li><h2>${esc(c)}</h2></li>${l.map(row).join("")}`).join("");
+}
+async function example(b) {
+  words = b.dataset.example.split(" ").filter((w) => w.length > 2); const r = await call(`search?code=${encodeURIComponent(b.dataset.ext)}&q=${encodeURIComponent(b.dataset.example)}`);
+  $("listTitle").textContent = `Real code: ${b.dataset.title}`; $("listNote").textContent = r.length ? "The line that fits best is marked. Open a file to see all of it." : "No class has shared code for this yet.";
+  $("files").innerHTML = r.slice(0, 12).map(row).join(""); last = "list"; show("list"); $("toGuide").hidden = false;
+}
+const CODE = ["asm", "c", "h", "m", "py", "ino", "v"];
+/** Web addresses in a credit page can be pressed. The whole address stays readable, and the other site learns nothing about this page. */
+function links(t) {
+  const parts = t.textContent.split(/(https:\/\/[^\s<>"')]+)/); t.textContent = ""; t.style.whiteSpace = "pre-wrap"; t.style.overflowWrap = "anywhere";
+  parts.forEach((x, i) => { if (!(i % 2)) return t.append(x.replace(/\*\*/g, "").replace(/^#+ /gm, "")); const a = document.createElement("a"); a.href = x; a.textContent = x; a.target = "_blank"; a.rel = "noopener noreferrer"; t.append(a); });
+}
 async function open(b) {
   now = b.dataset; show("open"); $("openTitle").textContent = now.name; $("openNote").textContent = `${KIND[now.kind] || "File"}${now.year ? `, ${now.year}` : ""}. For looking at, not for saving.`; $("view").innerHTML = ""; say("Opening…");
   const box = $("view"), mine = now, ext = now.name.split(".").pop().toLowerCase();
   if (["png", "jpg", "jpeg", "webp"].includes(ext)) { const i = new Image(); i.alt = now.name; i.draggable = false; i.src = URL.createObjectURL(await (await call(`files/${now.id || now.file}`, "GET", true)).blob()); box.append(i); return say(); }
-  if (ext !== "pdf") { const t = document.createElement("pre"); t.textContent = (await call(`files/${now.file}/text`)).text || "This file has no text to show here. Open it in the DAJ app."; box.append(t); return say(); }
+  if (CODE.includes(ext)) { const line = Number(now.line) || 0, d = program((await call(`files/${now.file}/text`)).text || "This file is empty.", line); if (now !== mine) return; box.append(d); if (line) $("openNote").textContent += ` Line ${line} fits your question best.`; d.querySelector(".hit")?.scrollIntoView({ block: "center" }); return say(); }
+  if (ext !== "pdf") { const t = document.createElement("pre"); t.textContent = (await call(`files/${now.file}/text`)).text || "This file has no text to show here. Open it in the DAJ app."; if (ext === "md") links(t); box.append(t); return say(); }
   const lib = await import("./pdfjs/pdf.min.mjs"); lib.GlobalWorkerOptions.workerSrc = new URL("pdfjs/pdf.worker.min.mjs", location.href).href;
   task?.destroy(); task = lib.getDocument({ data: new Uint8Array(await (await call(`files/${now.file}`, "GET", true)).arrayBuffer()), isEvalSupported: false, verbosity: 0, wasmUrl: new URL("pdfjs/wasm/", location.href).href, cMapUrl: new URL("pdfjs/cmaps/", location.href).href, cMapPacked: true });
   const doc = await task.promise, wide = Math.min(box.clientWidth, 1100) * Math.min(devicePixelRatio, 2);
@@ -87,7 +144,7 @@ async function open(b) {
   say();
 }
 const run = (p) => p.catch((e) => say(e.message));
-document.addEventListener("click", (e) => { const t = e.target.closest("button"); if (!t) return; if (t.dataset.course) run(course(t.dataset.course)); else if (t.dataset.file) run(open(t)); else if ("home" in t.dataset) { last = "home"; show("home"); } });
+document.addEventListener("click", (e) => { const t = e.target.closest("button"); if (!t) return; if ("guide" in t.dataset) run(guide(t.dataset.guide || "MATLAB")); else if (t.dataset.example) run(example(t)); else if (t.dataset.course) run(course(t.dataset.course)); else if (t.dataset.file) run(open(t)); else if ("home" in t.dataset) { last = "home"; show("home"); } });
 $("back").addEventListener("click", () => { now = null; task?.destroy(); task = null; show(last); });
 $("report").addEventListener("click", () => { if (now && confirm("Report this file? It's hidden until the owner has looked at it.")) run(call(`files/${now.file}/report`, "POST").then(() => { show("home"); say("Thanks. The file is hidden until someone has checked it."); return home(); })); });
 $("ask").addEventListener("submit", (e) => { e.preventDefault(); if ($("q").value.trim()) run(search($("q").value.trim())); });

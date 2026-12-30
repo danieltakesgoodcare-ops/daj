@@ -99,3 +99,45 @@ test("the library: any browser can open it, search finds the right page of work,
   assert.equal((await call("", "GET", "/search?q=x1")).status, 401);
   await call(a, "DELETE", "/mine"); assert.deepEqual((await call(a, "GET", "/search?q=eigenvectors")).j, []);
 });
+test("the owner's own door needs no key, the public one always does", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-own-")), s = await createCommunity({ dir, ownerKey: OWNER });
+  for (const x of [s, s.owners]) await new Promise((r) => x.listen(0, "127.0.0.1", r));
+  t.after(async () => { for (const x of [s, s.owners]) { x.closeAllConnections(); await new Promise((r) => x.close(r)); } fs.rmSync(dir, { recursive: true, force: true }); });
+  const at = (x, p, o) => fetch(`http://127.0.0.1:${x.address().port}${p}`, o), mine = { "X-Owner": "1" };
+  const { code } = await (await at(s, "/join", { method: "POST" })).json(), auth = { Authorization: `Bearer ${code}` };
+  const { id } = await (await at(s, "/packs/ESE-374?name=a.pdf", { method: "POST", headers: auth, body: PDF("a") })).json(), yes = '{"ok":true}';
+  assert.match(await (await at(s.owners, "/")).text(), /community - owner/); assert.doesNotMatch(await (await at(s, "/")).text(), /community - owner/);
+  assert.equal((await at(s, "/waiting", { headers: mine })).status, 401); assert.equal((await at(s, `/files/${id}`, { method: "PATCH", headers: mine, body: yes })).status, 401);
+  assert.equal((await at(s.owners, `/files/${id}`, { method: "PATCH", body: yes })).status, 401, "another website can't press the button");
+  assert.equal((await (await at(s.owners, "/waiting")).json()).length, 1);
+  assert.equal((await at(s.owners, `/files/${id}`, { method: "PATCH", headers: mine, body: yes })).status, 200);
+  assert.equal((await (await at(s, "/packs", { headers: auth })).json()).length, 1);
+});
+test("a refused file still gets its answer, however big it is", async (t) => {
+  const { call, join } = await open(t), a = await join(), r = await call(a, "POST", "/packs/ESE-374?name=Exam%201.pdf", Buffer.alloc(30 * 1024 * 1024, "%PDF-"));
+  assert.equal(r.status, 400); assert.match(r.b.toString(), /No tests/);
+});
+test("a question about code finds the line", async (t) => {
+  const { call, join } = await open(t, { review: false }), a = await join();
+  const asm = "; LED demo\n.cseg\nstart:\n  ldi r16, 0xFF\n  out DDRB, r16 ; port B is output\nloop:\n  sbi PORTB, 5 ; turn the LED on\n  rcall delay\n  cbi PORTB, 5 ; LED off\n  rjmp loop\n";
+  await call(a, "POST", "/packs/EEE-232?name=blink.asm", Buffer.from(asm));
+  await call(a, "POST", "/packs/EEE-232?name=LED%20notes.txt", Buffer.from("The LED is on when the pin is high. Turn the LED on, then off."));
+  const r = (await call(a, "GET", `/search?q=${encodeURIComponent("which line of code turns the LED on")}`)).j;
+  assert.equal(r[0].name, "blink.asm"); assert.equal(r[0].code.line, 7); assert.equal(r[0].code.lines[r[0].code.line - r[0].code.from], "  sbi PORTB, 5 ; turn the LED on");
+  assert.equal((await call(a, "GET", "/search?q=zebra%20giraffe")).j.length, 0);
+});
+test("the code guide gathers every class's programs, new ones too", async (t) => {
+  const { call, join } = await open(t, { review: false }), a = await join();
+  await call(a, "POST", "/packs/EEE-232?name=blink.asm", Buffer.from("sbi PORTB, 5 ; LED on\n"));
+  await call(a, "POST", "/packs/EEE-232?name=LED.txt", Buffer.from("LED on"));
+  assert.deepEqual((await call(a, "GET", "/code")).j.map((f) => f.name), ["blink.asm"]);
+  await call(a, "POST", "/packs/ESG-162?name=plots.m", Buffer.from("plot(t, v)\nxlabel('LED on time')\n"));
+  assert.deepEqual((await call(a, "GET", "/code")).j.map((f) => f.course), ["EEE-232", "ESG-162"]);
+  assert.deepEqual((await call(a, "GET", "/search?code=m&q=LED%20time")).j.map((f) => f.name), ["plots.m"]);
+  assert.equal((await call("", "GET", "/code")).status, 401);
+});
+test("files that nobody has looked at can't fill the disk", async (t) => {
+  const { call, join } = await open(t, { waiting: 30 }), a = await join();
+  assert.equal((await call(a, "POST", "/packs/ESE-374?name=a.pdf", PDF("0123456789"))).status, 200);
+  assert.equal((await call(a, "POST", "/packs/ESE-374?name=b.pdf", PDF("9876543210"))).status, 507);
+});

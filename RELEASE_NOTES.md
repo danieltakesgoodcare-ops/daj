@@ -1,10 +1,20 @@
-**DAJ 0.7.0: share a class with one link.** [▶ Watch the videos](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
+**DAJ 0.8.0: the DAJ library, with real course files from other students.** [▶ Watch the videos](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
 
-**New in 0.7.0**
-- **Share a class with one link:** press **Share by link** on a class page. Whoever has the link opens the class in DAJ, reads the files and asks questions about them, like a shared NotebookLM notebook. [The steps, with pictures](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/share-a-class.md).
-- **Your documents stay as they are.** DAJ never rewrites them. With **Keep names private** on, a document with a name, email or phone number in it is left out, and DAJ tells you which ones. It can miss a name, so look through the files first.
-- **For looking, not for copying:** shared files have no save, print or open button. On Windows, screenshots of an open shared file come out black. That stops a quick copy, not a photo of the screen or somebody who knows computers well.
-- **You keep control:** the files sit locked in your own Google Drive or Dropbox. Delete that file, and the link stops working. Classes people already opened stay on their computers.
+**New in 0.8.0: the DAJ library**
+- **Real course files from other students, free:** homework, notes, lecture slides and code, by course. Open [the library](https://daj-library.tailb9a0a5.ts.net) in any browser, on a library computer or a phone, with nothing to install. [How it works](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/library.md).
+- **Search every course at once**, and get the exact page, or the exact line of code.
+- **A Code master guide:** short lessons for MATLAB, AVR assembly and Arduino, each next to real programs from classes.
+- **In DAJ, two switches, both off until you turn them on:** get the files of your courses, and share your own. You pick the courses. DAJ leaves out files with a name in them, tests and textbooks. Turn sharing off, and your files come out again. Your chats are never shared.
+- The files come from students and can have mistakes. They're for studying, not for handing in.
+- The library runs on one home server, so it can be offline for a while. DAJ itself works without it.
+
+**Also new**
+- **Files up to 5 GB**, and **Make a PDF smaller**, for sites that refuse big files.
+
+**Everything from this week**
+- **Share a class with one link** (0.7.0), like a shared NotebookLM notebook. [The steps, with pictures](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/share-a-class.md).
+- **DAJ and Strike Notes work together** (0.6.0): open a file or an answer in the free notes app and write on it.
+- **Your phone and tablet** (0.5.0): scan pages, record lectures and ask DAJ from your Home Screen.
 - If you have 0.2.10 or newer, this update installs itself when you close DAJ.
 
 **To install (64-bit Windows 10 or 11, about 6 GB free)**
