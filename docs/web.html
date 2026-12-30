@@ -9,13 +9,12 @@
 <body>
 <main>
   <h1>Opening DAJ…</h1>
-  <p id="say">If nothing happens, <a id="go" href="https://daj-library.tailb9a0a5.ts.net/">open it here</a>.</p>
+  <p id="say">If nothing happens, <a id="go" href="https://daj-library.tailb9a0a5.ts.net/">open it here</a>. It runs on one home server, so it takes a break sometimes. If it doesn't load, try again later.</p>
 </main>
 <script>
 // An easy address for DAJ in the browser. web.html#EEE-302 opens the chat on that course.
 const to = "https://daj-library.tailb9a0a5.ts.net/" + location.hash; document.getElementById("go").href = to;
-const timer = setTimeout(() => { document.querySelector("h1").textContent = "DAJ is offline right now"; document.getElementById("say").insertAdjacentText("afterbegin", "It runs on one home server, so it takes a break sometimes. Try again later. "); }, 9000);
-fetch("https://daj-library.tailb9a0a5.ts.net/health", { mode: "no-cors" }).then(() => { clearTimeout(timer); location.replace(to); }, () => {});
+location.replace(to);
 </script>
 </body>
 </html>
