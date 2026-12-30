@@ -6,7 +6,7 @@ A free, open-source assistant for your class files. DAJ sorts them into class fo
 
 **[▶ Watch what's new this week, and everything DAJ can do](https://danieltakesgoodcare-ops.github.io/daj/)** · **[Download (Windows, Mac, Linux and Chromebook)](https://github.com/danieltakesgoodcare-ops/daj/releases/latest)** · **[Join the Discord](https://discord.gg/xYjCWYP59t)** · **[Report a problem or ask for a feature](https://github.com/danieltakesgoodcare-ops/daj/issues)**
 
-This is version 0.8, an early version. It has been tested mostly with made-up files, so check its suggestions.
+This is version 0.9, an early version. It has been tested mostly with made-up files, so check its suggestions.
 
 See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it uses](#credits).
 
@@ -15,6 +15,12 @@ See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it use
 **New: [DAJ in your browser](https://danieltakesgoodcare-ops.github.io/daj/web.html).** Pick a course and ask. The answers come from homework, notes, slides and code that students shared, with the sources under each one. Nothing to install. [How it works](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/library.md).
 
 **Works with [Strike Notes](https://danieltakesgoodcare-ops.github.io/strike-notes/about.html)**, my free notes app for pen and tablet: open files and answers from DAJ and write on them. More of my projects: [Nap Desk](https://danieltakesgoodcare-ops.github.io/napdesk/) keeps work going on local AI, and [what I built with AI in 2026](https://github.com/danieltakesgoodcare-ops/ai-lab-2026).
+
+## Two ways to use it
+
+**No home lab? Start here.** Get DAJ for [Windows](#get-daj-windows), [Mac](#get-daj-mac-preview), or [Linux and Chromebook](#get-daj-linux-and-chromebook-preview). Everything runs on your own computer. Or [ask the shared classes in your browser](https://danieltakesgoodcare-ops.github.io/daj/web.html), with nothing to install.
+
+**Got a home lab? Start here.** DAJ can run on your NAS or an old computer with Docker, day and night, and you open it from any device, also with your laptop closed. [What you can add](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/home-server.md).
 
 ## How it all fits together
 
