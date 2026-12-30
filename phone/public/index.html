@@ -16,6 +16,7 @@
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" class="sprite">
+  <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v15a1 1 0 0 0 1 1h15M2 6h15a1 1 0 0 1 1 1v15"/></symbol>
   <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9h8M8 12h8M8 15h5"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
   <symbol id="i-ask" viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4z"/><path d="M8 9h8M8 12h5"/></symbol>
@@ -52,9 +53,14 @@
       <div class="deck">
         <button id="scan-send" class="main" type="button" hidden></button>
         <button id="scan-take" class="main tall" type="button"><svg><use href="#i-camera"/></svg><span>Take a picture</span></button>
+        <button id="scan-save" class="quiet" type="button" hidden>Save or share the PDF</button>
         <button id="scan-pick" class="quiet" type="button">Choose photos or a PDF</button>
       </div>
-      <p id="scan-hint" class="hint">Several pages become one PDF. DAJ files it in the class and week.</p>
+      <p id="scan-hint" class="hint">DAJ finds the edges of the page and straightens it. As many pages as you like become one PDF.</p>
+      <dialog id="edges" class="edges" aria-label="Edges of the page">
+        <div id="edges-photo" class="edges-photo"><img id="edges-img" alt="Your photo"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon id="edges-line"/></svg></div>
+        <div class="edges-row"><button id="edges-stop" type="button">Cancel</button><button id="edges-all" type="button">Whole photo</button><button id="edges-done" type="button">Done</button></div>
+      </dialog>
       <input id="camera" type="file" accept="image/*" capture="environment" hidden>
       <input id="photos" type="file" accept="image/*,application/pdf" multiple hidden>
     </section>

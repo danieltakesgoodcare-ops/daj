@@ -905,7 +905,7 @@ async function readPickedFile(f, say = (text) => { $("sendNote").textContent = t
  * look at pictures writes out what's on it. DAJ keeps what it read, so `again()` (the normal reading) then finds it.
  * Returns the file's text with `scanNote`, a line for the user about pages that couldn't be read.
  */
-const SCAN_PAGES = 20;
+const SCAN_PAGES = 60;
 const BIG = 50 * 1024 * 1024; // the same line as in reader.js
 /** What a scan is known by: all of its bytes, or for a big file its size, start and end (reader.js, bigPrint). */
 async function printOf(file) {

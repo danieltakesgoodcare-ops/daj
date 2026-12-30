@@ -8,7 +8,7 @@ const fsp = require("fs/promises");
 const path = require("path");
 const crypto = require("crypto");
 
-const MAX_PAGES = 20; // a long scan is read up to here; the rest is left out and DAJ says so
+const MAX_PAGES = 60; // a long scan is read up to here; the rest is left out and DAJ says so
 const HASH = /^[0-9a-f]{64}$/;
 const IMAGE = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/;
 const bad = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -124,10 +124,17 @@ function createScans({ dir }) {
       return saved ? Math.max(0, Math.min(saved.total || 0, MAX_PAGES) - Object.keys(saved.pages || {}).length) : 0;
     },
     generation: () => generation,
+    /** What was read, page by page, by the file's fingerprint: { model, total, pages: ["…", …] }, or null. */
+    async pagesOf(hash) {
+      const s = HASH.test(hash) && list().has(hash) ? await load(hash) : null;
+      return s && { model: s.model, total: s.total || 0, pages: Array.from({ length: Math.max(s.total || 0, ...Object.keys(s.pages).map(Number)) }, (_, i) => s.pages[i + 1] || "") };
+    },
+    /** The same pages under a new fingerprint, for the copy with the text inside. */
+    async same(from, to) { const s = await load(from); if (s) { await fsp.writeFile(fileOf(to), JSON.stringify(s), "utf8"); list().add(to); generation++; } },
     /** Read one page with `ask(request, model)` unless it was read before. */
     async read({ hash, page: number, pages: total, image }, model, ask) {
       number = Number(number);
-      if (!Number.isInteger(number) || number < 1 || number > MAX_PAGES) throw bad("DAJ reads the first 20 pages of a scan.");
+      if (!Number.isInteger(number) || number < 1 || number > MAX_PAGES) throw bad(`DAJ reads the first ${MAX_PAGES} pages of a scan.`);
       const done = await page(hash, number);
       if (done) return { text: done.text, model: done.model, saved: true };
       if (typeof image !== "string" || image.length > 8e6 || !IMAGE.test(image)) throw bad("DAJ couldn't prepare a picture of this page.");

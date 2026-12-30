@@ -364,14 +364,19 @@ test("the TrueNAS text has every file, no secret, no open port and no way in fro
   assert.ok(yaml.includes("$${TS_CERT_DOMAIN}:443") && !/(^|[^$])\$(\$\$)*[^$]/.test(yaml), "every $ is doubled, or the server would read it as a variable");
   const size = JSON.stringify(yaml).length;
   assert.ok(size < 64000, `TrueNAS hangs up on a message over 65,536 characters, and this one has ${size}`);
-  // Start it the way the server does, only in another folder: every file comes out as it was.
+  // Start it the way the server does, only in another folder: every file comes out as it was, only without the lines that are just a comment.
+  const code = (s) => s.replace(/\r/g, "").split("\n").filter((l) => !/^\s*(\/\/|\/\*\*.*\*\/\s*$)/.test(l)).join("\n");
   const part = (name) => new RegExp(`^  ${name}:\\n    content: \\|\\n((?: {6}.*\\n|\\n)+)`, "m").exec(yaml)[1].replace(/^ {6}/gm, "").replaceAll("$$", "$");
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "daj-truenas-")).replaceAll("\\", "/");
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.writeFileSync(`${root}/app.b64`, part("app"));
   fs.writeFileSync(`${root}/start.js`, part("start").replaceAll('"/app', `"${root}/app`));
   require("child_process").execFileSync(process.execPath, [`${root}/start.js`]);
-  for (const f of FILES) assert.equal(fs.readFileSync(`${root}/app/phone/${f}`, "utf8"), fs.readFileSync(path.join(__dirname, "..", "phone", f), "utf8").replace(/\r/g, ""), f);
+  for (const f of FILES) {
+    const out = fs.readFileSync(`${root}/app/phone/${f}`, "utf8"), own = fs.readFileSync(path.join(__dirname, "..", "phone", f), "utf8");
+    assert.equal(out, f.endsWith(".js") ? code(own) : own.replace(/\r/g, ""), f);
+    if (f.endsWith(".js")) require("child_process").execFileSync(process.execPath, ["--check", `${root}/app/phone/${f}`]);
+  }
 });
 
 test("the offline part keeps every file the page needs", () => {

@@ -96,7 +96,12 @@ const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
 const ORGANIZER_FILE = path.join(DATA_DIR, "organizer.json");
 const SAMPLE_DIR = path.join(DATA_DIR, "sample"); // made by DAJ 0.2 and older
 let lectures = null;
-const pickup = createPickup({ file: path.join(DATA_DIR, "phone.json"), workDir: path.join(DATA_DIR, "phone"), getConfig: () => readOrganizer(), getLectures: () => lectures });
+const pickup = createPickup({ file: path.join(DATA_DIR, "phone.json"), workDir: path.join(DATA_DIR, "phone"), getConfig: () => readOrganizer(), getLectures: () => lectures, onScan: (f) => scanCopies.add(f), onScanRead: (f) => scanCopies.finish(f) });
+const scanCopies = require("./scancopy").createScanCopies({
+  folder: async () => ((await readSettings()).scanCopy === false ? "" : process.env.DAJ_SCAN_COPY || path.join(os.homedir(), "Downloads")),
+  fileOf: async (rel) => { const c = await readOrganizer(); for (const root of [c.destination, c.inbox]) { const full = root && path.resolve(root, String(rel || "")); if (full && organizer.within(full, path.resolve(root)) && fs.existsSync(full)) return full; } return ""; },
+  scans: () => scans,
+});
 let voice = createVoice({ dir: path.join(DATA_DIR, "voice") }); // the engines come with the desktop app
 let online = createOnline({ file: path.join(DATA_DIR, "online.json") }); // off without the desktop app, which protects the keys
 const REVIEW_DIR = path.join(DATA_DIR, "reviews");
@@ -764,7 +769,7 @@ async function handleLectures(req, res, url) {
 async function handlePhone(req, res, p, url) {
   const id = url.searchParams.get("id") || "";
   if (req.method === "GET") {
-    if (p === "/api/phone") return send(res, 200, await pickup.view());
+    if (p === "/api/phone") return send(res, 200, { ...(await pickup.view()), scanCopy: (await readSettings()).scanCopy !== false });
     if (p === "/api/phone/phones") return send(res, 200, await pickup.phones());
     if (p === "/api/phone/questions") return send(res, 200, await pickup.questions());
     if (p === "/api/phone/picture") { res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "no-store" }); return res.end(await pickup.picture(id)); }
@@ -778,6 +783,7 @@ async function handlePhone(req, res, p, url) {
     if (p === "/api/phone/pair") return send(res, 200, await pickup.pair(15));
     if (p === "/api/phone/forget") return send(res, 200, await pickup.forget(String(body.id || "")));
     if (p === "/api/phone/answer") return send(res, 200, await pickup.answer(id, body));
+    if (p === "/api/phone/copy") { const s = await readSettings(); await saveJson(SETTINGS_FILE, { ...s, scanCopy: body.on === true }); return send(res, 200, { on: body.on === true }); }
     if (p === "/api/phone/read") return send(res, 200, await pickup.read(id));
   }
   return send(res, 404, { error: "Not found." });

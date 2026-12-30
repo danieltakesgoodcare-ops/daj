@@ -8,6 +8,8 @@ const zlib = require("zlib");
 
 const FILES = ["box.js", "server.js", "public/index.html", "public/app.js", "public/outbox.js", "public/scan.js", "public/mic.js", "public/mic-worklet.js", "public/sha256.js", "public/style.css", "public/sw.js", "public/manifest.webmanifest", "public/icon.b64"];
 // TrueNAS hangs up on a message over 64 KB, so the files go in packed. This lays them out when the box starts.
+/** Lines that are only a comment stay out: they are in the files on GitHub. */
+const short = (name, text) => (name.endsWith(".js") ? text.replace(/^[ \t]*(?:\/\/.*|\/\*\*.*\*\/)[ \t]*\n/gm, "") : text);
 const START = `const fs = require("fs"), path = require("path"), zlib = require("zlib");
 const files = JSON.parse(zlib.brotliDecompressSync(Buffer.from(fs.readFileSync("/app.b64", "utf8"), "base64")));
 for (const [name, text] of Object.entries(files)) {
@@ -22,12 +24,12 @@ const inside = (text) => text.replace(/\r/g, "").replace(/\$/g, "$$$$").replace(
 
 async function trueNasApp({ dajHash, name = "daj-phone" }) {
   const files = {};
-  for (const f of FILES) files[f] = (await fsp.readFile(path.join(__dirname, f), "utf8")).replace(/\r/g, "");
+  for (const f of FILES) files[f] = short(f, (await fsp.readFile(path.join(__dirname, f), "utf8")).replace(/\r/g, ""));
   const packed = zlib.brotliCompressSync(JSON.stringify(files)).toString("base64").replace(/.{150}/g, "$&\n");
   return `# DAJ on your phone, for TrueNAS: Apps, Discover Apps, the three dots, Install via YAML. Name it ${name}.
 # On another server (Docker Compose 2.23.1 or newer): save this as compose.yaml, run docker compose up -d, then docker compose logs door.
 # box = keeps what your phone sends until DAJ has it. door = your own Tailscale. The door's log shows a link the first time: open it to let the door in.
-# app = the files of the folder phone/ from github.com/danieltakesgoodcare-ops/daj, packed, because TrueNAS takes at most 64 KB. start = unpacks them.
+# app = the files of the folder phone/ from github.com/danieltakesgoodcare-ops/daj, packed and without comments, because TrueNAS takes at most 64 KB. start = unpacks them.
 # To change it later, use Edit, not Delete: what DAJ hasn't collected yet is inside.
 services:
   box:

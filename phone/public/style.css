@@ -39,7 +39,7 @@ header { position: sticky; top: 0; z-index: 2; background: var(--bg); padding-to
 .tab { display: flex; flex-direction: column; }
 .pages { display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 12px; }
 .pages:empty { display: none; }
-.pages figure { flex: none; margin: 0; width: 46vw; max-width: 230px; }
+.pages figure { flex: none; margin: 0; width: 56vw; max-width: 260px; }
 .pages img { display: block; width: 100%; aspect-ratio: 17 / 22; object-fit: contain; background: var(--panel); border: 1px solid var(--line); }
 .pages figcaption { display: flex; align-items: center; justify-content: space-between; font-size: 15px; color: var(--muted); }
 .pages figcaption span { flex: 1; } .pages figcaption button { width: 44px; height: 44px; display: grid; place-items: center; }
@@ -93,3 +93,12 @@ nav button[aria-current="page"] { color: var(--primary); font-weight: 600; backg
   .classes, .state { max-width: 1080px; margin-inline: auto; } .state { padding-inline: 16px; }
 }
 @media (prefers-reduced-motion: no-preference) { .main, .round, .classes button { transition: transform .12s ease-out; } .main:active, .round:active, .classes button:active { transform: scale(.97); } }
+.edges { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 24px 24px calc(16px + env(safe-area-inset-bottom)); border: 0; background: #111; color: #fff; }
+.edges[open] { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 16px; }
+.edges-photo { position: relative; margin: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.edges-photo img { display: block; max-width: calc(100vw - 48px); max-height: calc(100dvh - 140px); -webkit-user-drag: none; pointer-events: none; }
+.edges-photo svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.edges-photo polygon { fill: rgb(255 255 255 / .14); stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.edges-photo button { position: absolute; width: 48px; height: 48px; margin: -24px 0 0 -24px; padding: 0; border: 0; background: none; touch-action: none; }
+.edges-photo button::after { content: ""; position: absolute; inset: 12px; border: 3px solid #fff; border-radius: 50%; background: rgb(0 0 0 / .35); }
+.edges-row { display: flex; width: 100%; max-width: 480px; gap: 8px; } .edges-row button { flex: 1; min-height: 48px; border: 1px solid rgb(255 255 255 / .4); background: none; color: #fff; font-size: 16px; } #edges-done { background: #fff; color: #111; }

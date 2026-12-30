@@ -25,6 +25,7 @@
   const connected = (v) => `<p class="hint">Connected to <b>${esc(v.address)}</b>. While DAJ is open, it collects new scans and recordings every 30 seconds, files them in their class and week, and writes lectures down.${v.lastAt ? ` Last checked ${esc(when(v.lastAt))}.` : ""}</p>
     ${code ? `<div class="phone-code">${window.dajQr.svg(`${code.address}/`)}<div><p>1. On the phone, open <b>${esc(code.address)}</b></p><p>2. On an iPhone, tap Share, then Add to Home Screen, and open DAJ from there.</p><p>3. Type this code:</p><p class="phone-digits">${esc(code.code)}</p><p class="hint">It works on up to 5 of your devices, until ${esc(when(code.until))}.</p></div></div>` : ""}
     <div class="dialog-row"><button type="button" class="btn btn-primary sm" data-phone="pair">Add a phone</button><button type="button" class="btn btn-outline sm" data-phone="collect" ${busy ? "disabled" : ""}>${busy === "collect" ? "Collecting…" : "Collect now"}</button><button type="button" class="btn btn-ghost sm" data-phone="off">Disconnect</button></div>
+    <label class="hint"><input id="phoneCopy" type="checkbox" ${v.scanCopy ? "checked" : ""}> Also put a copy of each scan in Downloads, named like "DAJ Scan Dec 29, 2026.pdf"</label>
     ${phones.length ? `<ul class="hint">${phones.map((p) => `<li>${esc(p.name)}, paired ${esc(when(p.at))} <button type="button" class="btn btn-ghost sm" data-phone="forget" data-id="${esc(p.id)}">Forget</button></li>`).join("")}</ul>` : ""}
     ${v.problem ? `<p class="hint warn">${esc(v.problem)}</p>` : ""}
     ${v.files.length ? `<p class="hint">Filed since DAJ opened:</p><ul class="hint">${v.files.slice(0, 8).map((f) => `<li>${esc(f.filedAs || f.name)}${f.how === "filed" ? "" : ` (${esc(f.how)})`}${f.partial ? " (the phone stopped early)" : ""}</li>`).join("")}</ul>` : ""}`;
@@ -47,6 +48,7 @@
     collect: async () => { const v = await post("collect"); return v.problem ? "" : v.filed ? `Checked. ${v.filed} filed since DAJ opened.` : "Checked. Nothing new."; },
     off: async () => { await post("disconnect"); code = null; return "Disconnected. The box keeps everything DAJ hasn't collected."; },
   };
+  document.addEventListener("change", (e) => { if (e.target.id === "phoneCopy") post("copy", { on: e.target.checked }).catch(() => {}); });
   document.addEventListener("click", async (e) => {
     const b = e.target.closest("#phoneBox [data-phone]");
     if (!b || busy) return;

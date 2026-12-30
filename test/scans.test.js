@@ -52,7 +52,7 @@ test("a scan can't be read without a model that sees, and bad input is refused",
   await assert.rejects(scans.read({ hash, page: 1, pages: 1, image: IMAGE }, "", ask), /can't read scans yet.*More AI models/);
   await assert.rejects(scans.read({ hash, page: 1, pages: 1 }, "m", ask), /couldn't prepare a picture/);
   await assert.rejects(scans.read({ hash, page: 1, pages: 1, image: "data:text/html;base64,AA" }, "m", ask), /couldn't prepare a picture/);
-  await assert.rejects(scans.read({ hash, page: 21, pages: 30, image: IMAGE }, "m", ask), /first 20 pages/);
+  await assert.rejects(scans.read({ hash, page: 61, pages: 70, image: IMAGE }, "m", ask), /first 60 pages/);
   await assert.rejects(scans.read({ hash: "../../x", page: 1, pages: 1, image: IMAGE }, "m", ask), /couldn't tell which file/);
 });
 

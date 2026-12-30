@@ -106,6 +106,78 @@
     return true;
   }
 
+  /**
+   * Where the page is in a photo: its corners as shares of the width and height, from the top left clockwise. null when that isn't sure.
+   * The page is the biggest bright piece. It counts only when four straight lines hold it well and it isn't the whole photo.
+   */
+  function findPage({ data, width, height }) {
+    const k = Math.max(1, Math.max(width, height) / 320), w = Math.floor(width / k), h = Math.floor(height / k), grey = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { // the paper is bright and has little color
+      let lum = 0, sat = 0, n = 0;
+      for (let yy = Math.floor(y * k); yy < (y + 1) * k && yy < height; yy += 2) for (let xx = Math.floor(x * k); xx < (x + 1) * k && xx < width; xx += 2) { const i = (yy * width + xx) * 4, R = data[i], G = data[i + 1], B = data[i + 2]; lum += 0.3 * R + 0.59 * G + 0.11 * B; sat += Math.max(R, G, B) - Math.min(R, G, B); n++; }
+      grey[y * w + x] = Math.max(0, Math.min(255, lum / n - Math.max(0, sat / n - 30)));
+    }
+    const count = new Array(256).fill(0); for (const v of grey) count[v]++;
+    let sum = 0; count.forEach((c, v) => { sum += c * v; });
+    let best = -1, cut = 128, n0 = 0, s0 = 0; // the split that keeps dark and bright furthest apart (Otsu)
+    for (let v = 0; v < 256; v++) { n0 += count[v]; s0 += v * count[v]; const n1 = grey.length - n0; if (!n0 || !n1) continue; const d = s0 / n0 - (sum - s0) / n1, between = n0 * n1 * d * d; if (between > best) { best = between; cut = v; } }
+    // Writing leaves holes in the page: grow the bright parts a little, then take the biggest piece.
+    const on = new Uint8Array(w * h), R = 2;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (grey[y * w + x] > cut) on[y * w + x] = 1;
+    const full = new Uint8Array(on);
+    for (let y = R; y < h - R; y++) for (let x = R; x < w - R; x++) if (!on[y * w + x] && ((on[y * w + x - R] && on[y * w + x + R]) || (on[(y - R) * w + x] && on[(y + R) * w + x]))) full[y * w + x] = 1;
+    const piece = new Int32Array(w * h); let big = 0, bigSize = 0, id = 0; const stack = [];
+    for (let s = 0; s < full.length; s++) {
+      if (!full[s] || piece[s]) continue;
+      id++; let size = 0; stack.push(s); piece[s] = id;
+      while (stack.length) { const p = stack.pop(), x = p % w; size++; for (const q of [x && p - 1, x < w - 1 && p + 1, p >= w && p - w, p < w * (h - 1) && p + w]) if (q !== false && q !== 0 && full[q] && !piece[q]) { piece[q] = id; stack.push(q); } }
+      if (size > bigSize) { bigSize = size; big = id; }
+    }
+    if (bigSize < w * h * 0.15) return null;
+    // Its outline, then the four corners that hold the most area.
+    const pts = [];
+    for (let y = 0; y < h; y++) { let a = -1, b = -1; for (let x = 0; x < w; x++) if (piece[y * w + x] === big) { if (a < 0) a = x; b = x; } if (a >= 0) pts.push([a, y], [b, y]); }
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const half = (list) => { const out = []; for (const p of list) { while (out.length > 1 && cross(out.at(-2), out.at(-1), p) <= 0) out.pop(); out.push(p); } out.pop(); return out; };
+    let hull = [...half(pts), ...half([...pts].reverse())];
+    while (hull.length > 24) { let least = Infinity, at = 0; hull.forEach((p, i) => { const a = Math.abs(cross(hull.at(i - 1), p, hull[(i + 1) % hull.length])); if (a < least) { least = a; at = i; } }); hull.splice(at, 1); }
+    const area = (q) => Math.abs(q.reduce((a, p, i) => { const n = q[(i + 1) % q.length]; return a + p[0] * n[1] - n[0] * p[1]; }, 0)) / 2;
+    let quad = null, most = 0;
+    for (let a = 0; a < hull.length; a++) for (let b = a + 1; b < hull.length; b++) for (let c = b + 1; c < hull.length; c++) for (let d = c + 1; d < hull.length; d++) { const q = [hull[a], hull[b], hull[c], hull[d]], A = area(q); if (A > most) { most = A; quad = q; } }
+    if (!quad || most < w * h * 0.15 || most < area(hull) * 0.9 || bigSize < most * 0.8) return null; // not a page, or a corner is hidden
+    if (most > w * h * 0.94) return null; // the page fills the photo: nothing to cut
+    const mid = [0, 1].map((c) => quad.reduce((s, p) => s + p[c], 0) / 4);
+    quad.sort((a, b) => Math.atan2(a[1] - mid[1], a[0] - mid[0]) - Math.atan2(b[1] - mid[1], b[0] - mid[0])); // clockwise
+    const first = quad.reduce((m, p, i) => (p[0] + p[1] < quad[m][0] + quad[m][1] ? i : m), 0);
+    return [0, 1, 2, 3].map((i) => quad[(first + i) % 4]).map(([x, y]) => [Math.min(1, Math.max(0, (x + 0.5) / w)), Math.min(1, Math.max(0, (y + 0.5) / h))]);
+  }
+
+  /** The page inside four corners, seen from straight above. Returns { data, width, height }. */
+  function straighten({ data, width, height }, corners, longest = 2200) {
+    const p = corners.map(([x, y]) => [x * (width - 1), y * (height - 1)]), far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    let w = Math.max(far(p[0], p[1]), far(p[3], p[2])), h = Math.max(far(p[0], p[3]), far(p[1], p[2]));
+    const long = Math.max(w, h) / Math.min(w, h); // close to a letter or A4 page: make it exactly that
+    for (const r of [11 / 8.5, 297 / 210]) if (Math.abs(long - r) < 0.045) { if (h > w) h = w * r; else w = h * r; break; }
+    const s = Math.min(1, longest / Math.max(w, h)); w = Math.max(8, Math.round(w * s)); h = Math.max(8, Math.round(h * s));
+    // Where each spot of the new page comes from: x = (ax + by + c) / (gx + hy + 1), the same for y.
+    const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = p, dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3, det = dx1 * dy2 - dx2 * dy1;
+    if (Math.abs(det) < 1) throw new Error("Those corners don't make a page.");
+    const g = (dx3 * dy2 - dx2 * dy3) / det, q = (dx1 * dy3 - dx3 * dy1) / det, a = x1 - x0 + g * x1, b = x3 - x0 + q * x3, d = y1 - y0 + g * y1, e = y3 - y0 + q * y3;
+    const out = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const u = (x + 0.5) / w, v = (y + 0.5) / h, z = g * u + q * v + 1;
+      const sx = Math.min(width - 1.001, Math.max(0, (a * u + b * v + x0) / z)), sy = Math.min(height - 1.001, Math.max(0, (d * u + e * v + y0) / z)), ix = sx | 0, iy = sy | 0, fx = sx - ix, fy = sy - iy, i = (iy * width + ix) * 4, o = (y * w + x) * 4;
+      for (let c = 0; c < 3; c++) out[o + c] = (data[i + c] * (1 - fx) + data[i + 4 + c] * fx) * (1 - fy) + (data[i + width * 4 + c] * (1 - fx) + data[i + width * 4 + 4 + c] * fx) * fy;
+      out[o + 3] = 255;
+    }
+    return { data: out, width: w, height: h };
+  }
+
+  const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+  /** The name of a saved copy, like the scanner apps do it: "DAJ Scan Dec 29, 2026.pdf". */
+  const scanName = (takenAt) => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(takenAt || stamp()); return `DAJ Scan ${MONTHS[m[2] - 1]} ${Number(m[3])}, ${m[1]}.pdf`; };
+
   const stamp = (d = new Date()) => { const two = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`; };
   /** When a photo was taken, from the camera's own note inside it (the earliest date there). Else the given time. */
   function takenAt(bytes, fallback) {
@@ -115,31 +187,40 @@
     return dates[0] && dates[0] <= stamp(new Date(Date.now() + 86400000)) ? dates[0] : stamp(new Date(fallback || Date.now()));
   }
 
-  /** In the browser: a photo as a page. Upright, at most 2200 pixels long, as a JPEG. The place where it was taken stays behind. */
-  async function pageFromPhoto(file, { clean = true, turns = 0, longest = 2200 } = {}) {
+  /**
+   * In the browser: a photo as a page. Cut out along its edges and seen from straight above, upright, white, as a JPEG. The place where it was taken stays behind.
+   * corners: four of them, null for the whole photo, or undefined to look for the page. Returns { jpeg, corners }.
+   */
+  async function scanPhoto(file, { clean = true, turns = 0, longest = 2200, corners } = {}) {
     const url = URL.createObjectURL(file);
     try {
       const img = new Image();
       img.src = url;
       await img.decode().catch(() => { throw new Error("That picture can't be opened."); });
-      const scale = Math.min(1, longest / Math.max(img.naturalWidth, img.naturalHeight));
-      const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale), side = turns % 2;
-      const canvas = document.createElement("canvas");
-      canvas.width = side ? h : w;
-      canvas.height = side ? w : h;
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.translate(canvas.width / 2, canvas.height / 2);
-      ctx.rotate(turns * Math.PI / 2);
-      ctx.drawImage(img, -w / 2, -h / 2, w, h);
-      if (clean) { const px = ctx.getImageData(0, 0, canvas.width, canvas.height); if (cleanPaper(px)) ctx.putImageData(px, 0, 0); }
-      const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.82));
+      const scale = Math.min(1, (corners === null ? longest : 3000) / Math.max(img.naturalWidth, img.naturalHeight)); // iPhones refuse very large canvases
+      const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", { willReadFrequently: true });
+      canvas.width = Math.round(img.naturalWidth * scale); canvas.height = Math.round(img.naturalHeight * scale);
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      let px = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      if (corners === undefined) corners = findPage(px);
+      const most = Math.min(1, longest / Math.max(px.width, px.height));
+      if (corners) px = straighten(px, corners, longest); else if (most < 1) px = straighten(px, [[0, 0], [1, 0], [1, 1], [0, 1]], longest);
+      if (clean) cleanPaper(px);
+      canvas.width = px.width; canvas.height = px.height;
+      ctx.putImageData(new ImageData(px.data, px.width, px.height), 0, 0);
+      let from = canvas;
+      if (turns % 4) {
+        from = document.createElement("canvas"); const side = turns % 2; from.width = side ? px.height : px.width; from.height = side ? px.width : px.height;
+        const c = from.getContext("2d"); c.translate(from.width / 2, from.height / 2); c.rotate(turns * Math.PI / 2); c.drawImage(canvas, -px.width / 2, -px.height / 2);
+      }
+      const blob = await new Promise((done) => from.toBlob(done, "image/jpeg", 0.82));
+      canvas.width = canvas.height = from.width = from.height = 0; // gives the memory back at once: a long scan is many big pictures
       if (!blob) throw new Error("The phone couldn't prepare that photo.");
-      return new Uint8Array(await blob.arrayBuffer());
+      return { jpeg: new Uint8Array(await blob.arrayBuffer()), corners };
     } finally { URL.revokeObjectURL(url); }
   }
+  const pageFromPhoto = async (file, options) => (await scanPhoto(file, { corners: null, ...options })).jpeg;
 
-  const api = { jpegSize, makePdf, cleanPaper, takenAt, stamp, pageFromPhoto };
+  const api = { jpegSize, makePdf, cleanPaper, findPage, straighten, scanName, takenAt, stamp, scanPhoto, pageFromPhoto };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.DajScan = api;
 })(typeof self !== "undefined" ? self : this);

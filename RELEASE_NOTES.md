@@ -1,4 +1,12 @@
-**DAJ 0.9.0: plan your paper from real finished ones.** [▶ Watch the videos](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
+**DAJ 0.9.0: a real scanner on your phone, and plan your paper from finished ones.** [▶ Watch the videos](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
+
+**New in 0.9.0: the phone scanner**
+- **It finds the page.** Take a picture of your notes, and DAJ cuts out the page, straightens it and makes the paper white. If an edge is off, press the crop button and drag the corners.
+- **As many pages as you like** in one PDF. DAJ's AI on your own computer reads up to 60 pages of a scan, handwriting too.
+- **Search inside your scans:** once DAJ has read a scan, the text is in the PDF itself, so any PDF program can search it and copy from it.
+- **It goes to two places by itself:** its class folder in DAJ, and your Downloads folder with a clear name, like "DAJ Scan Dec 29, 2026.pdf". You can turn the copy off in Settings, Phone.
+- **Save or share the PDF** straight from the phone, too. No account, no page limit, and nothing goes to a company.
+- If your phone is already paired through a home server, copy the server text again in Settings, Phone, and paste it with Edit to get the new scanner.
 
 **New in 0.9.0: Paper plan**
 - On a class page, press **Paper plan** in the Studio and say what you're writing, such as "lab report on RC filters".

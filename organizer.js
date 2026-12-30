@@ -63,7 +63,8 @@ const SKIP_EXT = new Set([".exe", ".msi", ".dll", ".sys", ".lnk", ".url", ".ini"
   ".msix", ".msixbundle", ".appx", ".appxbundle", ".appinstaller", ".apk", ".xapk", ".deb", ".rpm", ".vsix", ".crx", ".torrent", ".blockmap", ".bak", ".partial"]);
 // Zipped apps and installers, such as "DAJ-0.2.1-windows.zip" or "tool-setup-x64.zip". Class zips keep their names and are organized.
 const APP_ZIP = /(?:^|[-_ .])(setup|install(?:er)?|windows|win(?:32|64)|x64|x86|amd64|arm64|portable|release)(?:[-_ .]|$)/i;
-const isAppFile = (name) => SKIP_EXT.has(path.extname(name).toLowerCase()) || (/\.(zip|7z|rar)$/i.test(name) && APP_ZIP.test(path.basename(name, path.extname(name))));
+const OWN_COPY = /^DAJ Scan [A-Z][a-z]{2} \d{1,2}, \d{4}(?: \(\d+\))?\.pdf$/; // the copy of a phone scan in Downloads: it's in its class already
+const isAppFile = (name) => OWN_COPY.test(name) || SKIP_EXT.has(path.extname(name).toLowerCase()) || (/\.(zip|7z|rar)$/i.test(name) && APP_ZIP.test(path.basename(name, path.extname(name))));
 const SKIP_DIRS = new Set(["node_modules", "$recycle.bin", "appdata", "library", "__pycache__", "system volume information"]);
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 const LOG_NAME = "DAJ_Copy_Log.csv";

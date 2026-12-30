@@ -115,24 +115,55 @@
   };
 
   // ---------- Scan ----------
-  const pages = []; // { file, turns, jpeg, url, taken }
+  const pages = []; // { file, turns, corners, jpeg, url, taken }. corners: undefined = DAJ looks for the page, null = the whole photo
   let kind = "notes";
   async function develop(page) {
-    page.jpeg = await DajScan.pageFromPhoto(page.file, { clean: $("clean").checked, turns: page.turns });
+    Object.assign(page, await DajScan.scanPhoto(page.file, { clean: $("clean").checked, turns: page.turns, corners: page.corners }));
     if (page.url) URL.revokeObjectURL(page.url);
     page.url = URL.createObjectURL(new Blob([page.jpeg], { type: "image/jpeg" }));
   }
   function showPages() {
     const some = pages.length > 0;
     $("pages").replaceChildren(...pages.map((p, i) => make("figure", {}, make("img", { src: p.url, alt: `Page ${i + 1}` }), make("figcaption", {}, make("span", { textContent: `Page ${i + 1}` }),
+      iconButton("crop", `Edges of page ${i + 1}`, () => edges(p)),
       iconButton("turn", `Turn page ${i + 1}`, async () => { p.turns = (p.turns + 1) % 4; await develop(p); showPages(); }),
       iconButton("x", `Remove page ${i + 1}`, () => { URL.revokeObjectURL(p.url); pages.splice(i, 1); showPages(); })))));
-    $("scan-kind").hidden = $("clean-row").hidden = $("scan-send").hidden = !some;
+    $("scan-kind").hidden = $("clean-row").hidden = $("scan-send").hidden = $("scan-save").hidden = !some;
     $("scan-hint").hidden = some;
     $("scan-take").classList.toggle("second", some);
     $("scan-take").lastElementChild.textContent = some ? "Add a page" : "Take a picture";
     $("scan-send").textContent = `Send ${pages.length === 1 ? "1 page" : `${pages.length} pages`}${course ? ` to ${course}` : ""}`;
     $("scan-kind").replaceChildren(...Object.entries(KINDS).map(([id, name]) => { const b = make("button", { type: "button", textContent: name, onclick: () => { kind = id; showPages(); } }); b.setAttribute("aria-pressed", String(id === kind)); return b; }));
+  }
+  /** The photo with the page's four corners, to move by finger or with the arrow keys. */
+  function edges(page) {
+    const box = $("edges"), url = URL.createObjectURL(page.file), spots = (page.corners || [[0.04, 0.04], [0.96, 0.04], [0.96, 0.96], [0.04, 0.96]]).map((p) => [...p]);
+    const draw = () => {
+      $("edges-line").setAttribute("points", spots.map(([x, y]) => `${x * 100},${y * 100}`).join(" "));
+      [...$("edges-photo").querySelectorAll("button")].forEach((b, i) => { b.style.left = `${spots[i][0] * 100}%`; b.style.top = `${spots[i][1] * 100}%`; });
+    };
+    const put = (i, x, y) => { spots[i] = [x, y].map((v) => Math.min(1, Math.max(0, v))); draw(); };
+    const dots = ["Top left", "Top right", "Bottom right", "Bottom left"].map((name, i) => {
+      const b = make("button", { type: "button" }); b.setAttribute("aria-label", `${name} corner`);
+      b.onpointerdown = (e) => { b.setPointerCapture(e.pointerId); e.preventDefault(); };
+      b.onpointermove = (e) => { if (!b.hasPointerCapture(e.pointerId)) return; const r = $("edges-img").getBoundingClientRect(); put(i, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); };
+      b.onkeydown = (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (d) { e.preventDefault(); put(i, spots[i][0] + d[0] / 100, spots[i][1] + d[1] / 100); } };
+      return b;
+    });
+    $("edges-photo").querySelectorAll("button").forEach((b) => b.remove()); $("edges-photo").append(...dots);
+    $("edges-img").src = url; draw();
+    const close = async (corners) => {
+      box.close();
+      if (corners === undefined) return;
+      const before = page.corners; page.corners = corners;
+      try { await develop(page); } catch (e) { page.corners = before; say(e.message, true); }
+      showPages();
+    };
+    box.onclose = () => URL.revokeObjectURL(url);
+    $("edges-all").onclick = () => close(null);
+    $("edges-done").onclick = () => close(spots);
+    $("edges-stop").onclick = () => close();
+    box.showModal();
   }
   async function takeIn(files, fromCamera) {
     for (const file of files) {
@@ -160,6 +191,14 @@
     } catch (e) { say(e.message, true); } finally { $("scan-send").disabled = false; }
     showPages();
     showLately();
+  };
+
+  $("scan-save").onclick = async () => {
+    const name = DajScan.scanName(pages[0].taken), file = new File([DajScan.makePdf(pages.map((p) => p.jpeg))], name, { type: "application/pdf" });
+    try {
+      if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file] }); // the phone's own sheet: Save to Files, print, send
+    } catch (e) { if (e.name === "AbortError") return; }
+    const a = make("a", { href: URL.createObjectURL(file), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   };
 
   // ---------- Record ----------

@@ -68,7 +68,7 @@ async function wavData(file) {
  * file: where the box address and DAJ's key are kept. getConfig: the organizer settings.
  * getLectures: DAJ's lectures (lectures.js), or null while they aren't ready.
  */
-function createPickup({ file, workDir, getConfig, getLectures = () => null, fetchImpl = globalThis.fetch, every = 30000, ownPort = OWN_PORT }) {
+function createPickup({ file, workDir, getConfig, getLectures = () => null, fetchImpl = globalThis.fetch, every = 30000, ownPort = OWN_PORT, onScan, onScanRead }) {
   let state = null;
   let running = null;
   let timer = null;
@@ -177,7 +177,7 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
   /** DAJ has read this scan, or can't. */
   async function read(id) {
     const s = await load();
-    if (Object.hasOwn(s.collected, id)) { delete s.collected[id].unread; await save(); }
+    if (Object.hasOwn(s.collected, id)) { const f = s.collected[id]; if (f.unread && onScanRead) Object.assign(f, await onScanRead({ ...f }).catch(() => ({}))); delete f.unread; await save(); }
     return view();
   }
   const picture = async (id) => Buffer.from(await (await call(`/api/files/${encodeURIComponent(id)}`, { raw: true })).arrayBuffer());
@@ -284,7 +284,7 @@ function createPickup({ file, workDir, getConfig, getLectures = () => null, fetc
             let done = s.collected[item.id];
             if (!done || done.sha256 !== item.sha256) {
               done = { ...(await fileOne(config, item)), sha256: item.sha256, at: Date.now(), name: item.name };
-              if (item.kind === "scan" && item.ext === ".pdf") Object.assign(done, { unread: true, course: item.course, sentAt: item.createdAt }); // DAJ's page reads it when it has a quiet moment, and brings it along to a question asked right after (public/phone-chat.js)
+              if (item.kind === "scan" && item.ext === ".pdf") Object.assign(done, { unread: true, course: item.course, sentAt: item.createdAt, ...(onScan ? await onScan({ ...done, takenAt: item.takenAt }).catch(() => ({})) : {}) }); // DAJ's page reads it when it has a quiet moment, and brings it along to a question asked right after (public/phone-chat.js)
               s.collected[item.id] = done; // remembered before confirming, so a lost answer never files it twice
               await save();
               last.filed++;
