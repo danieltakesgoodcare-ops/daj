@@ -22,6 +22,7 @@ See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it use
 2. **Ask your own notes:** every class has a chat that reads that class's files, with small numbers that open the exact part of the file an answer matches. **🗂 All classes** reads a whole semester, and **🌐 General inquiries** reads everything.
 3. **Today:** DAJ opens on what to do next, from your due dates, flashcards, weak spots and class times. **🎓 Work it out with me** takes you through a problem one step at a time.
 4. **Studio:** each class makes study guides, flashcards, quizzes, practice exams, linked notes, mind maps, diagrams, slide decks, infographics, tables, reports, and audio and video overviews from its own files.
+   **📑 Paper plan** shows how finished papers for a class are laid out and which sources they used, and starts your own outline in Word.
    **🃏 Flashcards due** brings each card, and each quiz question you missed, back just before you'd forget it.
 5. **Due dates:** DAJ reads them from Halo or Canvas and sends them to iCloud Calendar, with Apple Reminders on your iPhone through a Shortcut, and alerts 1 week and 1 day before. Check one off when you hand it in (Halo's "Submitted" does it for you) and it comes off your planners too. Participation is one item for all classes.
 6. **Your phone and tablet:** scan pages, record lectures with the phone's microphone, and ask DAJ, from one page on your Home Screen. With a home server it works while the laptop is closed. [How to set it up](docs/guide.md#your-phone-and-tablet).

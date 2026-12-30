@@ -277,6 +277,13 @@
       <div class="dialog-row"><button type="button" id="comClose" class="btn btn-outline">Not now</button><button id="comSave" class="btn btn-primary">Save</button></div>
     </form>
   </dialog>
+  <!-- Dialog: how finished papers are laid out, and your own outline (paper.js) -->
+  <dialog id="paperDialog" aria-labelledby="paperTitle">
+    <h2 id="paperTitle">Paper plan</h2>
+    <p class="hint">See how finished papers for this class are laid out and which sources they used, then start your own outline. DAJ reads the layout straight from the files, without AI. The words are yours to write.</p>
+    <div id="paperBody"></div>
+    <div class="dialog-row"><button type="button" id="paperClose" class="btn btn-outline">Close</button></div>
+  </dialog>
   <!-- Dialog: make a PDF smaller (smaller.js) -->
   <dialog id="smallDialog" aria-labelledby="smallTitle">
     <form id="smallForm">
@@ -452,6 +459,7 @@
   <script src="/classlink.js"></script>
   <script src="/community-page.js"></script>
   <script src="/smaller.js"></script>
+  <script src="/paper.js"></script>
   <script src="/space.js"></script>
   <script src="/tutor.js"></script>
   <script src="/memory.js"></script>

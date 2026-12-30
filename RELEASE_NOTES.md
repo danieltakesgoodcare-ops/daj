@@ -1,6 +1,14 @@
-**DAJ 0.8.0: DAJ in your browser, and real course files from other students.** [▶ Watch the videos](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
+**DAJ 0.9.0: plan your paper from real finished ones.** [▶ Watch the videos](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
 
-**New in 0.8.0: DAJ in your browser, and the DAJ library**
+**New in 0.9.0: Paper plan**
+- On a class page, press **Paper plan** in the Studio and say what you're writing, such as "lab report on RC filters".
+- **See how finished papers for that class are laid out:** their sections in order, how long they are, how many figures, tables and sources they have, and how they cite. They come from your own files, your reference folders, and the DAJ community if you turned it on.
+- **Find real sources:** the books and articles those papers used, with a link to open each one and read it yourself.
+- **Start your own outline in Word:** tick the sections your teacher asks for, and each one starts with a question to answer. No sentence from anyone else's paper goes in it.
+- No AI is used for this. DAJ reads the layout straight from the files, so it works on any computer, right away.
+- **Shared files stay in DAJ:** a file another student shared never opens in Strike Notes or another app, however it's asked for.
+
+**DAJ in your browser, and the DAJ library** (0.8.0)
 - **Open [DAJ in any browser](https://danieltakesgoodcare-ops.github.io/daj/web.html)**, on a library computer or a phone, with nothing to install. Pick your course and ask. The answers come from files students shared, with the sources under each one. [How it works](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/library.md).
 - **Real course files, free:** homework, notes, lecture slides and code, by course.
 - **Search every course at once**, and get the exact page, or the exact line of code.

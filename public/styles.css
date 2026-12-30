@@ -741,3 +741,7 @@ kbd { font: 11px "Segoe UI", system-ui, sans-serif; color: var(--muted); border:
 .phone-code { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; margin: 10px 0; }
 .phone-code > div { flex: 1 1 220px; }
 .phone-digits { font-size: 30px; font-weight: 600; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
+.paper-plan label { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; line-height: 1.4; }
+.paper-plan input { flex: none; width: auto; margin-top: 4px; }
+#paperDialog h3 { margin: 16px 0 4px; } #paperBody { margin-top: 10px; } #paperBody li > .hint { margin: 2px 0 10px 4px; }
+.paper-sources { padding-left: 18px; font-size: 14px; } .paper-sources li { margin: 8px 0; overflow-wrap: anywhere; }

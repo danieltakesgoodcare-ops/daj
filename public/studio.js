@@ -6,7 +6,7 @@
   /** How far the job really is, as a width for the tile you pressed, or null while nobody knows. `v` is a line from /api/studio/make. */
   const tileState = (v) => (v.part ? `${Math.round((100 * (v.part - 1)) / v.parts)}%` : v.step === "files" && v.total ? `${Math.round((100 * v.done) / v.total)}%` : null);
   if (typeof module === "object") { module.exports = { tileState }; return; } // the tests need only this
-  const TILES = [["audio", "🎧", "Audio overview"], ["video", "🎬", "Video overview"], ["guide", "📘", "Study guide"], ["cards", "🃏", "Flashcards"], ["quiz", "❓", "Quiz"], ["exam", "🎯", "Practice exam"], ["wiki", "🔗", "Linked notes"], ["mindmap", "🗺", "Mind map"], ["diagram", "🔀", "Diagram"], ["slides", "📽", "Slide deck"], ["infographic", "🖼", "Infographic"], ["table", "📊", "Data table"], ["report", "📄", "Report"]];
+  const TILES = [["audio", "🎧", "Audio overview"], ["video", "🎬", "Video overview"], ["guide", "📘", "Study guide"], ["cards", "🃏", "Flashcards"], ["quiz", "❓", "Quiz"], ["exam", "🎯", "Practice exam"], ["paper", "📑", "Paper plan"], ["wiki", "🔗", "Linked notes"], ["mindmap", "🗺", "Mind map"], ["diagram", "🔀", "Diagram"], ["slides", "📽", "Slide deck"], ["infographic", "🖼", "Infographic"], ["table", "📊", "Data table"], ["report", "📄", "Report"]];
   const ICON = Object.fromEntries(TILES.map(([k, i]) => [k, i]));
   const SAVES = { cards: [".csv", ".docx", ".pdf"], quiz: [".docx", ".pdf"], exam: [".docx", ".pdf"], wiki: ["notes", ".docx", ".pdf"], mindmap: [".png", ".docx"], diagram: [".png", ".docx", ".pdf"], slides: [".pptx", ".pdf"], video: ["video", ".pptx"], infographic: [".png", ".docx"], table: [".xlsx", ".csv", ".docx"], report: [".docx", ".pdf", ".md"] };
   const s = { course: "", items: [], reports: {}, formats: new Set(), topic: "", size: "1", report: false, job: null, note: "", item: null, speak: false, film: null };
@@ -95,6 +95,7 @@
     const at = (sel) => e.target.closest?.(sel);
     if (!at("#studioPanel")) return;
     const tile = at("[data-studio]")?.dataset.studio;
+    if (tile === "paper") return window.dajPaper.open(s.course);
     if (tile === "report") { s.report = !s.report; return draw(); }
     if (tile === "audio" || tile === "guide") return window.startStudy(tile, s.topic);
     if (tile) return make(tile);

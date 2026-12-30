@@ -1,7 +1,7 @@
 {
   "name": "daj",
   "productName": "DAJ",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "DAJ - local-first research and project assistant (chat with local models, review exactly what is sent).",
   "license": "MIT",
   "main": "main.js",

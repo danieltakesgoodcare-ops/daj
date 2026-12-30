@@ -377,6 +377,14 @@ const community = createCommunity({
 });
 setInterval(() => community.sync().catch(() => {}), 30 * 60000).unref();
 setInterval(() => spaces.sync().catch(() => {}), 10 * 60000).unref(); // classmates' chats come in, and yours go out, every 10 minutes
+const papers = require("./papers").createPapers({
+  files: async (code) => {
+    const v = await courses.view(code), at = async (f, whose) => ({ path: f.path, place: f.place || "shared", name: path.basename(f.path), size: f.size, whose, full: await workspaceFile(f.path, f.place || "shared").catch(() => "") });
+    const list = [...v.mine.map((f) => [f, "Yours"]), ...v.examples.map((f) => [f, "Example"]), ...v.shared.filter((p) => p.viewOnly).flatMap((p) => p.files.map((f) => [f, p.community ? "Community" : p.from || "Shared"]))];
+    return (await Promise.all(list.map(([f, whose]) => at(f, whose)))).filter((f) => f.full);
+  },
+  read: async (full) => (await reader.extractFile(full, { maxPages: 60, maxChars: 200000, timeoutMs: 30000 })).text,
+});
 const studio = createStudio({ dir: path.join(DATA_DIR, "studio"), context: courses.context, ask: (request, model, options) => askLocalJson(request, model, { ...options, timeoutMs: 15 * 60000 }) }); // a computer without a graphics card needs minutes for the long ones
 const spaced = createSpaced({ file: path.join(DATA_DIR, "review.json"), item: studio.get }); // Flashcards due
 const longAsk = (request, model, options) => askLocalJson(request, model, { ...options, timeoutMs: 15 * 60000 });
@@ -1146,6 +1154,11 @@ async function handleApi(req, res, url) {
     const st = await fsp.stat(full).catch(() => null);
     if (!st?.isFile()) return send(res, 404, { error: "That sound file was moved or deleted." });
     return sendAudio(req, res, { full, size: st.size });
+  }
+  // Paper plan (papers.js): how finished papers for a class are laid out, and the sources they used.
+  if (p === "/api/papers" && req.method === "POST") {
+    const body = await readBody(req);
+    return send(res, 200, await papers.find(String(body.course || ""), String(body.about || "").slice(0, 200)));
   }
   if (p === "/api/course/locate" && req.method === "POST") {
     const body = await readBody(req);
