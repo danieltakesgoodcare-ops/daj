@@ -37,8 +37,7 @@ function createDoor({ file, now = Date.now }) {
     for await (const c of req) { text += c; if (text.length > 4096) throw Object.assign(new Error("Too long."), { status: 413 }); }
     return new URLSearchParams(text);
   }
-  async function signIn(req, res) {
-    const f = await form(req);
+  async function signIn(req, res, f) {
     const password = f.get("password") || "";
     const first = !kept.hash;
     const no = (why, status = 401) => answer(res, status, page(first, why));
@@ -69,7 +68,8 @@ function createDoor({ file, now = Date.now }) {
     try { same ||= new URL(origin).host === host; } catch { /* "null" or nonsense: not DAJ's own page */ }
     if (!same) { answer(res, 403, "Cross-site requests are not allowed."); return false; }
     if (url.pathname === "/login" && req.method === "POST") {
-      const mine = turn.then(() => signIn(req, res));
+      const f = await form(req); // read before the line starts, so one slow visitor can't hold up everybody
+      const mine = turn.then(() => signIn(req, res, f));
       turn = mine.catch(() => {});
       await mine;
       return false;

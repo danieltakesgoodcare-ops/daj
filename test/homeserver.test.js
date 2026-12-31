@@ -19,7 +19,7 @@ const cookieOf = (r) => (r.headers.get("set-cookie") || "").split(";")[0];
 async function house(t, options = {}) {
   const file = path.join(temp(t), "door.json");
   const door = createDoor({ file, ...options });
-  const server = http.createServer(async (req, res) => { if (await door(req, res, new URL(req.url, "http://daj"))) res.end("inside"); });
+  const server = http.createServer(async (req, res) => { try { if (await door(req, res, new URL(req.url, "http://daj"))) res.end("inside"); } catch { res.destroy(); } }); // server.js catches it too
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   t.after(() => { server.closeAllConnections(); server.close(); });
   return { base: `http://127.0.0.1:${server.address().port}`, file };
@@ -41,6 +41,17 @@ test("the first visit chooses the password, and only then does DAJ open", async 
   assert.equal((await send(base, "/login", { form: { password: "a new one from a stranger", again: "a new one from a stranger" } })).status, 401);
   await send(base, "/logout", { cookie: cookieOf(ok) });
   assert.equal((await send(base, "/api/settings", { cookie: cookieOf(ok) })).status, 401);
+});
+
+test("somebody who sends the sign-in form very slowly doesn't hold up everybody else", async (t) => {
+  const { base } = await house(t);
+  await send(base, "/login", { form: { password: PASS, again: PASS } });
+  const s = require("net").connect(Number(new URL(base).port), "127.0.0.1");
+  t.after(() => s.destroy());
+  s.on("error", () => {}).write("POST /login HTTP/1.1\r\nHost: x\r\nContent-Length: 500\r\n\r\npass");
+  await new Promise((r) => setTimeout(r, 100));
+  const r = await Promise.race([send(base, "/login", { form: { password: PASS } }), new Promise((r) => setTimeout(r, 3000, { status: "stuck" }))]);
+  assert.equal(r.status, 303);
 });
 
 test("guessing gets slow, a made-up cookie and other websites get nothing, and a sign-in ends", async (t) => {

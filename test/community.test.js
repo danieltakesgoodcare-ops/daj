@@ -7,7 +7,7 @@ async function open(t, more = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "daj-com-")), s = await createCommunity({ dir, ownerKey: OWNER, ...more });
   await new Promise((r) => s.listen(0, "127.0.0.1", r));
   t.after(() => new Promise((r) => { s.closeAllConnections(); s.close(() => { fs.rmSync(dir, { recursive: true, force: true }); r(); }); }));
-  const call = async (who, method, p, body) => { const r = await fetch(`http://127.0.0.1:${s.address().port}${p}`, { method, body, headers: who ? { Authorization: `Bearer ${who}` } : {} }); const b = Buffer.from(await r.arrayBuffer()); let j = null; try { j = JSON.parse(b); } catch {} return { status: r.status, j, b }; };
+  const call = async (who, method, p, body) => { const r = await fetch(`http://127.0.0.1:${s.address().port}${p}`, { method, body, headers: who ? { Authorization: `Bearer ${who}` } : {} }); const b = Buffer.from(await r.arrayBuffer()); let j = null; try { j = JSON.parse(b); } catch {} return { url: r.url, status: r.status, j, b }; };
   const join = async () => (await call("", "POST", "/join")).j.code;
   return { dir, call, join };
 }
@@ -162,4 +162,15 @@ test("a chat with a broken AI says so and lets the next one ask", async (t) => {
   const { call, join } = await open(t, { review: false, ai: "http://127.0.0.1:9", model: "small" }), a = await join();
   for (let i = 0; i < 2; i++) assert.match((await call(a, "POST", "/ask", '{"q":"ohm"}')).b.toString(), /couldn't answer/);
   assert.equal((await call(a, "GET", "/ask")).j.ahead, 0);
+});
+test("new codes don't give one address new tries, and nobody can wash a limit away", async (t) => {
+  const { dir, call, join } = await open(t, { review: false }), who = [await join(), await join(), await join()];
+  const at = async (code, p, from) => (await fetch(`${(await call("", "GET", "/health")).url}`.replace("/health", p), { method: "POST", headers: { "X-Forwarded-For": from, ...(code ? { Authorization: `Bearer ${code}` } : {}) } })).status;
+  const id = (await call(who[0], "POST", "/packs/ESE-374?name=A.pdf", PDF("a"))).j.id, said = [];
+  for (let i = 0; i < 45; i++) { said.push(await at(who[i % 3], `/files/${id}/report`, "made up, 203.0.113.9")); await call(OWNER, "PATCH", `/files/${id}`, '{"ok":true}'); }
+  assert.equal(said.filter((x) => x === 200).length, 40); assert.equal(said.at(-1), 429);
+  assert.equal(await at(who[0], `/files/${id}/report`, "203.0.113.10"), 200, "another address still can");
+  for (let i = 0; i < 20; i++) assert.equal(await at("", "/join", `invented ${i}, 203.0.113.20`), 200);
+  assert.equal(await at("", "/join", "invented again, 203.0.113.20"), 429, "only the last part, written by our own door, counts");
+  assert.ok(fs.existsSync(dir));
 });

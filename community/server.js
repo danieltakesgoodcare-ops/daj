@@ -6,7 +6,7 @@
 // What it never keeps: names, emails, addresses or chats. A member is a random code; only its fingerprint is stored, so a
 // member can take their files out again. New files wait until the owner lets them in (REVIEW=0 turns that off).
 "use strict";
-const http = require("http"), crypto = require("crypto"), fsp = require("fs/promises"), path = require("path");
+const http = require("http"), crypto = require("crypto"), fs = require("fs"), fsp = require("fs/promises"), path = require("path"), { pipeline } = require("stream/promises");
 
 const KINDS = { ".pdf": "application/pdf", ".docx": "application/octet-stream", ".pptx": "application/octet-stream", ".xlsx": "application/octet-stream", ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8", ".csv": "text/plain; charset=utf-8", ".m": "text/plain; charset=utf-8", ".c": "text/plain; charset=utf-8", ".h": "text/plain; charset=utf-8", ".py": "text/plain; charset=utf-8", ".ino": "text/plain; charset=utf-8", ".v": "text/plain; charset=utf-8", ".asm": "text/plain; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
 const STARTS = { ".pdf": "%PDF-", ".docx": "PK", ".pptx": "PK", ".xlsx": "PK" };
@@ -118,7 +118,15 @@ async function createCommunity({ dir, ownerKey, read = readText, review = true, 
     } catch (e) { if (!gone.signal.aborted) { console.error("chat:", e.message); tell({ error: "The AI couldn't answer this time. The files above still fit your question." }); } } finally { queued--; done(); res.end(); }
   }
   const tries = new Map();
-  const slow = (who, max) => { const now = Date.now(), t = (tries.get(who) || []).filter((x) => now - x < 3600000); if (t.length >= max) throw fail(429, "Too many requests. Try again in an hour."); t.push(now); tries.set(who, t); if (tries.size > 5000) tries.clear(); };
+  const slow = (who, max) => {
+    const now = Date.now(), t = (tries.get(who) || []).filter((x) => now - x < 3600000);
+    if (t.length >= max) throw fail(429, "Too many requests. Try again in an hour.");
+    t.push(now); tries.delete(who); tries.set(who, t); // the newest ones stand at the end
+    if (tries.size > 5000) for (const [k, v] of tries) { if (now - v.at(-1) >= 3600000 || tries.size > 20000) tries.delete(k); } // only what's an hour old, so nobody can wash away a limit with many requests
+  };
+  // The caller's address. Only the door beside this program (Tailscale) may say who is behind it; from anybody else that header is made up.
+  const NEAR = /^(?:::ffff:)?(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)|^::1$|^f[cd]/i;
+  const from = (req) => { const at = String(req.socket.remoteAddress || ""); return hash(NEAR.test(at) ? String(req.headers["x-forwarded-for"] || at).split(",").pop().trim() : at); };
 
   // home: the request came in by the owner's own door, a second port that is never opened to the internet.
   async function handle(req, res, home) {
@@ -137,7 +145,7 @@ async function createCommunity({ dir, ownerKey, read = readText, review = true, 
       throw fail(404, "Not found.");
     }
     if (M === "POST" && p === "/join") {
-      slow(`join|${hash(String(req.headers["x-forwarded-for"] || req.socket.remoteAddress))}`, 20);
+      slow(`join|${from(req)}`, 20);
       const code = crypto.randomBytes(24).toString("base64url");
       db.members[hash(code)] = { since: new Date().toISOString().slice(0, 10) };
       await save();
@@ -157,7 +165,7 @@ async function createCommunity({ dir, ownerKey, read = readText, review = true, 
       const q = String(b.q || "").trim().slice(0, 1000), cut = (x, n) => String(x || "").slice(0, n);
       if (!q) throw fail(400, "Type a question first.");
       if (queued >= 6) throw fail(503, "Many people are asking right now. Try again in a minute, or use search.");
-      slow(`ask|${me || "owner"}`, 40); slow(`ask|${hash(String(req.headers["x-forwarded-for"] || req.socket.remoteAddress))}`, 120); // a new code doesn't give new tries
+      slow(`ask|${me || "owner"}`, 40); slow(`ask|${from(req)}`, 120); // a new code doesn't give new tries
       return answer(req, res, { q, course: b.course ? courseOf(b.course) : "", before: (Array.isArray(b.before) ? b.before : []).slice(-2).map((x) => ({ q: cut(x?.q, 400), a: cut(x?.a, 700) })) });
     }
     // Every program from every class in one place. A new upload is here by itself as soon as its class shows it.
@@ -195,7 +203,7 @@ async function createCommunity({ dir, ownerKey, read = readText, review = true, 
       const f = db.files[m[1]] && { id: m[1], ...db.files[m[1]] };
       if (!f || !(shown(f) || owner || f.by === me)) throw fail(404, "That file isn't in the community any more.");
       if (m[2] === "/text") { if (M !== "GET") throw fail(404, "Not found."); return json({ text: await textOf(f) }); }
-      if (m[2] && M === "POST") { slow(`report|${me}`, 20); db.files[f.id].reported = true; await save(); return json({ ok: true }); } // hidden at once, until the owner looks
+      if (m[2] && M === "POST") { slow(`report|${me || "owner"}`, 20); if (!owner) slow(`report|${from(req)}`, 40); db.files[f.id].reported = true; await save(); return json({ ok: true }); } // hidden at once, until the owner looks
       if (!m[2] && M === "DELETE") { if (!owner && f.by !== me) throw fail(403, "That isn't your file."); return json(await drop([f])); }
       if (!m[2] && M === "PATCH") {
         if (!owner) throw fail(403, "Only the owner changes files.");
@@ -207,9 +215,9 @@ async function createCommunity({ dir, ownerKey, read = readText, review = true, 
         return json({ ok: true });
       }
       if (!m[2] && M === "GET") {
-        const bytes = await fsp.readFile(path.join(store, f.sha));
-        res.writeHead(200, { "Content-Type": KINDS[path.extname(f.name).toLowerCase()], "Content-Length": bytes.length, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox; default-src 'none'" });
-        return res.end(bytes);
+        const file = path.join(store, f.sha), size = (await fsp.stat(file)).size;
+        res.writeHead(200, { "Content-Type": KINDS[path.extname(f.name).toLowerCase()], "Content-Length": size, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox; default-src 'none'" });
+        return await pipeline(fs.createReadStream(file), res).catch(() => {}); // piece by piece, so many downloads at once don't fill the memory
       }
     }
     if (M === "GET" && p === "/waiting" && owner) return json(all().filter((f) => !shown(f)).map((f) => ({ ...seen(f), course: f.course, reported: !!f.reported })));
