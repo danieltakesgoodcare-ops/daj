@@ -14,6 +14,8 @@ See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it use
 
 **New: [DAJ in your browser](https://danieltakesgoodcare-ops.github.io/daj/web.html).** Pick a course and ask. The answers come from homework, notes, slides and code that students shared, with the sources under each one. Nothing to install. [How it works](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/library.md).
 
+**New: [Paste Ready](https://danieltakesgoodcare-ops.github.io/daj/paste.html).** Paste an answer from ChatGPT, Gemini, Perplexity or another AI, and copy it into Word with equations you can click and edit, real tables and real headings. One page, no account, and nothing you paste leaves it. [Code](https://github.com/danieltakesgoodcare-ops/daj/tree/main/tools/paste-page).
+
 **Works with [Strike Notes](https://danieltakesgoodcare-ops.github.io/strike-notes/about.html)**, my free notes app for pen and tablet: open files and answers from DAJ and write on them. More of my projects: [Nap Desk](https://danieltakesgoodcare-ops.github.io/napdesk/) keeps work going on local AI, and [what I built with AI in 2026](https://github.com/danieltakesgoodcare-ops/ai-lab-2026).
 
 ## Two ways to use it

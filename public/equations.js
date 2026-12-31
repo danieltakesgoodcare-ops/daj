@@ -33,6 +33,7 @@
   const flat = (nodes) => nodes.flatMap((n) => {
     if (typeof n === "string") return n.trim() ? [{ tag: "mtext", at: {}, kids: [n] }] : [];
     if (n.tag === "semantics") return flat(n.kids.slice(0, 1)); // the rest is the LaTeX it came from
+    if (n.tag === "mtext" && /^\s+\u2063$/.test(textOf(n))) return []; // \! pulls things together, which Word can't
     if (["span", "math", "mstyle", "mpadded"].includes(n.tag) || (n.tag === "mrow" && !isPair(n)) || (["mo", "mi"].includes(n.tag) && n.kids.some((k) => typeof k !== "string"))) return flat(n.kids);
     return [n];
   });
@@ -251,6 +252,7 @@
    * `display`: it has a line of its own. `paste`: for the clipboard instead of a file.
    */
   function equation(tex, { display = false, paste = false } = {}) {
+    if (String(tex).length > 12000) return ""; // no real formula is this long, and an AI that got stuck shouldn't stop the page
     pasting = paste;
     try {
       const body = row(read(katex.renderToString(numbered(String(tex)), { displayMode: display, throwOnError: true, trust: false, strict: "ignore", maxExpand: 200, output: "mathml" })).kids);

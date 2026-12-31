@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src {{RULE}}; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paste Ready: AI answers into Word, with real equations</title>
+<meta name="description" content="Paste an answer from ChatGPT, Gemini, Perplexity, Claude or another AI and copy it into Word, with equations you can edit, real tables and real headings. Free, and nothing you paste leaves the page.">
+<meta property="og:title" content="Paste Ready: AI answers into Word, with real equations">
+<meta property="og:description" content="Paste an AI's answer, copy it into Word. Equations you can edit, real tables, real headings. Free, and nothing you paste leaves the page.">
+<meta property="og:image" content="https://danieltakesgoodcare-ops.github.io/daj/paste.jpg">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235fb3aa'/%3E%3Ctext x='16' y='23' font-size='20' font-family='Georgia,serif' font-style='italic' text-anchor='middle' fill='%230e1114'%3Ex²%3C/text%3E%3C/svg%3E">
+<style>
+  :root { color-scheme: dark; --back: #0e1114; --card: #171b20; --line: #2a3036; --text: #f4f1ea; --soft: #b9bec5; --green: #5fb3aa; --warn: #e5b567; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--back); color: var(--text); font: 16px/1.55 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 32px 20px 0; }
+  h1 { margin: 0 0 4px; font-size: 32px; line-height: 1.2; }
+  header p { margin: 0 0 6px; max-width: 760px; color: var(--soft); }
+  header p.safe { color: var(--green); }
+  a { color: var(--green); }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 18px; margin-top: 20px; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 44px; }
+  .top h2 { margin: 0; font-size: 17px; }
+  .top .right { margin-left: auto; display: flex; gap: 6px; }
+  textarea, .sheet { display: block; width: 100%; height: 58vh; min-height: 320px; border-radius: 10px; border: 1px solid var(--line); }
+  textarea { padding: 14px 16px; resize: vertical; background: var(--card); color: var(--text); font: 15px/1.5 ui-monospace, Consolas, monospace; tab-size: 4; }
+  textarea::placeholder { color: #8d949c; opacity: 1; font-family: "Segoe UI", system-ui, sans-serif; }
+  button, .looks label { min-height: 44px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
+  button { padding: 8px 16px; }
+  button.small { min-height: 36px; padding: 4px 12px; font-size: 14px; }
+  button.main { border-color: var(--green); background: var(--green); color: #0e1114; font-weight: 600; }
+  button:hover:not(:disabled) { filter: brightness(1.12); }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+  .looks { display: flex; border: 0; margin: 0 0 0 auto; padding: 0; }
+  .looks legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .looks label { display: flex; align-items: center; min-height: 36px; padding: 4px 12px; font-size: 14px; border-radius: 0; }
+  .looks label:first-of-type { border-radius: 9px 0 0 9px; }
+  .looks label:last-of-type { border-radius: 0 9px 9px 0; border-left: 0; }
+  .looks input { position: absolute; opacity: 0; }
+  .looks label:has(:checked) { background: #21403d; border-color: var(--green); }
+  .looks label:has(:focus-visible) { outline: 3px solid var(--green); outline-offset: 2px; }
+
+  /* What Word gets, on white paper */
+  .sheet { overflow: auto; padding: 34px 40px; background: #fff; color: #111; color-scheme: light; font-size: 15px; line-height: 1.45; overflow-wrap: break-word; }
+  .sheet a { color: #0563c1; }
+  .sheet h1, .sheet h2, .sheet h3, .sheet h4, .sheet h5, .sheet h6 { margin: 18px 0 8px; font-weight: 500; color: #0f4761; line-height: 1.25; }
+  .sheet h1 { font-size: 26px; } .sheet h2 { font-size: 21px; } .sheet h3 { font-size: 18px; } .sheet h4, .sheet h5, .sheet h6 { font-size: 16px; }
+  .sheet > div > :first-child { margin-top: 0; }
+  .sheet pre { overflow-x: auto; font-family: Consolas, monospace; font-size: 13.5px; }
+  .sheet code { font-family: Consolas, monospace; }
+  .sheet table { max-width: 100%; }
+  .sheet math { font-size: 1.12em; }
+  .sheet math[display="block"], .sheet .katex-display { overflow-x: auto; overflow-y: hidden; max-width: 100%; }
+  .sheet menclose[notation~="box"] { border: 1px solid; padding: .25em .35em; }
+  .empty { color: #6b7178; }
+  .bad { margin: 10px 0 0; color: var(--warn); }
+  .bad code { display: inline-block; margin: 4px 6px 0 0; padding: 2px 8px; border-radius: 6px; background: var(--card); color: var(--text); font: 14px ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+
+  .bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 16px -20px 0; padding: 12px 20px; background: var(--back); border-top: 1px solid var(--line); }
+  .bar p { flex: 1 1 260px; margin: 0; color: var(--soft); }
+  section { max-width: 820px; padding: 26px 0 10px; }
+  section h2 { margin: 0 0 6px; font-size: 20px; }
+  section li { margin: 0 0 8px; color: var(--soft); }
+  section b { color: var(--text); }
+  footer { padding: 14px 0 40px; border-top: 1px solid var(--line); color: var(--soft); font-size: 15px; }
+  @media (max-width: 860px) {
+    main { padding-top: 22px; }
+    .two { grid-template-columns: minmax(0, 1fr); }
+    textarea { height: 34vh; min-height: 190px; }
+    .sheet { height: auto; min-height: 220px; max-height: 70vh; padding: 20px 18px; }
+    .bar button { flex: 1 1 auto; }
+    .bar p { flex-basis: 100%; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Paste Ready</h1>
+    <p>Paste an answer from ChatGPT, Gemini, Perplexity, Claude or another AI. Get it back ready for Word: equations you can click and edit, real tables and real headings.</p>
+    <p class="safe">Nothing you paste leaves this page. It isn't allowed to connect to anything.</p>
+  </header>
+
+  <div class="two">
+    <div>
+      <div class="top"><h2><label for="text">1. Paste the answer</label></h2><span class="right"><button class="small" id="example" type="button">Show an example</button><button class="small" id="clear" type="button">Clear</button></span></div>
+      <textarea id="text" spellcheck="false" autocomplete="off" placeholder="Paste here.
+
+Use the AI's own Copy button, or select the answer and copy it. Both work."></textarea>
+    </div>
+    <div>
+      <div class="top"><h2 id="check">2. Check it</h2>
+        <fieldset class="looks"><legend>How it looks in Word</legend><label><input type="radio" name="look" value="" checked>Normal</label><label><input type="radio" name="look" value="school">School paper</label></fieldset>
+      </div>
+      <div class="sheet" id="sheet" tabindex="0" role="region" aria-labelledby="check"></div>
+      <div class="bad" id="bad" hidden></div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <p id="said" role="status">3. Take it to Word</p>
+    <button class="main" id="copy" type="button" disabled>Copy for Word</button>
+    <button id="save" type="button" disabled>Save as Word file</button>
+    <button id="plain" type="button" disabled>Copy as plain text</button>
+  </div>
+
+  <section>
+    <h2>Good to know</h2>
+    <ul>
+      <li><b>In Word,</b> paste with Ctrl+V and click an equation to change it. If Word changes the look, press the small clipboard next to the pasted text and choose <b>Keep Source Formatting</b>.</li>
+      <li><b>In Google Docs,</b> use <b>Save as Word file</b>, put the file in Google Drive and open it with Google Docs. The equations stay equations.</li>
+      <li><b>On a Mac or a phone,</b> use <b>Save as Word file</b> too.</li>
+      <li><b>School paper</b> is laid out like APA 7: Times New Roman 12, double spacing, and headings and tables the APA way. The title page and the references are up to you.</li>
+      <li><b>Check it before you use it.</b> AIs make mistakes, in formulas too. And follow your class's rules about AI.</li>
+      <li><b>Without internet:</b> save this page with Ctrl+S. It's one file, and it works the same.</li>
+      <li><b>Tested</b> on December 31, 2026 with real answers from ChatGPT, Gemini and Perplexity, in Chrome and Firefox on Windows. If something comes out wrong, <a href="https://github.com/danieltakesgoodcare-ops/daj/issues">tell me</a>.</li>
+    </ul>
+  </section>
+  <footer>Part of <a href="https://danieltakesgoodcare-ops.github.io/daj/">DAJ</a>, a free, open-source assistant for your class files. <a href="https://github.com/danieltakesgoodcare-ops/daj/tree/main/tools/paste-page">Code</a> · Formulas are read with <a href="https://katex.org">KaTeX</a> (MIT license)</footer>
+</main>
+{{SCRIPTS}}
+</body>
+</html>
