@@ -131,6 +131,20 @@ test("related notes rank by topic words, day and lecture number", () => {
   assert.match(found.find((f) => f.path === "truss.txt").why, /both mention .*truss/);
 });
 
+test("a lecture's own transcript isn't one of its related files", async (t) => {
+  const { root, lectures } = setup(t);
+  const id = "11111111-1111-1111-1111-111111111111", course = path.join(root, "DAJ", "STG-242"), file = (...p) => path.join(course, ...p);
+  for (const d of ["Audio", "Transcripts", "Notes"]) fs.mkdirSync(file(d), { recursive: true });
+  const said = "The method of joints: every truss member is in tension or compression.";
+  for (const [d, n] of [["Transcripts", "STG-242L6-Lecture-01-22.txt"], ["Transcripts", "STG-242L5-Lecture-01-20.txt"], ["Notes", "joints.txt"]]) fs.writeFileSync(file(d, n), said);
+  const dir = path.join(root, "data", "lectures", id);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "lecture.json"), JSON.stringify({ id, startedAt: Date.now(), state: "done", course: "STG-242", date: "2027-01-22", lecture: "6", audio: file("Audio", "STG-242L6-Lecture-01-22.wav"), transcript: file("Transcripts", "STG-242L6-Lecture-01-22.txt") }));
+  fs.writeFileSync(path.join(dir, "parts.json"), JSON.stringify([{ text: said }]));
+  const { files } = await lectures.related(id);
+  assert.ok(files.length && !files.some((f) => /L6/.test(f.path)), JSON.stringify(files));
+});
+
 const { DAJ_SPEECH: dir, DAJ_SPEECH_WAV: wav } = process.env;
 test("real speech becomes a transcript, and an interrupted one continues", { skip: !dir || !wav }, async (t) => {
   const speech = { exe: path.join(dir, "whisper-cli.exe"), model: path.join(dir, "ggml-small.en-q5_1.bin"), vad: path.join(dir, "ggml-silero-v6.2.0.bin") };

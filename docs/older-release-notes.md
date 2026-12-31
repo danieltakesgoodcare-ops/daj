@@ -2,6 +2,22 @@
 
 The newest version is on the [Releases page](https://github.com/danieltakesgoodcare-ops/daj/releases/latest).
 
+**New in 0.9.0: the phone scanner**
+- **It finds the page.** Take a picture of your notes, and DAJ cuts out the page, straightens it and makes the paper white. If an edge is off, press the crop button and drag the corners.
+- **As many pages as you like** in one PDF. DAJ's AI on your own computer reads up to 60 pages of a scan, handwriting too.
+- **Search inside your scans:** once DAJ has read a scan, the text is in the PDF itself, so any PDF program can search it and copy from it.
+- **It goes to two places by itself:** its class folder in DAJ, and your Downloads folder with a clear name, like "DAJ Scan Dec 29, 2026.pdf". You can turn the copy off in Settings, Phone.
+- **Save or share the PDF** straight from the phone, too. No account, no page limit, and nothing goes to a company.
+- If your phone is already paired through a home server, copy the server text again in Settings, Phone, and paste it with Edit to get the new scanner.
+
+**New in 0.9.0: Paper plan**
+- On a class page, press **Paper plan** in the Studio and say what you're writing, such as "lab report on RC filters".
+- **See how finished papers for that class are laid out:** their sections in order, how long they are, how many figures, tables and sources they have, and how they cite. They come from your own files, your reference folders, and the DAJ community if you turned it on.
+- **Find real sources:** the books and articles those papers used, with a link to open each one and read it yourself.
+- **Start your own outline in Word:** tick the sections your teacher asks for, and each one starts with a question to answer. No sentence from anyone else's paper goes in it.
+- No AI is used for this. DAJ reads the layout straight from the files, so it works on any computer, right away.
+- **Shared files stay in DAJ:** a file another student shared never opens in Strike Notes or another app, however it's asked for.
+
 **New in 0.7.0**
 - **Share a class with one link:** press **Share by link** on a class page. Whoever has the link opens the class in DAJ, reads the files and asks questions about them, like a shared NotebookLM notebook. [The steps, with pictures](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/share-a-class.md).
 - **Your documents stay as they are.** DAJ never rewrites them. With **Keep names private** on, a document with a name, email or phone number in it is left out, and DAJ tells you which ones. It can miss a name, so look through the files first.

@@ -1,4 +1,5 @@
-// The Studio: turns a class's files into flashcards, a quiz, a mind map, a diagram, slides, an infographic, a data table, a report or a narrated video,
+// The Studio: turns a class's files into flashcards, a quiz, a mind map, a diagram, slides, an infographic, a data table, a report, a narrated video
+// or an animated explainer (explain.js),
 // like NotebookLM's toolbar but on this computer. The local AI fills in a fixed form (a JSON schema), so the page can always draw it.
 "use strict";
 const fsp = require("fs/promises");
@@ -6,6 +7,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { plainMath } = require("./public/markdown");
 const grade = require("./public/grade");
+const explain = require("./explain");
 
 const bad = (message, status = 400) => Object.assign(new Error(message), { status });
 const text = (description, max = 400) => ({ type: "string", maxLength: max, description });
@@ -72,6 +74,12 @@ const KINDS = {
     ask: (n) => `Write a short narrated video lesson as ${[4, 6, 9][n]} slides. Each slide has a title of a few words, 2 to 4 very short bullets, and "notes": the words the narrator says while the slide shows, 3 to 5 friendly sentences. The notes are read aloud, so use no symbols, abbreviations or lists there, and say formulas in words. Start with what it's about, use one simple example, and end with a recap.`,
     form: (n) => slideForm([4, 5, 8][n], [4, 6, 9][n], 800),
   },
+  // The AI writes a script of pictures. explain.js checks its math, and the page draws it.
+  explain: {
+    label: "Animated explainer",
+    ask: (n, o) => explain.ask(n, o.words),
+    form: (n, o) => explain.formFor(n, o.words),
+  },
   infographic: {
     label: "Infographic",
     ask: (n) => `Make an infographic. "stats" are ${[2, 3, 4][n]} key numbers, values or formulas from the files, each with a label of a few words. Keep each value under 25 characters. "sections" are ${[3, 4, 6][n]} main ideas, each with its own fitting icon (never the same one twice), a heading of a few words and one or two short sentences. "takeaway" is the one thing to remember.`,
@@ -98,10 +106,11 @@ const latexBack = (t) => t.replace(/\f(?=[a-z])/g, "\\f").replace(/[\b](?=[a-z])
 const clean = (v, max = 4000) => plainMath(latexBack(String(v ?? "")).replace(/[\x00-\x08\x0b-\x1f]/g, " ")).trim().slice(0, max); // formulas read as plain text everywhere
 /** Two choices that mean the same give the same text here: case, spaces and the ends of numbers don't count. */
 const sameAs = (c) => c.toLowerCase().replace(/^[a-d][.)]\s+/, "").replace(/\d*\.?\d+(?:e[+-]?\d+)?/g, (n) => String(Number(n))).replace(/[\s,]+|[.]$/g, "");
-/** Keep only what the page can draw, whatever the AI sent. Returns null when there's nothing usable. */
-function tidy(kind, d, shuffle = Math.random) {
+/** Keep only what the page can draw, whatever the AI sent. Returns null when there's nothing usable. `files` are the ones the AI read. */
+function tidy(kind, d, shuffle = Math.random, files = []) {
   if (kind === "report") return String(d || "").trim() ? { text: String(d).trim().slice(0, 60000).replace(/^```(?:markdown|md)?\n([\s\S]*)\n```$/, "$1") } : null;
   if (!d || typeof d !== "object") return null;
+  if (kind === "explain") return explain.tidy(d, clean, files);
   const title = clean(d.title, 100);
   const all = (v, fn) => (Array.isArray(v) ? v : []).map(fn).filter(Boolean);
   if (kind === "cards") {
@@ -245,6 +254,7 @@ function asMarkdown(item) {
   if (item.kind === "diagram") return top + d.steps.map((x, i) => `${i + 1}. **${x.label}**${x.when ? ` (${x.when})` : ""}${x.note ? `: ${x.note}` : ""}${x.no ? ` Yes: ${i + 1 < d.steps.length ? `go to step ${i + 2}` : "done"}. No: go to step ${x.no}.` : ""}`).join("\n");
   if (item.kind === "wiki") return top + d.notes.map((n) => `## ${n.title}\n\n${n.text}${n.links.length ? `\n\nSee also: ${n.links.join(", ")}` : ""}`).join("\n\n");
   if (item.kind === "slides" || item.kind === "video") return top + d.slides.map((s) => `## ${s.title}\n\n${s.bullets.map((b) => `- ${b}`).join("\n")}${s.notes ? `\n\nNotes: ${s.notes.replace(/\s*\n\s*/g, " ")}` : ""}`).join("\n\n");
+  if (item.kind === "explain") return top + explain.asMarkdown(d);
   if (item.kind === "infographic") return `${top}${d.subtitle}\n\n${d.stats.map((s) => `- **${s.value}** ${s.label}`).join("\n")}\n\n${d.sections.map((s) => `## ${s.heading}\n\n${s.text}`).join("\n\n")}\n\n> ${d.takeaway}`;
   return top + table(d.columns, d.rows);
 }
@@ -316,14 +326,15 @@ function createStudio({ dir, ask, context }) {
         if (!data) throw bad("The AI couldn't write enough good questions. Try again, or pick another topic or model.", 502);
         return save({ id: crypto.randomUUID(), course, kind, title: data.title || topic || k.label, topic, createdAt: Date.now(), model, sources: found.files.map((f) => ({ name: f.name, path: f.path, place: f.place })), data });
       }
-      const request = requestFor(k.ask(n, { style, about: clean(about, 300) }), k.form?.(n));
+      const o = { style, about: clean(about, 300), words: found.files.map((f) => f.text).join("\n") };
+      const request = requestFor(k.ask(n, o), k.form?.(n, o));
       let data = null;
       for (let attempt = 0; attempt < 2 && !data; attempt++) {
         const answer = await ask(request, model, { signal, temperature: attempt ? 0.4 : 0.1 });
         if (signal?.aborted) throw bad("Stopped.");
         let value = answer;
         if (k.form) { try { value = JSON.parse(answer); } catch { value = null; } } // cut short: try once more
-        data = tidy(kind, value);
+        data = tidy(kind, value, undefined, found.files);
       }
       // Small AIs make up dates to fill the space, so a diagram only keeps the ones the files really have.
       if (kind === "diagram" && data) for (const step of data.steps) if (!files.toLowerCase().includes(step.when.toLowerCase())) step.when = "";

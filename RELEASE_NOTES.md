@@ -1,20 +1,20 @@
-**DAJ 0.9.0: a real scanner on your phone, and plan your paper from finished ones.** [▶ Watch the videos](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
+**DAJ 0.10.0: your class, explained in moving pictures, with the math checked.** [▶ Watch the video](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
 
-**New in 0.9.0: the phone scanner**
-- **It finds the page.** Take a picture of your notes, and DAJ cuts out the page, straightens it and makes the paper white. If an edge is off, press the crop button and drag the corners.
-- **As many pages as you like** in one PDF. DAJ's AI on your own computer reads up to 60 pages of a scan, handwriting too.
-- **Search inside your scans:** once DAJ has read a scan, the text is in the PDF itself, so any PDF program can search it and copy from it.
-- **It goes to two places by itself:** its class folder in DAJ, and your Downloads folder with a clear name, like "DAJ Scan Dec 29, 2026.pdf". You can turn the copy off in Settings, Phone.
-- **Save or share the PDF** straight from the phone, too. No account, no page limit, and nothing goes to a company.
-- If your phone is already paired through a home server, copy the server text again in Settings, Phone, and paste it with Edit to get the new scanner.
+**New in 0.10.0: the Animated explainer**
+- On a class page, press **🎞 Animated explainer** in the Studio. Type a topic, or leave it empty. DAJ makes a short lesson in moving pictures from your own files, and reads it to you.
+- **17 kinds of pictures:** formulas that change step by step, graphs with their slope or area, circuits with the current moving, waves, arrows, matrices, sorting and searching, binary, chemical equations, timelines, bars and more.
+- **DAJ does the math, not the AI.** The AI only writes the script. DAJ works out every answer itself, checks each step of a solution with numbers, and leaves out what doesn't add up. If the AI slips on a value from your files, such as 1 nF instead of 10 nF, DAJ puts the right one back. A line under the lesson says how much it checked.
+- **How long it takes:** 10 to 45 seconds on our laptop, and about a minute without its graphics card.
+- **Make it yours:** wide for a computer or tall for a phone, in Night, Paper or Chalkboard, with or without voice and captions.
+- **Keep it:** save it as a video, Word or PDF. If a scene loses you, press **Ask about this**.
+- What it can't do: draw anything outside its 17 pictures. And the words come from an AI, so check anything important against your files.
 
-**New in 0.9.0: Paper plan**
-- On a class page, press **Paper plan** in the Studio and say what you're writing, such as "lab report on RC filters".
-- **See how finished papers for that class are laid out:** their sections in order, how long they are, how many figures, tables and sources they have, and how they cite. They come from your own files, your reference folders, and the DAJ community if you turned it on.
-- **Find real sources:** the books and articles those papers used, with a link to open each one and read it yourself.
-- **Start your own outline in Word:** tick the sections your teacher asks for, and each one starts with a question to answer. No sentence from anyone else's paper goes in it.
-- No AI is used for this. DAJ reads the layout straight from the files, so it works on any computer, right away.
-- **Shared files stay in DAJ:** a file another student shared never opens in Strike Notes or another app, however it's asked for.
+**Also new**
+- **Videos save faster:** DAJ no longer has to play a video to save it (an older browser still does). A 75-second lesson took 44 seconds on our laptop.
+- **Units read aloud the right way:** 10 kΩ is "ten kilohms", 0.1 µF is "zero point one microfarads".
+- **On a phone,** the buttons at the top fit the screen again.
+- **Lectures:** a lecture's own transcript isn't listed as one of its related files anymore.
+- **Home server and class library:** one slow visitor can't hold up everyone else's sign-in, and big downloads need less memory.
 
 **DAJ in your browser, and the DAJ library** (0.8.0)
 - **Open [DAJ in any browser](https://danieltakesgoodcare-ops.github.io/daj/web.html)**, on a library computer or a phone, with nothing to install. Pick your course and ask. The answers come from files students shared, with the sources under each one. [How it works](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/library.md).
@@ -25,10 +25,9 @@
 - The files come from students and can have mistakes. They're for studying, not for handing in.
 - The library runs on one home server, so it can be offline for a while. DAJ itself works without it.
 
-**Also new**
-- **Files up to 5 GB**, and **Make a PDF smaller**, for sites that refuse big files.
-
-**Everything from this week**
+**From the versions before**
+- **A real scanner on your phone, and Paper plan** (0.9.0): scan pages into one searchable PDF, and see how finished papers for a class are laid out. [More about both](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/older-release-notes.md).
+- **Files up to 5 GB**, and **Make a PDF smaller**, for sites that refuse big files (0.8.0).
 - **Share a class with one link** (0.7.0), like a shared NotebookLM notebook. [The steps, with pictures](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/share-a-class.md).
 - **DAJ and Strike Notes work together** (0.6.0): open a file or an answer in the free notes app and write on it.
 - **Your phone and tablet** (0.5.0): scan pages, record lectures and ask DAJ from your Home Screen.

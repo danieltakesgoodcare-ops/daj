@@ -375,6 +375,7 @@ function createLectures({ dir, getConfig, speech = null }) {
     const exclude = [path.dirname(meta.audio), ...(reference ? [await organizer.realish(reference)] : [])];
     const files = [];
     for (const f of (await organizer.walk(base, { exclude, maxFiles: 400 })).files) {
+      if (meta.transcript && !path.relative(meta.transcript, f.full)) continue; // its own words
       const name = path.basename(f.full);
       // Organized copies have the class date in their name, such as -01-22. For other photos, use the file's own date.
       const named = name.match(/-(\d\d)-(\d\d)(?:-\d+)?\.[^.]+$/);

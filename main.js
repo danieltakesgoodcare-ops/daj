@@ -97,10 +97,10 @@ function handLink() {
 
 async function start() {
   if (process.platform !== "darwin") Menu.setApplicationMenu(null);
-  // The only web permission DAJ's page gets is the microphone, for lectures and spoken questions. Never the camera.
+  // The only web permissions DAJ's page gets are the microphone (lectures and spoken questions), copying text, and full screen. Never the camera.
   const isDaj = (url) => { try { return !!origin && new URL(url).origin === origin; } catch { return false; } };
   session.defaultSession.setPermissionRequestHandler((_, permission, done, details) =>
-    done((permission === "clipboard-sanitized-write" && isDaj(details.requestingUrl)) || permission === "media" && isDaj(details.requestingUrl) && details.mediaTypes?.length === 1 && details.mediaTypes[0] === "audio"));
+    done((/^(clipboard-sanitized-write|fullscreen)$/.test(permission) && isDaj(details.requestingUrl)) || permission === "media" && isDaj(details.requestingUrl) && details.mediaTypes?.length === 1 && details.mediaTypes[0] === "audio"));
   session.defaultSession.setPermissionCheckHandler((_, permission, from, details) => (permission === "clipboard-sanitized-write" && isDaj(from)) || permission === "media" && isDaj(from) && details.mediaType === "audio");
   const { createEngine } = require("./engine");
   const daj = require("./server");

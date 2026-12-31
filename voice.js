@@ -79,7 +79,7 @@ function createVoice({ dir, speech, folder }) {
   /** One piece from read() in, WAV sound out. */
   async function say(text, signal) {
     if (!canSpeak()) throw fail("DAJ's voice is missing from its folder.");
-    if (typeof text !== "string" || text.length > 400 || !/^[A-Za-z][A-Za-z' .,;:?!]*$/.test(text)) throw fail("DAJ can't read that aloud.");
+    if (typeof text !== "string" || text.length > 1200 || !/^[A-Za-z][A-Za-z' .,;:?!]*$/.test(text)) throw fail("DAJ can't read that aloud.");
     // The engine skips words it doesn't know, so it gets a word list made for exactly this text.
     const list = [...new Set(text.toLowerCase().match(/[a-z][a-z']*/g))].map((w) => [w, pronounce(w)]).filter(([, sounds]) => sounds);
     return inFolder(async (cwd) => {

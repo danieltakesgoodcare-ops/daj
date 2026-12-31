@@ -54,7 +54,7 @@ function unlock(file, key) {
   if (file.length < n + 28 || !file.subarray(0, n).equals(MAGIC)) throw fail("That file isn't a DAJ class. If it's in Google Drive, set it to \"Anyone with the link\" first.");
   let all;
   try {
-    const d = crypto.createDecipheriv("aes-256-gcm", Buffer.from(String(key), "base64url"), file.subarray(n, n + 12));
+    const d = crypto.createDecipheriv("aes-256-gcm", Buffer.from(String(key), "base64url"), file.subarray(n, n + 12), { authTagLength: 16 });
     d.setAAD(MAGIC);
     d.setAuthTag(file.subarray(n + 12, n + 28));
     all = zlib.gunzipSync(Buffer.concat([d.update(file.subarray(n + 28)), d.final()]), { maxOutputLength: MAX_BYTES + 1024 * 1024 });

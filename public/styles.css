@@ -216,6 +216,8 @@ dialog pre { max-height: 60vh; overflow: auto; background: var(--bg); border: 1p
 @media (max-width: 1000px) {
   .app.organizing { grid-template-columns: 1fr; }
   .small-only { display: inline-block; }
+  .topbar, .topbar-right { min-width: 0; }
+  .topbar-right { flex-wrap: wrap; } /* or the buttons push the page wider than a phone */
   .organizer { padding: 16px; }
 }
 
@@ -528,6 +530,32 @@ body.dropping::after { content: "Drop files here"; position: fixed; inset: 12px;
 canvas.slide { display: block; width: 100%; max-width: 100%; max-height: 54vh; object-fit: contain; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
 .slide-bar { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0; }
 .slide-notes { margin: 0; white-space: pre-wrap; }
+
+/* The animated explainer: the picture, one row of controls, the scenes, and what is being said */
+.studio-body.explain { --tall: max(200px, calc(74vh - 190px)); max-height: 74vh; }
+.ex-stage { position: relative; width: min(100%, calc(var(--tall) * 16 / 9)); margin: 0 auto; background: #0d1a1d; border-radius: 10px; overflow: hidden; }
+.ex-stage.tall { width: min(100%, calc(var(--tall) * 9 / 16)); }
+.ex-stage canvas { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; cursor: pointer; }
+.ex-stage.tall canvas { aspect-ratio: 9 / 16; }
+.ex-stage canvas:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; }
+.ex-stage:fullscreen { width: 100vw; border-radius: 0; }
+.ex-stage:fullscreen canvas { width: 100vw; height: 100vh; aspect-ratio: auto; }
+.ex-big { position: absolute; inset: auto 0 3%; margin: 0 auto; width: 58px; height: 58px; padding: 0 0 0 5px; font-size: 23px; line-height: 1; color: #0d1a1d; background: #f2a541; border: 0; border-radius: 50%; box-shadow: 0 6px 24px rgba(0, 0, 0, .45); cursor: pointer; }
+.ex-big:hover { background: #f7bb68; }
+.ex-stage:not(.poster) .ex-big, .ex-stage.on .ex-big { display: none; } /* it sits where captions go, so it never covers the picture */
+.ex-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.ex-bar input { flex: 1 1 160px; min-width: 90px; accent-color: var(--primary); }
+.ex-bar select { font: inherit; font-size: 12px; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 9px; padding: 4px 4px; }
+.ex-play { min-width: 74px; }
+.ex-time { font-variant-numeric: tabular-nums; margin: 0; }
+.ex-bar [aria-pressed="false"] { opacity: .6; }
+.ex-scenes { display: flex; gap: 6px; margin: 0 0 4px; padding: 2px 2px 6px; list-style: none; overflow-x: auto; scrollbar-width: thin; }
+.ex-scenes li { flex: none; }
+.ex-scenes .chip { max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-say { white-space: pre-wrap; }
+.studio-body.explain { padding-right: 6px; }
+.studio-body.explain .mm-note button { flex: none; }
+@media (max-width: 640px) { .ex-bar button span { display: none; } .ex-bar input { order: 9; flex-basis: 70%; } .ex-time { order: 10; } }
 
 /* Extra reference folders a class uses, such as your MATLAB folder */
 .also-use { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }

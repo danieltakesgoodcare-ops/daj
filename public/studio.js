@@ -1,16 +1,17 @@
-// The Studio on each class page: flashcards, quiz, mind map, diagram, slides, video, infographic, table and report, made from the class's files.
-// studio.js on this computer writes them. This file shows them, and draws the pictures and videos. Uses helpers from app.js.
+// The Studio on each class page: flashcards, quiz, mind map, diagram, slides, videos, infographic, table and report, made from the class's files.
+// studio.js on this computer writes them. This file shows them, and draws the pictures. explain-play.js plays the animated explainer, and film.js
+// makes the video files. Uses helpers from app.js.
 "use strict";
 
 (() => {
   /** How far the job really is, as a width for the tile you pressed, or null while nobody knows. `v` is a line from /api/studio/make. */
   const tileState = (v) => (v.part ? `${Math.round((100 * (v.part - 1)) / v.parts)}%` : v.step === "files" && v.total ? `${Math.round((100 * v.done) / v.total)}%` : null);
   if (typeof module === "object") { module.exports = { tileState }; return; } // the tests need only this
-  const TILES = [["audio", "🎧", "Audio overview"], ["video", "🎬", "Video overview"], ["guide", "📘", "Study guide"], ["cards", "🃏", "Flashcards"], ["quiz", "❓", "Quiz"], ["exam", "🎯", "Practice exam"], ["paper", "📑", "Paper plan"], ["wiki", "🔗", "Linked notes"], ["mindmap", "🗺", "Mind map"], ["diagram", "🔀", "Diagram"], ["slides", "📽", "Slide deck"], ["infographic", "🖼", "Infographic"], ["table", "📊", "Data table"], ["report", "📄", "Report"]];
+  const TILES = [["audio", "🎧", "Audio overview"], ["video", "🎬", "Video overview"], ["explain", "🎞", "Animated explainer"], ["guide", "📘", "Study guide"], ["cards", "🃏", "Flashcards"], ["quiz", "❓", "Quiz"], ["exam", "🎯", "Practice exam"], ["paper", "📑", "Paper plan"], ["wiki", "🔗", "Linked notes"], ["mindmap", "🗺", "Mind map"], ["diagram", "🔀", "Diagram"], ["slides", "📽", "Slide deck"], ["infographic", "🖼", "Infographic"], ["table", "📊", "Data table"], ["report", "📄", "Report"]];
   const ICON = Object.fromEntries(TILES.map(([k, i]) => [k, i]));
-  const SAVES = { cards: [".csv", ".docx", ".pdf"], quiz: [".docx", ".pdf"], exam: [".docx", ".pdf"], wiki: ["notes", ".docx", ".pdf"], mindmap: [".png", ".docx"], diagram: [".png", ".docx", ".pdf"], slides: [".pptx", ".pdf"], video: ["video", ".pptx"], infographic: [".png", ".docx"], table: [".xlsx", ".csv", ".docx"], report: [".docx", ".pdf", ".md"] };
+  const SAVES = { cards: [".csv", ".docx", ".pdf"], quiz: [".docx", ".pdf"], exam: [".docx", ".pdf"], wiki: ["notes", ".docx", ".pdf"], mindmap: [".png", ".docx"], diagram: [".png", ".docx", ".pdf"], slides: [".pptx", ".pdf"], video: ["video", ".pptx"], explain: ["video", "tall", ".docx", ".pdf"], infographic: [".png", ".docx"], table: [".xlsx", ".csv", ".docx"], report: [".docx", ".pdf", ".md"] };
   const s = { course: "", items: [], reports: {}, formats: new Set(), topic: "", size: "1", report: false, job: null, note: "", item: null, speak: false, film: null };
-  api("/api/make").then((r) => { s.formats = new Set([...r.formats, ".png", "video", "notes"]); }, () => {});
+  api("/api/make").then((r) => { s.formats = new Set([...r.formats, ".png", "video", "tall", "notes"]); }, () => {});
   api("/api/voice").then((r) => { s.speak = !!r.speak; }, () => {});
 
   // ---------- the class page ----------
@@ -289,8 +290,8 @@
     if (done >= 0) { c.fillStyle = COLORS.gold; c.fillRect(0, H - 6, W * Math.min(1, done), 6); }
   }
 
-  // ---------- video: the slides with DAJ's voice ----------
-  const clock = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
+  // ---------- video: the slides with DAJ's voice, or the animated explainer ----------
+  const { clock } = window.dajExplainPlay;
   /** The spoken words of each slide as sounds ready to play. */
   async function speakSlides(d, ctx, onPart, stopped) {
     const words = [`${d.title}. ${d.subtitle || ""}`, ...d.slides.map((t) => t.notes || `${t.title}. ${t.bullets.join(". ")}`)];
@@ -298,7 +299,8 @@
     for (const [i, w] of words.entries()) {
       const { parts } = await api("/api/voice/read", { method: "POST", body: JSON.stringify({ text: w }) });
       const sounds = [];
-      for (const text of parts) {
+      // Starting the voice takes a few seconds, so it gets a whole slide at once.
+      for (const text of parts.reduce((list, x) => { if (list.length && list.at(-1).length + x.length < 1100) list.push(`${list.pop()} ${x}`); else list.push(x); return list; }, [])) {
         if (stopped()) throw new DOMException("Stopped", "AbortError");
         const r = await fetch("/api/voice/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
         if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "DAJ's voice stopped.");
@@ -309,69 +311,51 @@
     }
     return out;
   }
-  /** Film the slides and save the video with the class. It records in real time, so it takes as long as the video. */
-  async function film(item) {
+  /** The slides as a video: what to draw when, and the sounds. */
+  async function slideMovie(item, tell, stopped) {
+    const d = item.data;
+    const sounds = await speakSlides(d, new OfflineAudioContext(1, 1, 48000), (n, total) => tell(`Reading the script aloud (${n} of ${total})…`), stopped);
+    const plan = [];
+    let at = 0.4;
+    sounds.forEach((list, n) => { const start = at; at += 0.3; const play = list.map((buffer) => { const from = at; at += buffer.duration + 0.08; return { buffer, at: from }; }); at += 0.7; plan.push({ n, start, play }); });
+    const seconds = at;
+    const subtitle = courseLabel(item.course);
+    return { width: 1280, height: 720, fps: 15, seconds, sounds: plan.flatMap((p) => p.play), draw: (canvas, now) => drawSlide(canvas, d, plan.findLast((p) => p.start <= now)?.n || 0, { done: now / seconds, subtitle }) };
+  }
+  /** Make the video and save it with the class. */
+  async function film(item, shape = "wide") {
     if (s.film) return;
-    const type = ["video/mp4;codecs=avc1.42E01F,mp4a.40.2", "video/mp4;codecs=avc1,opus", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t));
-    let stopped = false;
+    const gone = new AbortController();
+    const stopped = () => gone.signal.aborted;
+    const here = (t) => { if (s.item?.id === item.id) viewerNote(t); };
     s.note = "";
-    s.film = { text: "Reading the script aloud…", stop: () => { stopped = true; } };
-    const tell = (t) => { if (s.film) { s.film.text = t; tick("film"); viewerNote(t); } };
-    tell(s.film.text);
-    const ctx = new AudioContext();
+    s.film = { id: item.id, text: "", stop: () => gone.abort() };
+    const tell = (t) => { if (s.film && s.film.text !== t) { s.film.text = t; tick("film"); here(t); } };
+    tell(item.kind === "explain" ? "Getting the video ready…" : "Reading the script aloud…");
+    draw();
     try {
-      await ctx.resume();
-      const d = item.data;
-      const sounds = await speakSlides(d, ctx, (n, total) => tell(`Reading the script aloud (${n} of ${total})…`), () => stopped);
-      const GAP = 0.7;
-      const plan = [];
-      let at = 0.4;
-      sounds.forEach((list, n) => { const start = at; at += 0.3; const play = list.map((b) => { const t = at; at += b.duration + 0.08; return [b, t]; }); at += GAP; plan.push({ n, start, play }); });
-      const total = at;
-      const out = ctx.createMediaStreamDestination();
-      const canvas = document.createElement("canvas");
-      drawSlide(canvas, d, 0, { done: 0, subtitle: courseLabel(item.course) });
-      const stream = canvas.captureStream(15);
-      stream.addTrack(out.stream.getAudioTracks()[0]);
-      const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 1500000, audioBitsPerSecond: 96000 });
-      const bits = [];
-      rec.ondataavailable = (e) => e.data.size && bits.push(e.data);
-      const ended = new Promise((ok) => { rec.onstop = ok; });
-      rec.start(1000);
-      const zero = ctx.currentTime;
-      for (const p of plan) for (const [b, t] of p.play) { const src = ctx.createBufferSource(); src.buffer = b; src.connect(out); src.start(zero + t); }
-      await new Promise((ok) => {
-        let last = -1;
-        const timer = setInterval(() => {
-          const now = ctx.currentTime - zero;
-          drawSlide(canvas, d, plan.findLast((p) => p.start <= now)?.n || 0, { done: now / total, subtitle: courseLabel(item.course) });
-          if (Math.floor(now) !== last) { last = Math.floor(now); tell(`Recording the video: ${clock(now)} of ${clock(total)}. You can keep using DAJ, just leave it open.`); }
-          if (now >= total || stopped) { clearInterval(timer); ok(); }
-        }, 66);
-      });
-      rec.stop();
-      await ended;
-      if (stopped) throw new DOMException("Stopped", "AbortError");
+      const job = item.kind === "explain" ? await window.dajExplainPlay.movie(item, shape, { speak: s.speak, tell, signal: gone.signal }) : await slideMovie(item, tell, stopped);
+      const made = await window.dajFilm.make({ ...job, stopped, onProgress: (part, live) => tell(live ? `Recording the video: ${clock(part * job.seconds)} of ${clock(job.seconds)}. You can keep using DAJ, just leave it open.` : `Making the video: ${Math.round(part * 100)}%`) });
       tell("Saving the video…");
-      const file = await saveRaw(item, new Blob(bits, { type }), type.startsWith("video/mp4") ? ".mp4" : ".webm", total);
+      const file = await saveRaw(item, made.blob, made.ext, made.seconds, shape === "tall" ? " (tall)" : "");
       s.film = null;
       viewerSaved(item.id, file);
     } catch (e) {
       s.film = null;
-      if (e.name !== "AbortError") { s.note = `The video couldn't be made: ${e.message}`; viewerNote(s.note); } else viewerNote("Stopped. The slides and script are still here.");
-    } finally { ctx.close().catch(() => {}); draw(); }
+      if (e.name !== "AbortError") { s.note = `The video couldn't be made: ${e.message}`; here(s.note); } else here(`Stopped. The ${item.kind === "explain" ? "explainer is" : "slides and script are"} still here.`);
+    } finally { draw(); }
   }
 
   // ---------- saving ----------
-  async function saveRaw(item, blob, ext, seconds = 0) {
-    const r = await fetch(`/api/make/raw?item=${item.id}`, { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-Seconds": String(seconds), "X-File-Name": encodeURIComponent(`${item.title}${ext}`) }, body: blob });
+  async function saveRaw(item, blob, ext, seconds = 0, more = "") {
+    const r = await fetch(`/api/make/raw?item=${item.id}`, { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-Seconds": String(seconds), "X-File-Name": encodeURIComponent(`${item.title}${more}${ext}`) }, body: blob });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || "It couldn't be saved.");
     return j;
   }
   async function saveItem(format) {
     const item = s.item;
-    if (format === "video") return film(item);
+    if (format === "video" || format === "tall") return film(item, format === "tall" ? "tall" : "wide");
     viewerNote("Saving…");
     try {
       const file = format === ".png" ? await saveRaw(item, await svgToPng({ mindmap: mindmapSvg, diagram: diagramSvg, infographic: infographicSvg }[item.kind](item.data)), ".png")
@@ -389,7 +373,7 @@
 
   // ---------- the viewer ----------
   let keys = null; // what the arrow keys and space do for the item on screen
-  let playing = null; // the spoken slideshow, while it runs
+  let playing = null; // stops the spoken slideshow or the explainer, while one is open
   const stopPlaying = () => { playing?.(); playing = null; };
   const ask = (text) => { $("studioDialog").close(); $("input").value = text; $("input").focus(); $("input").dispatchEvent(new Event("input", { bubbles: true })); };
   async function open(id) {
@@ -398,8 +382,8 @@
     try { item = await api(`/api/studio/${id}`); } catch (e) { s.note = e.message; return render(s.course); }
     s.item = item;
     $("studioTitle").textContent = item.title;
-    $("studioNote").textContent = s.film && item.kind === "video" ? s.film.text : "";
-    $("studioSaves").innerHTML = SAVES[item.kind].filter((f) => s.formats.has(f) && (f !== "video" || s.speak)).map((f) => `<button type="button" class="btn btn-outline sm" data-studio-save="${f}">${f === "video" ? "🎬 Make the video file" : f === "notes" ? "Save as linked files (Obsidian opens them too)" : `Save as ${f === ".png" ? "picture" : esc(window.dajMake.nameOf(f))}`}</button>`).join("");
+    $("studioNote").textContent = s.film?.id === item.id ? s.film.text : "";
+    $("studioSaves").innerHTML = SAVES[item.kind].filter((f) => s.formats.has(f) && (f !== "video" || s.speak || item.kind === "explain")).map((f) => `<button type="button" class="btn btn-outline sm" data-studio-save="${f}">${f === "video" ? (item.kind === "explain" ? "🎬 Save as video" : "🎬 Make the video file") : f === "tall" ? "📱 Save as tall video" : f === "notes" ? "Save as linked files (Obsidian opens them too)" : `Save as ${f === ".png" ? "picture" : esc(window.dajMake.nameOf(f))}`}</button>`).join("");
     $("studioSources").innerHTML = `Made from ${item.sources.map((f) => `<button type="button" class="lec-link" data-source="${esc(f.path)}" data-place="${esc(f.place)}">${esc(f.name)}</button>`).join(", ")}. The AI can be wrong, so check anything important against your files.`;
     drawSaved();
     keys = null;
@@ -549,6 +533,7 @@
     },
     slides: (box, d, item) => slideshow(box, d, item),
     video: (box, d, item) => slideshow(box, d, item),
+    explain: (box, d, item) => window.dajExplainPlay.player(box, d, item, { speak: s.speak, note: (t) => { if (s.film?.id !== item.id) viewerNote(t); }, ask, setKeys: (fn) => { keys = fn; }, setStop: (fn) => { playing = fn; } }),
   };
   /** Places for the linked notes: they push apart, and links pull them together. The same notes always land in the same places. */
   function wikiSpots(d, index) {

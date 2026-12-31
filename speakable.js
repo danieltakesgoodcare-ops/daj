@@ -35,8 +35,12 @@ const UNITS = {
   km: "kilometer", cm: "centimeter", mm: "millimeter", nm: "nanometer", m: "meter", kg: "kilogram", mg: "milligram", g: "gram", ms: "millisecond", s: "second",
   mL: "milliliter", ml: "milliliter", L: "liter", N: "newton", kN: "kilonewton", Pa: "pascal", kPa: "kilopascal", MPa: "megapascal", J: "joule", kJ: "kilojoule",
   W: "watt", kW: "kilowatt", V: "volt", Hz: "hertz", kHz: "kilohertz", mol: "mole", GB: "gigabyte", MB: "megabyte", KB: "kilobyte", ft: "foot", lb: "pound", lbs: "pound", min: "minute", hr: "hour", h: "hour",
+  // Electricity. Ω and μ are written as "ohm" and "u" by then.
+  ohm: "ohm", mohm: "milliohm", kohm: "kilohm", Mohm: "megohm", A: "amp", mA: "milliamp", uA: "microamp", nA: "nanoamp", mV: "millivolt", uV: "microvolt", kV: "kilovolt", mW: "milliwatt", uW: "microwatt", MW: "megawatt", GW: "gigawatt",
+  mF: "millifarad", uF: "microfarad", nF: "nanofarad", pF: "picofarad", mH: "millihenry", uH: "microhenry", MHz: "megahertz", GHz: "gigahertz", THz: "terahertz", us: "microsecond", ns: "nanosecond", ps: "picosecond", dB: "decibel", eV: "electronvolt",
+  Wh: "watt hour", kWh: "kilowatt hour", uC: "microcoulomb", nC: "nanocoulomb", mT: "millitesla", um: "micrometer", ug: "microgram", ng: "nanogram", uL: "microliter", GPa: "gigapascal", Nm: "newton meter", rad: "radian", atm: "atmosphere", TB: "terabyte",
 };
-const MANY = { foot: "feet", hertz: "hertz", kilohertz: "kilohertz" };
+const MANY = { foot: "feet", hertz: "hertz", kilohertz: "kilohertz", megahertz: "megahertz", gigahertz: "gigahertz", terahertz: "terahertz" };
 const SIGNS = {
   "×": "times", "·": "times", "÷": "divided by", "≈": "is about", "≤": "is at most", "≥": "is at least", "≠": "is not equal to", "±": "plus or minus", "→": "to", "⇒": "so", "⇌": "to and from",
   "√": "the square root of", "∞": "infinity", "∑": "the sum of", "∫": "the integral of", "∂": "partial", "∆": "delta", "µ": "micro", "°": "degrees", "&": "and", "%": "percent", "=": "equals", "+": "plus", "<": "is less than", ">": "is greater than", "@": "at", "#": "number", "^": "to the", "*": "times",
@@ -47,6 +51,7 @@ const SPELLED = ["US", "AM", "PM", "ID", "AI", "DNA", "RNA"]; // even though som
 const SHORT = [[/\be\.g\.,?/gi, "for example,"], [/\bi\.e\.,?/gi, "that is,"], [/\betc\./gi, "et cetera."], [/\bvs\.?(?=\s)/gi, "versus"], [/\bDr\.(?=\s)/g, "Doctor"], [/\bMr\.(?=\s)/g, "Mister"], [/\bMrs\.(?=\s)/g, "Missus"], [/\bMs\.(?=\s)/g, "Miz"], [/\bProf\.(?=\s)/g, "Professor"], [/\bFig\.(?=\s)/g, "Figure"], [/\bapprox\./gi, "approximately"], [/\bOK\b/g, "okay"]];
 
 function math(s) {
+  s = s.replace(/(\d)(?:\s|~|\\[,;:!\s])*\\(?:text|mathrm)\s*\{\s*A\s*\}/g, "$1 amps"); // a plain A in a formula is a letter
   for (let i = 0; i < 4; i++) s = s.replace(/\\d?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, " $1 over $2 ").replace(/\\sqrt\s*\{([^{}]*)\}/g, " the square root of $1 ").replace(/\\(?:text|mathrm|mathbf|vec|hat|bar|ce)\s*\{([^{}]*)\}/g, " $1 ");
   return s.replace(/\\(?:left|right|quad|qquad|displaystyle|[,;!:\s])/g, " ")
     .replace(/\\(?:times|cdot)\b/g, " × ").replace(/\\(?:approx|sim)\b/g, " ≈ ").replace(/\\leq?\b/g, " ≤ ").replace(/\\geq?\b/g, " ≥ ").replace(/\\neq?\b/g, " ≠ ").replace(/\\pm\b/g, " ± ").replace(/\\(?:long)?rightarrow\b|\\to\b/g, " → ").replace(/\\infty\b/g, " ∞ ").replace(/\\degree\b|\^\{?\\circ\}?/g, " ° ")
@@ -69,6 +74,7 @@ function speakable(markdown, known = () => false) {
   s = s.replace(/[‘’ʼ]/g, "'").replace(/[“”"]/g, "").replace(/…/g, ". ").replace(/\s*—\s*/g, ", ").replace(/[‑‐]/g, "-").replace(/−/g, "-").replace(/µ/g, "μ");
   for (const [from, to] of SHORT) s = s.replace(from, to);
   s = s.replace(/[⁰¹²³⁴-⁹⁻]+/g, (x) => `^${[...x].map((c) => (c === "⁻" ? "-" : "⁰¹²³⁴⁵⁶⁷⁸⁹".indexOf(c))).join("")} `).replace(/[₀-₉]/g, (c) => c.charCodeAt(0) - 0x2080)
+    .replace(/(\d)\s?([kMmμ]?)[Ω\u2126](?![A-Za-z'])/g, (_, d, k) => `${d} ${k === "μ" ? "micro" : k}ohm`).replace(/(\d)\s?μ(?=[AVWFHCLsmg](?![A-Za-z']))/g, "$1 u").replace(/(\d)\s?N\s?·\s?m(?![A-Za-z'])/g, "$1 Nm")
     .replace(/[α-ωΑ-Ω]/g, (c) => ` ${GREEK[c.toLowerCase().charCodeAt(0) - 0x3b1] || ""} `)
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
@@ -131,7 +137,12 @@ function split(text, size = 220) {
 }
 
 // ---------- pronunciation ----------
-const EXTRA = { daj: "dˈaʤ", a: "ɐ", to: "tə", miz: "mˈɪz" };
+const EXTRA = {
+  daj: "dˈaʤ", a: "ɐ", to: "tə", miz: "mˈɪz",
+  // units its list doesn't have
+  kilohm: "kˈɪlQm", milliohm: "mˈɪlɪQm", nanofarad: "nˈanQfˌaɹad", picofarad: "pˈiːkQfˌaɹad", millifarad: "mˈɪlɪfˌaɹad", millihenry: "mˈɪlɪhˌɛnɹi", microhenry: "mˈIkɹQhˌɛnɹi", microamp: "mˈIkɹQˌamp", nanoamp: "nˈanQˌamp", microwatt: "mˈIkɹQwˌɒt",
+  microcoulomb: "mˈIkɹQkˌuːlɒm", nanocoulomb: "nˈanQkˌuːlɒm", millitesla: "mˈɪlɪtˌɛslə", microliter: "mˈIkɹQlˌiːtə", kilonewton: "kˈɪlQnjˌuːtᵊn", kilopascal: "kˈɪlQpˌaskᵊl", megapascal: "mˈɛɡəpˌaskᵊl", gigapascal: "ɡˈɪɡəpˌaskᵊl",
+};
 let rules = null;
 const VIEWS = [[4, 4], [3, 4], [3, 3], [2, 3], [2, 2], [1, 2], [1, 1], [0, 1], [0, 0]]; // same as tools/make-pronounce.py, longest first
 function guess(word) {

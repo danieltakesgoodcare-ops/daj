@@ -19,6 +19,15 @@ test("numbers are spelled out, because the voice skips digits", () => {
   says("A force of 25 N moves it 3 m/s.", "a force of twenty five newtons moves it three meters per second.");
 });
 
+test("units of electricity are words too", () => {
+  says("With 10 kΩ and 100 nF it takes 1 ms.", "With ten kilohms and one hundred nanofarads it takes one millisecond.");
+  says("A 4.7 µF or 4.7 μF capacitor, 220 \u2126, 1 Ω and 2.2 MΩ.", "a four point seven microfarads or four point seven microfarads capacitor, two hundred twenty ohms, one ohm and two point two megohms.");
+  says("It draws 5 A, then 1 A, then 20 mA at 3.3 V.", "It draws five amps, then one amp, then twenty milliamps at three point three volts.");
+  says("The chip runs at 2.4 GHz and gains 3 dB.", "The chip runs at two point four gigahertz and gains three decibels.");
+  says("$I = 5\\,\\text{A}$ and a torque of 5 N·m at 3 rad/s.", "I equals five amps and a torque of five newton meters at three radians per second.");
+  says("Plan A has 5 a day, and Ω alone is a letter.", "Plan zqa has five a day, and omega alone is a letter.");
+});
+
 test("symbols, formulas and formatting turn into words", () => {
   says("$E = mc^2$", "zqe equals zqm zqc squared.");
   says("\\(\\frac{a}{b} \\times 10^{23}\\)", "zqa over zqb times ten to the twenty three.");

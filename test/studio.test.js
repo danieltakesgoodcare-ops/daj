@@ -74,7 +74,7 @@ test("a diagram drops dates the class files don't have", async () => {
 
 test("every tool that fills in a form asks for a valid one", () => {
   for (const [kind, k] of Object.entries(KINDS)) for (const n of [0, 1, 2]) {
-    for (const part of k.parts ? k.parts(n) : [{ ask: k.ask(n, {}), form: k.form?.(n) }]) {
+    for (const part of k.parts ? k.parts(n) : [{ ask: k.ask(n, {}), form: k.form?.(n, {}) }]) {
       assert.ok(part.ask.length > 50, kind);
       if (part.form) assert.equal(part.form.type, "object");
     }
