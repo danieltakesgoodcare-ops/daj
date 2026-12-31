@@ -583,7 +583,7 @@ function answerHtml(a, label, key, isComparison = false, cited = null) {
     <div class="answer-head"><span>${esc(label)} · <b>${esc(modelName(a.model))}</b></span><span>${stateLabel}${a.state === "done" && a.content ? `<button class="lec-link" data-copy="${key}" title="Copy this answer. It keeps its headings and lists when you paste into Word or Google Docs.">Copy</button>${window.dajMake?.headButton(a, key) || ""}` : ""}${window.voice?.button(a, key) || ""}</span></div>
     <div class="answer-body">${body}</div>${cited ? citedNote(cited) : ""}${window.dajMake?.html(a, key) || ""}${window.dajCircuits?.html(a, key) || ""}${audioHtml(a)}${a.auto ? `<p class="hint">${esc(a.auto)}</p>` : ""}</div>`;
 }
-/** Copy an answer as formatted text (for Word and Docs) and as plain text (for everything else). */
+/** Copy an answer as formatted text (for Word, where formulas become real equations, and for Docs) and as plain text (for everything else). */
 $("messages").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-copy]");
   if (!b) return;
@@ -591,7 +591,7 @@ $("messages").addEventListener("click", async (e) => {
   const m = state.current?.messages[Number(mi)];
   const a = ai === "c" ? m?.comparison : m?.answers?.[Number(ai)];
   if (!a?.content) return;
-  const ok = await copyText(a.content, `<div style="font-family:Calibri,Arial,sans-serif">${window.dajMarkdown.toHtml(a.content)}</div>`);
+  const ok = await copyText(a.content, window.dajMarkdown.toWord(a.content));
   b.textContent = ok ? "Copied ✓" : "Couldn't copy";
   setTimeout(() => { b.textContent = "Copy"; }, 1800);
 });

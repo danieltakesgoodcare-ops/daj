@@ -36,6 +36,8 @@ See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it use
 7. **Share a class with one link,** like a NotebookLM link: classmates read the files in DAJ and ask about them. [How it works, step by step](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/share-a-class.md). You can also send a study pack, or share your NotebookLM notebooks and Perplexity projects, instead of slides and other people's work.
 8. **Examples from older students:** put an upperclassman's notes in a folder, sort it by year and class, and add it in **Organize files** as a reference folder. Then add a project, such as "EE upper division examples", and pick that folder for its examples. Its chat reads every file in it, DAJ never changes them, and the files stay private.
 
+**Into your lab report:** copy an answer into Word, or save it as a Word file, and its formulas are real Word equations you can click and change.
+
 All of it runs on your computer for free. Online AI models are optional.
 
 ## Get DAJ (Windows)

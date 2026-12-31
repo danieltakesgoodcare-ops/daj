@@ -3,7 +3,9 @@
 "use strict";
 (function (root) {
   const SIGNS = { alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", varepsilon: "ε", zeta: "ζ", eta: "η", theta: "θ", kappa: "κ", lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", pi: "π", rho: "ρ", sigma: "σ", tau: "τ", phi: "φ", varphi: "φ", chi: "χ", psi: "ψ", omega: "ω", Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Sigma: "Σ", Phi: "Φ", Psi: "Ψ", Omega: "Ω", Pi: "Π",
-    times: "×", cdot: "·", div: "÷", pm: "±", mp: "∓", approx: "≈", neq: "≠", ne: "≠", leq: "≤", le: "≤", geq: "≥", ge: "≥", ll: "≪", gg: "≫", infty: "∞", int: "∫", iint: "∬", oint: "∮", sum: "Σ", prod: "∏", partial: "∂", nabla: "∇", rightarrow: "→", to: "→", Rightarrow: "⇒", implies: "⇒", leftarrow: "←", leftrightarrow: "↔", iff: "⇔", angle: "∠", circ: "°", degree: "°", parallel: "∥", perp: "⊥", propto: "∝", in: "∈", notin: "∉", forall: "∀", exists: "∃", cup: "∪", cap: "∩", subset: "⊂", ldots: "…", dots: "…", cdots: "⋯", oplus: "⊕", otimes: "⊗", land: "∧", lor: "∨", neg: "¬", therefore: "∴", because: "∵", quad: "  ", qquad: "    ", hbar: "ℏ", ell: "ℓ", prime: "′" };
+    times: "×", cdot: "·", div: "÷", pm: "±", mp: "∓", approx: "≈", neq: "≠", ne: "≠", leq: "≤", le: "≤", geq: "≥", ge: "≥", ll: "≪", gg: "≫", infty: "∞", int: "∫", iint: "∬", oint: "∮", sum: "Σ", prod: "∏", partial: "∂", nabla: "∇", rightarrow: "→", to: "→", Rightarrow: "⇒", implies: "⇒", leftarrow: "←", leftrightarrow: "↔", iff: "⇔", angle: "∠", circ: "°", degree: "°", parallel: "∥", perp: "⊥", propto: "∝", in: "∈", notin: "∉", forall: "∀", exists: "∃", cup: "∪", cap: "∩", subset: "⊂", ldots: "…", dots: "…", cdots: "⋯", oplus: "⊕", otimes: "⊗", land: "∧", lor: "∨", neg: "¬", therefore: "∴", because: "∵", quad: "  ", qquad: "    ", hbar: "ℏ", ell: "ℓ", prime: "′",
+    equiv: "≡", cong: "≅", sim: "∼", simeq: "≃", subseteq: "⊆", supset: "⊃", supseteq: "⊇", emptyset: "∅", varnothing: "∅", setminus: "∖", mapsto: "↦", gets: "←", longrightarrow: "→", Longrightarrow: "⇒", Leftrightarrow: "⇔", uparrow: "↑", downarrow: "↓", iiint: "∭", bullet: "•", ast: "*", star: "⋆", wedge: "∧", vee: "∨", bot: "⊥", top: "⊤",
+    langle: "⟨", rangle: "⟩", lfloor: "⌊", rfloor: "⌋", lceil: "⌈", rceil: "⌉", vert: "|", lvert: "|", rvert: "|", mid: "|", Vert: "‖", lVert: "‖", rVert: "‖", lbrace: "{", rbrace: "}", colon: ":", xrightarrow: "→", Xi: "Ξ", iota: "ι", upsilon: "υ", vartheta: "ϑ", varrho: "ϱ", varsigma: "ς", hline: "" };
   const UP = { 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹", "+": "⁺", "-": "⁻", "−": "⁻", "=": "⁼", "(": "⁽", ")": "⁾", n: "ⁿ", i: "ⁱ", "°": "°" };
   const DOWN = { 0: "₀", 1: "₁", 2: "₂", 3: "₃", 4: "₄", 5: "₅", 6: "₆", 7: "₇", 8: "₈", 9: "₉", "+": "₊", "-": "₋", "=": "₌", "(": "₍", ")": "₎" };
   const small = (text, map, sign) => ([...text].every((c) => map[c]) ? [...text].map((c) => map[c]).join("") : sign === "^" ? `^${/^\w+$/.test(text) ? text : `(${text})`}` : /^[\w,. ]+$/.test(text) ? `_${text.replace(/[ ,]+/g, "_")}` : `_(${text})`);
@@ -11,36 +13,44 @@
 
   /** One LaTeX formula as plain text: "\frac{V_{in}}{R_1}" reads as "V_in/R₁". */
   function formula(tex) {
-    let t = tex.replace(/\\\\(\[[^\]]*\])?/g, "\n").replace(/\\(left|right|big|Big|bigg|Bigg|displaystyle|limits|nolimits|,|;|:|!)(?![a-zA-Z])/g, "").replace(/\\begin\{\w+\*?\}(\{[^}]*\})?|\\end\{\w+\*?\}/g, "").replace(/(?<!\\)&/g, " ");
+    let t = tex.replace(/\\\\(\[[^\]]*\])?/g, "\n").replace(/\\\{/g, "\uE012").replace(/\\\}/g, "\uE013") // written brackets, not the ones that only group
+      .replace(/\\(?:left|right|middle)(?![a-zA-Z])\s*\.?|\\(?:[bB]igg?[lrm]?|displaystyle|textstyle|limits|nolimits|!)(?![a-zA-Z])/g, "").replace(/\\[,;:]/g, " ")
+      .replace(/\\(?:text)?color\s*\{[^{}]*\}/g, "").replace(/\\not\s*(=|\\in(?![a-zA-Z]))/g, (all, x) => (x === "=" ? "≠" : "∉")).replace(/\^\s*(?:\\circ|\{\s*\\circ\s*\})/g, "°").replace(/\\tag\*?\s*\{([^{}]*)\}/g, "  ($1)")
+      .replace(/\\(arcsin|arccos|arctan|sinh|cosh|tanh|sin|cos|tan|cot|sec|csc|log|ln|exp|det|max|min|lim)(?![a-zA-Z])(?=\s*[\\a-zA-Z0-9])/g, "$1 ").replace(/\\begin\{\w+\*?\}(\{[^}]*\})?|\\end\{\w+\*?\}/g, "").replace(/(?<!\\)&/g, " ");
     for (let i = 0; i < 8; i++) { // innermost braces first
       const before = t;
-      t = t.replace(/\\(?:text|mathrm|mathbf|mathit|textbf|textit|operatorname|mathcal|mathbb|boxed|vec|hat|bar|overline|underline|tilde|dot)\s*\{([^{}]*)\}/g, (all, x) => (/\\(overline|bar)/.test(all) ? `${x}̅` : x))
-        .replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (all, a, b) => `${wrap(a)}/${wrap(b)}`)
+      t = t.replace(/\\(?:text|textrm|mbox|mathrm|mathbf|mathit|mathsf|mathtt|mathfrak|mathscr|boldsymbol|bm|textbf|textit|operatorname\*?|mathcal|mathbb|boxed|cancel|underbrace|overbrace|overrightarrow|widehat|widetilde|vec|hat|bar|overline|underline|tilde|ddot|dot|ce|unit)\s*\{([^{}]*)\}/g, (all, x) => (/\\(overline|bar)/.test(all) ? `${x}̅` : x))
+        .replace(/\\(?:[dtc]|nice)?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (all, a, b) => `${wrap(a)}/${wrap(b)}`)
         .replace(/\\[dt]?binom\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "C($1, $2)")
-        .replace(/\\sqrt\s*\[([^\]]*)\]\s*\{([^{}]*)\}/g, (all, n, x) => `(${x})^(1/${n})`)
+        .replace(/\\sqrt\s*\[([^\]]*)\]\s*\{([^{}]*)\}/g, (all, n, x) => (n.trim() === "3" ? `∛${wrap(x)}` : `(${x})^(1/${n})`))
         .replace(/\\sqrt\s*\{([^{}]*)\}/g, (all, x) => `√${wrap(x)}`)
         .replace(/\^\s*\{([^{}]*)\}/g, (all, x) => small(x.replace(/\\circ/g, "°").trim(), UP, "^"))
         .replace(/_\s*\{([^{}]*)\}/g, (all, x) => small(x.trim(), DOWN, "_"));
       if (t === before) break;
     }
     return t.replace(/\\circ/g, "°").replace(/\\([a-zA-Z]+)/g, (all, n) => SIGNS[n] ?? n)
-      .replace(/\^([0-9n+-])/g, (all, c) => UP[c]).replace(/_([0-9])/g, (all, c) => DOWN[c]).replace(/[{}]/g, "").replace(/\\([%$#_& ])/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
+      .replace(/\^([0-9n+-])/g, (all, c) => UP[c]).replace(/_([0-9])/g, (all, c) => DOWN[c]).replace(/[{}]/g, "").replace(/\uE012/g, "{").replace(/\uE013/g, "}").replace(/\\([%$#_& ])/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
   }
   /** Between dollar signs: a formula such as x, f(x) or V_{in}, or just prices? */
   const NUMBER = /^[-+]?\d(?:[\d.,]*\d)?$/; // $0.707$ is a number, not a price
   const isMath = (t) => /[\\^_={}]|^[a-zA-Z]$/.test(t) || (/^[a-zA-Z(]/.test(t) && /[()+\-*/|<>!]/.test(t) && !/[a-zA-Z]{3}/.test(t));
+  // \[ … \], $$ … $$ and \( … \). None may hold another opening one: an AI that got stuck can write thousands that never close. "\\[2pt]" is a line break.
+  const DISPLAY = /(?<!\\)\\\[((?:(?!(?<!\\)\\\[)[\s\S])+?)\\\]|\$\$([\s\S]+?)\$\$/g;
+  const INLINE = /\\\(((?:(?!\\\().)+?)\\\)/g;
   /** Replace the LaTeX in a piece of text. Dollar signs used for money are left alone. */
-  const plainMath = (text) => text.replace(/\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$/g, (all, a, b) => formula(a ?? b)).replace(/\\\((.+?)\\\)/g, (all, a) => formula(a))
+  const plainMath = (text) => text.replace(DISPLAY, (all, a, b) => formula(a ?? b)).replace(INLINE, (all, a) => formula(a))
     .replace(/\$(?!\s)([^$\n]{1,300}?)(?<!\s)\$(?!\d)/g, (all, a) => (NUMBER.test(a) ? a : isMath(a) ? formula(a) : all))
     .replace(/\\(?:frac|sqrt|text|mathrm)\s*\{[^\n]*/g, (all) => formula(all));
 
   // Formulas kept as LaTeX, for a page that can typeset them (see mathHtml). Each one holds its place in the text as a private character pair.
   const HOLD = /\uE010(\d+)\uE011/;
   function keepMath(text, kept) {
-    const hold = (tex, all, display) => { kept.push({ tex: tex.trim(), all, display }); return `\uE010${kept.length - 1}\uE011`; };
+    // The starred kind has no numbers of its own, which would clash with the ones the AI wrote.
+    const hold = (tex, all, display) => { kept.push({ tex: tex.trim().replace(/\\(begin|end)\{(equation|align|gather|alignat)\}/g, "\\$1{$2*}"), all, display }); return `\uE010${kept.length - 1}\uE011`; };
     return text.replace(/[\uE010\uE011]/g, "")
-      .replace(/\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$/g, (all, a, b) => hold(a ?? b, all, true))
-      .replace(/\\\((.+?)\\\)/g, (all, a) => hold(a, all, false))
+      .replace(DISPLAY, (all, a, b) => hold(a ?? b, all, true))
+      .replace(/\\begin\{(equation|align|gather|alignat)(\*?)\}[\s\S]+?\\end\{\1\2\}/g, (all) => hold(all, all, true)) // some write these without dollar signs
+      .replace(INLINE, (all, a) => hold(a, all, false))
       .replace(/(?<!\\)\$(?!\s)([^$\n]{1,300}?)(?<!\s)\$(?!\d)/g, (all, a) => (NUMBER.test(a) ? a : isMath(a) || /^[a-zA-Z]\w?$/.test(a) ? hold(a, all, false) : all));
   }
 
@@ -110,7 +120,7 @@
         if (/^\s*>\s?/.test(l)) { flush(); out.push({ type: "quote", runs: inline(l.replace(/^\s*>\s?/, "")) }); continue; }
         const last = out.at(-1);
         // A line indented under a list item belongs to it.
-        if (!para.length && last?.type === "list" && /^\s{2,}/.test(l) && lines[n - 1]?.trim()) { last.items.at(-1).runs.push({ text: `\n${l.trim()}` }); continue; }
+        if (!para.length && last?.type === "list" && /^\s{2,}/.test(l) && lines[n - 1]?.trim()) { last.items.at(-1).runs.push(...inline(`\n${l.trim()}`)); continue; }
         if (last?.type === "list") last.closed = true;
         para.push(l.trim());
       }
@@ -123,17 +133,44 @@
   const plain = (runs) => runs.map((r) => r.text).join("");
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  let mathAs = "html"; // or "mathml", which phones draw by themselves, without KaTeX's fonts
-  const runHtml = (runs) => runs.map((r) => {
-    if (r.math && root.katex) { // typeset it; anything KaTeX can't read is shown as plain text instead
-      try { return root.katex.renderToString(r.math, { displayMode: !!r.display, throwOnError: true, trust: false, strict: "ignore", maxExpand: 200, output: mathAs }); } catch { /* below */ }
+  let mathAs = "html"; // or "mathml", which phones draw by themselves, without KaTeX's fonts, or "word" for pasting
+  let kit = null; // KaTeX, where there's no page to find it in
+  let wordFont = ""; // Word's tables don't take it over from what's around them, so every cell gets it
+  const runHtml = (runs) => runs.map((r, i) => {
+    const inWord = r.math && mathAs === "word" && root.dajEquations?.equation(r.math, { display: !!r.display && runs.length === 1, paste: true });
+    // Word makes a real equation of the first part. Every other program skips that and reads the second.
+    // The space is for a formula alone in a cell or a list: without it, Word would put it in the middle.
+    if (inWord) return `<!--[if gte msEquation 12]>${inWord}${r.display || runs.length > 1 ? "" : "&nbsp;"}<![endif]--><![if !msEquation]>${esc(r.text).replace(/\n/g, "<br>")}<![endif]>`;
+    if (r.math && mathAs !== "word" && (kit || root.katex)) { // typeset it; anything KaTeX can't read is shown as plain text instead
+      try { return (kit || root.katex).renderToString(r.math, { displayMode: !!r.display, throwOnError: true, trust: false, strict: "ignore", maxExpand: 200, output: mathAs }); } catch { /* below */ }
     }
-    let h = esc(r.text).replace(/\n/g, "<br>");
+    let text = r.text;
+    if (runs[i - 1]?.display) text = text.replace(/^[ \t]*\n/, ""); // a formula on a line of its own needs no line breaks around it
+    if (runs[i + 1]?.display) text = text.replace(/\n[ \t]*$/, "");
+    let h = r.display && runs.length > 1 ? `<br>${esc(text)}<br>` : esc(text);
+    h = h.replace(/\n/g, "<br>");
     if (r.code) h = `<code>${h}</code>`;
     if (r.italic) h = `<i>${h}</i>`;
     if (r.bold) h = `<b>${h}</b>`;
     return r.href ? `<a href="${esc(r.href)}" target="_blank" rel="noopener noreferrer">${h}</a>` : h;
   }).join("");
+  /** A paragraph's runs, cut where a formula has a line of its own: [[words…], [formula], [words…]]. */
+  function apart(runs) {
+    const out = [[]];
+    for (const r of runs) { if (r.display) out.push([r], []); else out.at(-1).push(r); }
+    for (let i = 1; i < out.length; i += 2) {
+      const before = out[i - 1], after = out[i + 1];
+      const stop = after[0] && !after[0].math && /^\s*([.,;])(?=\s|$)/.exec(after[0].text); // a full stop behind the formula goes with it
+      if (stop) out[i] = [{ ...out[i][0], math: `${out[i][0].math}${stop[1]}`, text: `${out[i][0].text}${stop[1]}` }];
+      if (after[0]) after[0] = { ...after[0], text: after[0].text.slice(stop ? stop[0].length : 0).trimStart() };
+      if (before.length) before[before.length - 1] = { ...before.at(-1), text: before.at(-1).text.trimEnd() };
+    }
+    const groups = out.map((g) => g.filter((r) => r.text)).filter((g) => g.length);
+    return groups.length ? groups : [[]];
+  }
+  /** Runs as one paragraph. For Word, a formula on its own line gets a paragraph of its own, in the middle. */
+  const paraHtml = (runs, bare = false) => (mathAs !== "word" ? (bare ? runHtml(runs) : `<p>${runHtml(runs)}</p>`)
+    : apart(runs).map((g, i) => (g[0]?.display ? `<p align="center">${runHtml(g)}</p>` : bare && !i ? runHtml(g) : `<p>${runHtml(g)}</p>`)).join(""));
   function listHtml(items) {
     let html = "";
     const open = [];
@@ -141,22 +178,25 @@
       while (open.length > i.level + 1 || (open.length === i.level + 1 && open.at(-1) !== (i.ordered ? "ol" : "ul"))) html += `</li></${open.pop()}>`;
       if (open.length === i.level + 1) html += "</li>";
       while (open.length < i.level + 1) { const t = i.ordered ? "ol" : "ul"; html += `<${t}${i.ordered && i.n > 1 ? ` start="${i.n}"` : ""}>`; open.push(t); }
-      html += `<li>${runHtml(i.runs)}`;
+      html += `<li>${paraHtml(i.runs, true)}`;
     }
     while (open.length) html += `</li></${open.pop()}>`;
     return html;
   }
   /** Safe HTML: every bit of text is escaped. */
   const blocksHtml = (blocks) => blocks.map((b) => {
-    if (b.type === "heading") { const h = Math.min(6, b.level + 1); return `<h${h}>${runHtml(b.runs)}</h${h}>`; }
+    if (b.type === "heading") { const h = Math.min(6, mathAs === "word" ? b.level : b.level + 1); return `<h${h}>${runHtml(b.runs)}</h${h}>`; }
     if (b.type === "list") return listHtml(b.items);
     if (b.type === "code") return `<pre><code>${esc(b.text)}</code></pre>`;
     if (b.type === "quote") return `<blockquote>${runHtml(b.runs)}</blockquote>`;
     if (b.type === "rule") return "<hr>";
+    if (b.type === "table" && mathAs === "word") return `<table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse">${b.rows.map((r, i) => `<tr>${r.map((c) => (i ? `<td><p style="margin:0;${wordFont}">${runHtml(c)}</p></td>` : `<th align="left"><p style="margin:0;${wordFont}">${runHtml(c)}</p></th>`)).join("")}</tr>`).join("")}</table><p></p>`;
     if (b.type === "table") return `<div class="table-wrap"><table><thead><tr>${b.rows[0].map((c) => `<th>${runHtml(c)}</th>`).join("")}</tr></thead><tbody>${b.rows.slice(1).map((r) => `<tr>${r.map((c) => `<td>${runHtml(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
-    return `<p>${runHtml(b.runs)}</p>`;
+    return paraHtml(b.runs);
   }).join("");
-  const toHtml = (text, options) => { mathAs = options?.mathml ? "mathml" : "html"; try { return blocksHtml(parse(text, options)); } finally { mathAs = "html"; } };
+  const toHtml = (text, options) => { mathAs = options?.mathml ? "mathml" : "html"; kit = options?.katex || null; try { return blocksHtml(parse(text, options)); } finally { mathAs = "html"; kit = null; } };
+  /** For the clipboard: Word gets headings, lists, tables and real equations. Other programs get the equations as text. */
+  const toWord = (text, style = "font-family:Calibri,Arial,sans-serif") => { mathAs = "word"; wordFont = style; try { return `<div style="${style}">${blocksHtml(parse(text, { math: true }))}</div>`; } finally { mathAs = "html"; } };
 
   // What a code block's name says about the file it belongs in.
   const LANGS = {
@@ -171,7 +211,7 @@
     return [...codes, ".docx", ".pptx", ...(blocks.some((b) => b.type === "table") ? [".xlsx", ".csv"] : []), ".pdf", ".md"];
   }
 
-  const api = { parse, plain, plainMath, toHtml, blocksHtml, inline, LANGS, fitsFor };
+  const api = { parse, plain, plainMath, toHtml, toWord, apart, blocksHtml, inline, LANGS, fitsFor };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.dajMarkdown = api;
 })(typeof window !== "undefined" ? window : this);

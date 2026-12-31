@@ -1,7 +1,10 @@
 // Turns an answer (Markdown) into a real file: Word, PowerPoint, Excel, CSV, MATLAB, a circuit file, or other code.
 // Everything is made here on this computer. No Office or extra packages needed. PDF is printed by the app's window (main.js).
 "use strict";
-const { parse, plain, toHtml, LANGS } = require("./public/markdown");
+const path = require("path");
+const { pathToFileURL } = require("url");
+const { parse, plain, toHtml, apart, LANGS } = require("./public/markdown");
+const { equation, katex } = require("./public/equations");
 const { writeZip } = require("./zip");
 
 const bad = (message) => Object.assign(new Error(message), { status: 400 });
@@ -16,15 +19,15 @@ const ROOT_RELS = (main) => rels([["rId1", "officeDocument", main], ["rId2", `${
 const CORE_TYPE = ["/docProps/core.xml", "package.core-properties"];
 
 /** The title to use, and the blocks without a first heading that only repeats it. */
-function titled(text, title) {
-  const blocks = parse(text);
+function titled(text, title, options) {
+  const blocks = parse(text, options);
   const first = blocks.find((b) => b.type !== "rule");
   if (first?.type === "heading" && first.level === 1) return { title: plain(first.runs) || title, blocks: blocks.slice(blocks.indexOf(first) + 1) };
   return { title, blocks };
 }
 
 // ---------- Word ----------
-const W_NS = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="${REL}"`;
+const W_NS = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="${REL}" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"`;
 function wordStyles() {
   const style = (id, label, ppr, rpr, { based = "Normal", type = "paragraph", next = "" } = {}) => `<w:style w:type="${type}" w:styleId="${id}"><w:name w:val="${label}"/>${based ? `<w:basedOn w:val="${based}"/>` : ""}${next ? `<w:next w:val="${next}"/>` : ""}<w:qFormat/>${ppr ? `<w:pPr>${ppr}</w:pPr>` : ""}${rpr ? `<w:rPr>${rpr}</w:rPr>` : ""}</w:style>`;
   const heading = (n, size, before) => style(`Heading${n}`, `heading ${n}`, `<w:keepNext/><w:keepLines/><w:spacing w:before="${before}" w:after="80"/><w:outlineLvl w:val="${n - 1}"/>`, `<w:b/><w:color w:val="1F5F5B"/><w:sz w:val="${size}"/>`, { next: "Normal" });
@@ -42,9 +45,11 @@ function wordStyles() {
     + `<w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/><w:basedOn w:val="TableNormal"/><w:tblPr><w:tblBorders>${["top", "left", "bottom", "right", "insideH", "insideV"].map((s) => `<w:${s} w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/>`).join("")}</w:tblBorders></w:tblPr></w:style></w:styles>`;
 }
 function word(text, name) {
-  const { title, blocks } = titled(text, name);
+  const { title, blocks } = titled(text, name, { math: true });
   const links = [];
-  const run = (r) => {
+  const run = (r, i, all) => {
+    const eq = r.math && equation(r.math, { display: !!r.display && all.length === 1 }); // a real equation, unless KaTeX can't read it
+    if (eq) return r.display || all.length > 1 ? eq : `${eq}<w:r><w:t xml:space="preserve"> </w:t></w:r>`; // alone in a cell or a list, Word would put it in the middle
     const props = `${r.code ? '<w:rStyle w:val="CodeText"/>' : r.href ? '<w:rStyle w:val="Hyperlink"/>' : ""}${r.bold ? "<w:b/>" : ""}${r.italic ? "<w:i/>" : ""}`;
     const body = `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ""}${r.text.split("\n").map((l) => `<w:t xml:space="preserve">${x(l)}</w:t>`).join("<w:br/>")}</w:r>`;
     if (!r.href) return body;
@@ -56,7 +61,7 @@ function word(text, name) {
   const table = (rows) => {
     const n = rows[0].length;
     const wide = Math.floor(9360 / n);
-    const cell = (runs, head) => `<w:tc><w:tcPr><w:tcW w:w="${wide}" w:type="dxa"/>${head ? '<w:shd w:val="clear" w:color="auto" w:fill="E3EFED"/>' : ""}</w:tcPr><w:p><w:pPr><w:spacing w:before="40" w:after="40"/></w:pPr>${runs.map((r) => run(head ? { ...r, bold: true } : r)).join("")}</w:p></w:tc>`;
+    const cell = (runs, head) => `<w:tc><w:tcPr><w:tcW w:w="${wide}" w:type="dxa"/>${head ? '<w:shd w:val="clear" w:color="auto" w:fill="E3EFED"/>' : ""}</w:tcPr><w:p><w:pPr><w:spacing w:before="40" w:after="40"/></w:pPr>${runs.map((r, i, all) => run(head ? { ...r, bold: true } : r, i, all)).join("")}</w:p></w:tc>`;
     return `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="${wide * n}" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${wide}"/>`.repeat(n)}</w:tblGrid>${rows.map((r, i) => `<w:tr><w:trPr><w:cantSplit/>${i ? "" : "<w:tblHeader/>"}</w:trPr>${r.map((c) => cell(c, i === 0)).join("")}</w:tr>`).join("")}</w:tbl><w:p/>`;
   };
   const body = blocks.map((b) => {
@@ -68,9 +73,10 @@ function word(text, name) {
     if (b.type === "list") {
       const numbered = b.items.find((i) => i.ordered);
       if (numbered) starts.push(numbered.n || 1);
-      return b.items.map((i) => p(i.runs, "ListParagraph", `<w:numPr><w:ilvl w:val="${i.level}"/><w:numId w:val="${i.ordered ? starts.length + 1 : 1}"/></w:numPr>`)).join("");
+      return b.items.flatMap((i) => apart(i.runs).map((g, n) => p(g, "ListParagraph", n ? `<w:ind w:left="${720 + i.level * 360}"/>` // a formula on its own line stays under its point
+        : `<w:numPr><w:ilvl w:val="${i.level}"/><w:numId w:val="${i.ordered ? starts.length + 1 : 1}"/></w:numPr>`))).join("");
     }
-    return p(b.runs);
+    return apart(b.runs).map((g) => p(g)).join("");
   }).join("");
   const levels = (fmt, txt) => Array.from({ length: 9 }, (_, i) => `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${fmt(i)}"/><w:lvlText w:val="${txt(i)}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${720 + i * 360}" w:hanging="360"/></w:pPr></w:lvl>`).join("");
   const numbering = `${XML}<w:numbering ${W_NS}><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/>${levels(() => "bullet", (i) => ["•", "◦", "▪"][i % 3])}</w:abstractNum><w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="multilevel"/>${levels((i) => ["decimal", "lowerLetter", "lowerRoman"][i % 3], (i) => `%${i + 1}.`)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>${starts.map((s, i) => `<w:num w:numId="${i + 2}"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="${s}"/></w:lvlOverride></w:num>`).join("")}</w:numbering>`;
@@ -371,7 +377,7 @@ function code(text, ext) {
 /** The page DAJ prints to make a PDF. */
 function printable(text, name) {
   const { title } = titled(text, name);
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${x(title)}</title><style>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${x(title)}</title><link rel="stylesheet" href="${pathToFileURL(path.join(__dirname, "vendor", "katex", "katex.min.css"))}"><style>
 body { font: 11pt/1.5 Calibri, "Segoe UI", Arial, sans-serif; color: #1f2328; margin: 0; }
 h1, h2, h3, h4, h5, h6 { color: #1f5f5b; line-height: 1.25; margin: 1.1em 0 .4em; break-after: avoid; }
 h1, body.own > h2:first-child { font-size: 22pt; color: #1f2328; margin-top: 0; } h2 { font-size: 16pt; } h3 { font-size: 14pt; } h4, h5, h6 { font-size: 11.5pt; }
@@ -379,7 +385,8 @@ p { margin: 0 0 .7em; } li { margin: .15em 0; } table { border-collapse: collaps
 th, td { border: 1px solid #bfbfbf; padding: 4px 8px; text-align: left; vertical-align: top; } th { background: #e3efed; } tr { break-inside: avoid; }
 pre { background: #f4f4f2; padding: 8px 10px; white-space: pre-wrap; font-size: 9.5pt; } code { font-family: Consolas, monospace; font-size: .93em; }
 blockquote { border-left: 3px solid #bfbfbf; margin: 0 0 .7em; padding-left: 12px; color: #595959; } hr { border: 0; border-top: 1px solid #bfbfbf; }
-</style></head>${/^\s*#\s/.test(text) ? '<body class="own">' : `<body><h1>${x(title)}</h1>`}${toHtml(text)}</body></html>`;
+.katex { font-size: 1.1em; } .katex-display { margin: .5em 0 .8em; break-inside: avoid; } .katex-display > .katex { white-space: normal; }
+</style></head>${/^\s*#\s/.test(text) ? '<body class="own">' : `<body><h1>${x(title)}</h1>`}${toHtml(text, { math: true, katex })}</body></html>`;
 }
 
 const FORMATS = new Set([".docx", ".pptx", ".xlsx", ".csv", ".pdf", ".md", ".txt", ...Object.keys(LANGS)]);

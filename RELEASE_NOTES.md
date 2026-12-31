@@ -9,6 +9,11 @@
 - **Keep it:** save it as a video, Word or PDF. If a scene loses you, press **Ask about this**.
 - What it can't do: draw anything outside its 17 pictures. And the words come from an AI, so check anything important against your files.
 
+**Real equations in Word**
+- Press **Copy** on an answer and paste it into Word: every formula arrives as a real Word equation you can click and change, with its number at the right edge if it has one. Tables come with lines, and headings are Word headings.
+- **Save as Word** does the same, and a PDF shows the formulas typeset. Before, both had them as plain text, like "1/(2πRC)". Google Docs, PowerPoint and anything else still get readable text.
+- **Fixed:** in a chat, a formula under a numbered step showed up as "0" or "1" instead of the formula.
+
 **Also new**
 - **Videos save faster:** DAJ no longer has to play a video to save it (an older browser still does). A 75-second lesson took 44 seconds on our laptop.
 - **Units read aloud the right way:** 10 kΩ is "ten kilohms", 0.1 µF is "zero point one microfarads".
