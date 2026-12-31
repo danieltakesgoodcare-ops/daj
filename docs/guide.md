@@ -191,7 +191,7 @@ Each class page has a **Due dates** list, so you can see what's coming up. Click
 
 **Privacy:** DAJ never sees or keeps your school password. You type it only into Halo's own sign-in page. Afterward, Halo's sign-in is remembered in DAJ's window data on this computer, the way a web browser remembers it, kept apart from DAJ's own page. To make DAJ forget it, click **Remove** next to Halo under **Added so far**. Your Canvas link works without signing in, so treat it like a password: don't share it. DAJ keeps it and your dates only on this computer, in `data/calendars.json`. To get a new Canvas link, use **Reset** in Canvas's Calendar Feed window, and the old link stops working.
 
-**Files you attach in a class chat** are also copied into that class's folder, named and sorted like organized files, unless the same file is already there. **Copy** on any answer copies it with its headings, lists and tables, ready to paste. In Word, every formula becomes a real equation. Google Docs and other programs get the formulas as text.
+**Files you attach in a class chat** are also copied into that class's folder, named and sorted like organized files, unless the same file is already there. **Copy** on any answer copies it with its headings, lists and tables, ready to paste. In Word, every formula becomes a real equation. Programs that don't know Word's equations, such as most web editors, get the formulas as readable text.
 
 **Review a draft from chat:** attach your draft (and the instructions or rubric, if you have them) and press **✎ Review draft**. DAJ fills in Review a draft with them and the chat, so you can check them and start.
 

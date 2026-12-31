@@ -11,8 +11,8 @@
 
 **Real equations in Word**
 - Press **Copy** on an answer and paste it into Word: every formula arrives as a real Word equation you can click and change, with its number at the right edge if it has one. Tables come with lines, and headings are Word headings.
-- **Save as Word** does the same, and a PDF shows the formulas typeset. Before, both had them as plain text, like "1/(2πRC)". Google Docs, PowerPoint and anything else still get readable text.
-- **Fixed:** in a chat, a formula under a numbered step showed up as "0" or "1" instead of the formula.
+- **Save as Word** does the same, and a PDF shows the formulas typeset. Before, both had them as plain text, like "1/(2πRC)". Programs that don't know Word's equations, such as most web editors, get readable text.
+- **Fixed:** in a chat, a formula under a numbered step showed up as "0" or "1" instead of the formula. And in flashcards, quizzes and exams, 0.1 µF could read as "0.1 muF", and one over 2R as "1/2R" instead of "1/(2R)".
 
 **Also new**
 - **Videos save faster:** DAJ no longer has to play a video to save it (an older browser still does). A 75-second lesson took 44 seconds on our laptop.

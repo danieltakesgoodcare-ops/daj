@@ -134,3 +134,9 @@ test("formulas read well as plain text, for PowerPoint, flashcards and the voice
   for (const [tex, text] of [["\\mathcal{L}\\{f(t)\\}", "L{f(t)}"], ["90^\\circ", "90°"], ["5\\,\\text{k}\\Omega", "5 kΩ"], ["\\left\\{ a \\right\\}", "{ a }"], ["\\cos\\omega t", "cos ω t"], ["\\cos(\\omega t)", "cos(ω t)"], ["\\boldsymbol{\\beta}", "β"], ["x \\not= y", "x ≠ y"], ["\\left.y\\right|_0", "y|₀"],
     ["\\sqrt[3]{8}", "∛8"], ["\\langle a \\rangle", "⟨ a ⟩"], ["x = 1 \\tag{2}", "x = 1 (2)"], ["\\textcolor{red}{x}", "x"], ["\\ce{H2O}", "H2O"], ["a \\equiv b", "a ≡ b"], ["\\int_0^T v\\,dt", "∫₀^T v dt"]]) assert.equal(read(tex), text, tex);
 });
+test("units, fractions and roots mean the same as plain text", () => {
+  const read = (tex) => markdown.plainMath(`\\(${tex}\\)`);
+  for (const [tex, text] of [["0.1\\,\\mu\\text{F}", "0.1 μF"], ["0.1 \\mu F", "0.1 μF"], ["10~\\mu\\text{s}", "10 μs"], ["\\mu F_N", "μ F_N"], ["\\Delta\\text{T}", "ΔT"], ["\\Omega\\cdot\\text{m}", "Ω·m"],
+    ["\\frac{1}{2R}", "1/(2R)"], ["\\frac{1}{2\\pi}", "1/(2π)"], ["\\frac{1}{RC}", "1/(RC)"], ["\\frac{V_{in}}{R_1}", "V_in/R₁"], ["\\frac{\\Delta V}{\\Delta t}", "ΔV/Δt"], ["\\frac{\\partial f}{\\partial x}", "∂f/∂x"], ["\\frac{d^2y}{dx^2}", "d²y/dx²"],
+    ["9.81\\,\\frac{\\text{m}}{\\text{s}^2}", "9.81 m/s²"], ["\\frac{\\text{J}}{\\text{kg}\\cdot\\text{K}}", "J/(kg·K)"], ["\\sqrt{LC}", "√(LC)"], ["\\sqrt{2}", "√2"], ["\\frac{1}{2\\pi\\sqrt{LC}}", "1/(2π√(LC))"], ["f^{\\prime}(x)", "f′(x)"], ["\\lbrace a \\rbrace", "{ a }"]]) assert.equal(read(tex), text, tex);
+});

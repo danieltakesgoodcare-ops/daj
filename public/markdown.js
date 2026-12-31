@@ -6,30 +6,37 @@
     times: "×", cdot: "·", div: "÷", pm: "±", mp: "∓", approx: "≈", neq: "≠", ne: "≠", leq: "≤", le: "≤", geq: "≥", ge: "≥", ll: "≪", gg: "≫", infty: "∞", int: "∫", iint: "∬", oint: "∮", sum: "Σ", prod: "∏", partial: "∂", nabla: "∇", rightarrow: "→", to: "→", Rightarrow: "⇒", implies: "⇒", leftarrow: "←", leftrightarrow: "↔", iff: "⇔", angle: "∠", circ: "°", degree: "°", parallel: "∥", perp: "⊥", propto: "∝", in: "∈", notin: "∉", forall: "∀", exists: "∃", cup: "∪", cap: "∩", subset: "⊂", ldots: "…", dots: "…", cdots: "⋯", oplus: "⊕", otimes: "⊗", land: "∧", lor: "∨", neg: "¬", therefore: "∴", because: "∵", quad: "  ", qquad: "    ", hbar: "ℏ", ell: "ℓ", prime: "′",
     equiv: "≡", cong: "≅", sim: "∼", simeq: "≃", subseteq: "⊆", supset: "⊃", supseteq: "⊇", emptyset: "∅", varnothing: "∅", setminus: "∖", mapsto: "↦", gets: "←", longrightarrow: "→", Longrightarrow: "⇒", Leftrightarrow: "⇔", uparrow: "↑", downarrow: "↓", iiint: "∭", bullet: "•", ast: "*", star: "⋆", wedge: "∧", vee: "∨", bot: "⊥", top: "⊤",
     langle: "⟨", rangle: "⟩", lfloor: "⌊", rfloor: "⌋", lceil: "⌈", rceil: "⌉", vert: "|", lvert: "|", rvert: "|", mid: "|", Vert: "‖", lVert: "‖", rVert: "‖", lbrace: "{", rbrace: "}", colon: ":", xrightarrow: "→", Xi: "Ξ", iota: "ι", upsilon: "υ", vartheta: "ϑ", varrho: "ϱ", varsigma: "ς", hline: "" };
-  const UP = { 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹", "+": "⁺", "-": "⁻", "−": "⁻", "=": "⁼", "(": "⁽", ")": "⁾", n: "ⁿ", i: "ⁱ", "°": "°" };
+  const UP = { 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹", "+": "⁺", "-": "⁻", "−": "⁻", "=": "⁼", "(": "⁽", ")": "⁾", n: "ⁿ", i: "ⁱ", "°": "°", "′": "′" };
   const DOWN = { 0: "₀", 1: "₁", 2: "₂", 3: "₃", 4: "₄", 5: "₅", 6: "₆", 7: "₇", 8: "₈", 9: "₉", "+": "₊", "-": "₋", "=": "₌", "(": "₍", ")": "₎" };
   const small = (text, map, sign) => ([...text].every((c) => map[c]) ? [...text].map((c) => map[c]).join("") : sign === "^" ? `^${/^\w+$/.test(text) ? text : `(${text})`}` : /^[\w,. ]+$/.test(text) ? `_${text.replace(/[ ,]+/g, "_")}` : `_(${text})`);
-  const wrap = (s) => (/^[\w.πμωΩαβγδθλσφ₀-₉⁰-⁹²³]+$/.test(s.trim()) ? s.trim() : `(${s.trim()})`);
+  const ROOT = "[√∛](?:\\([^()]*\\)|[\\d.]+|[A-Za-z\u0370-\u03FFℏℓ](?:_\\w+|[₀-₉]+)?)";
+  const WHOLE = new RegExp(`^(?:[\\w.\u0370-\u03FF∂∇ℏℓ₀-₉⁰-⁹²³ⁿ′]+|${ROOT})$`);
+  const wrap = (s) => (WHOLE.test(s.trim()) ? s.trim() : `(${s.trim()})`);
+  // Below a fraction line or under a root, two things next to each other need brackets: 1/(2R), not 1/2R. One number, letter, word or unit doesn't.
+  const ONE = new RegExp(`^(?:\\d[\\d.]*|[d∂Δ]?[A-Za-z\u0370-\u03FFℏℓ](?:_\\w+|[₀-₉]+)?[⁰-⁹²³ⁿ′]*|[a-z]{3,}|(?:[kmcnμp]?(?:m|g|s|Hz|V|A|W|F|H|J|N|Pa|Ω)|[MG](?:Hz|V|W|J|Pa|Ω))[²³]?|${ROOT})$`);
+  const under = (s) => (ONE.test(s.trim()) ? s.trim() : `(${s.trim()})`);
 
   /** One LaTeX formula as plain text: "\frac{V_{in}}{R_1}" reads as "V_in/R₁". */
   function formula(tex) {
     let t = tex.replace(/\\\\(\[[^\]]*\])?/g, "\n").replace(/\\\{/g, "\uE012").replace(/\\\}/g, "\uE013") // written brackets, not the ones that only group
       .replace(/\\(?:left|right|middle)(?![a-zA-Z])\s*\.?|\\(?:[bB]igg?[lrm]?|displaystyle|textstyle|limits|nolimits|!)(?![a-zA-Z])/g, "").replace(/\\[,;:]/g, " ")
       .replace(/\\(?:text)?color\s*\{[^{}]*\}/g, "").replace(/\\not\s*(=|\\in(?![a-zA-Z]))/g, (all, x) => (x === "=" ? "≠" : "∉")).replace(/\^\s*(?:\\circ|\{\s*\\circ\s*\})/g, "°").replace(/\\tag\*?\s*\{([^{}]*)\}/g, "  ($1)")
-      .replace(/\\(arcsin|arccos|arctan|sinh|cosh|tanh|sin|cos|tan|cot|sec|csc|log|ln|exp|det|max|min|lim)(?![a-zA-Z])(?=\s*[\\a-zA-Z0-9])/g, "$1 ").replace(/\\begin\{\w+\*?\}(\{[^}]*\})?|\\end\{\w+\*?\}/g, "").replace(/(?<!\\)&/g, " ");
+      .replace(/\\(arcsin|arccos|arctan|sinh|cosh|tanh|sin|cos|tan|cot|sec|csc|log|ln|exp|det|max|min|lim)(?![a-zA-Z])(?=\s*[\\a-zA-Z0-9])/g, "$1 ").replace(/\\begin\{\w+\*?\}(\{[^}]*\})?|\\end\{\w+\*?\}/g, "").replace(/(?<!\\)[&~]/g, " ")
+      .replace(/\\([lr]brace)(?![a-zA-Z])/g, (all, n) => (n === "lbrace" ? "\uE012" : "\uE013")).replace(/\\([a-zA-Z]+)/g, (all, n) => SIGNS[n] ?? all) // before the braces open: \mu\text{F} is μF, not \muF
+      .replace(/\^([0-9n+-])/g, (all, c) => UP[c]).replace(/_([0-9])/g, (all, c) => DOWN[c]).replace(/(\d)\s*μ\s+(?=[FHAVWCJTsmgf](?![a-zA-Z_{]))/g, "$1 μ");
     for (let i = 0; i < 8; i++) { // innermost braces first
       const before = t;
       t = t.replace(/\\(?:text|textrm|mbox|mathrm|mathbf|mathit|mathsf|mathtt|mathfrak|mathscr|boldsymbol|bm|textbf|textit|operatorname\*?|mathcal|mathbb|boxed|cancel|underbrace|overbrace|overrightarrow|widehat|widetilde|vec|hat|bar|overline|underline|tilde|ddot|dot|ce|unit)\s*\{([^{}]*)\}/g, (all, x) => (/\\(overline|bar)/.test(all) ? `${x}̅` : x))
-        .replace(/\\(?:[dtc]|nice)?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (all, a, b) => `${wrap(a)}/${wrap(b)}`)
+        .replace(/([∂∇Δ])\s+(?=[a-zA-Z\u0370-\u03FF])/g, "$1")
+        .replace(/\\(?:[dtc]|nice)?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (all, a, b) => `${wrap(a)}/${under(b)}`)
         .replace(/\\[dt]?binom\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "C($1, $2)")
-        .replace(/\\sqrt\s*\[([^\]]*)\]\s*\{([^{}]*)\}/g, (all, n, x) => (n.trim() === "3" ? `∛${wrap(x)}` : `(${x})^(1/${n})`))
-        .replace(/\\sqrt\s*\{([^{}]*)\}/g, (all, x) => `√${wrap(x)}`)
+        .replace(/\\sqrt\s*\[([^\]]*)\]\s*\{([^{}]*)\}/g, (all, n, x) => (n.trim() === "3" ? `∛${under(x)}` : `(${x})^(1/${n})`))
+        .replace(/\\sqrt\s*\{([^{}]*)\}/g, (all, x) => `√${under(x)}`)
         .replace(/\^\s*\{([^{}]*)\}/g, (all, x) => small(x.replace(/\\circ/g, "°").trim(), UP, "^"))
         .replace(/_\s*\{([^{}]*)\}/g, (all, x) => small(x.trim(), DOWN, "_"));
       if (t === before) break;
     }
-    return t.replace(/\\circ/g, "°").replace(/\\([a-zA-Z]+)/g, (all, n) => SIGNS[n] ?? n)
-      .replace(/\^([0-9n+-])/g, (all, c) => UP[c]).replace(/_([0-9])/g, (all, c) => DOWN[c]).replace(/[{}]/g, "").replace(/\uE012/g, "{").replace(/\uE013/g, "}").replace(/\\([%$#_& ])/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
+    return t.replace(/\\circ/g, "°").replace(/\\([a-zA-Z]+)/g, (all, n) => SIGNS[n] ?? n).replace(/[{}]/g, "").replace(/\uE012/g, "{").replace(/\uE013/g, "}").replace(/\\([%$#_& ])/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
   }
   /** Between dollar signs: a formula such as x, f(x) or V_{in}, or just prices? */
   const NUMBER = /^[-+]?\d(?:[\d.,]*\d)?$/; // $0.707$ is a number, not a price
