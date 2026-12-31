@@ -113,7 +113,7 @@ test("explains when Halo can't be connected", async (t) => {
 
 test("the page reader is plain code that can run inside Halo's page", () => {
   const text = readCalendarPage.toString();
-  assert.match(text, /^async function readCalendarPage\(weeks\)/);
+  assert.match(text, /^async function readCalendarPage\(weeks, skip = 0\)/);
   assert.doesNotMatch(text, /require\(|process\.|submit/i, "it only reads; it never presses Submit");
 });
 

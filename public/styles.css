@@ -773,3 +773,78 @@ kbd { font: 11px "Segoe UI", system-ui, sans-serif; color: var(--muted); border:
 .paper-plan input { flex: none; width: auto; margin-top: 4px; }
 #paperDialog h3 { margin: 16px 0 4px; } #paperBody { margin-top: 10px; } #paperBody li > .hint { margin: 2px 0 10px 4px; }
 .paper-sources { padding-left: 18px; font-size: 14px; } .paper-sources li { margin: 8px 0; overflow-wrap: anywhere; }
+
+/* Semester */
+.sem-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.sem-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sem-missing { margin: 10px 0; padding: 10px 14px; border: 1px solid var(--border); border-radius: 11px; background: var(--panel); font-size: 14px; }
+.sem-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin: 14px 0 22px; align-items: start; }
+.sem-card { padding: 16px 18px; border: 1px solid var(--border); border-radius: 13px; background: var(--panel); }
+.sem-card h2 { font-size: 15px; font-weight: 650; margin: 0 0 8px; }
+.sem-card ul { list-style: none; margin: 0; padding: 0; }
+.sem-card li + li { border-top: 1px solid var(--border); }
+.sem-card details { margin-top: 8px; } .sem-card summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.sem-starts button { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 9px 0; font: inherit; font-size: 14px; text-align: left; color: var(--text); background: none; border: 0; cursor: pointer; }
+.sem-starts button:hover b, .sem-heavy button:hover b { color: var(--primary); text-decoration: underline; }
+.sem-starts .sem-mark { margin-top: 5px; }
+.sem-heavy li { padding: 9px 0; font-size: 14px; } .sem-heavy p { margin: 2px 0 0; }
+.sem-heavy button { padding: 0; font: inherit; color: var(--text); background: none; border: 0; cursor: pointer; }
+.sem-heavy .hint { margin: 0; }
+.sem-mark { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 3px; border: 2px solid var(--primary); }
+.sem-mark.exam { background: var(--primary); }
+.sem-map { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.sem-map :is(th, td) { padding: 7px 8px; border-top: 1px solid var(--border); text-align: left; vertical-align: middle; font-weight: 400; }
+.sem-map thead th { position: sticky; top: 0; z-index: 1; border-top: 0; border-bottom: 1px solid var(--border); background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.sem-map thead th:first-child { width: 142px; } .sem-map thead th:last-child { width: 132px; }
+.sem-map tbody th { padding: 0; }
+.sem-map tbody th button { display: block; width: 100%; padding: 7px 8px; font: inherit; text-align: left; color: var(--text); background: none; border: 0; border-radius: 8px; cursor: pointer; }
+.sem-map tbody th button:disabled { cursor: default; }
+.sem-map tbody th button:not(:disabled):hover b { color: var(--primary); text-decoration: underline; }
+.sem-map tbody th b { display: block; font-weight: 600; } .sem-map tbody th button > span { color: var(--muted); font-size: 12px; }
+.sem-map tr.now > * { background: var(--accent); }
+.sem-map tr.now > th { box-shadow: inset 3px 0 0 var(--primary); }
+.sem-now { padding: 1px 6px; border-radius: 20px; font-size: 11px; color: var(--primary-ink); background: var(--primary); }
+.sem-map tr.past > * { opacity: .6; } .sem-map .fold tr.past { display: none; } .sem-fold td { padding: 6px 8px; font-size: 12px; }
+.sem-map tr.unknown > * { color: var(--muted); }
+.sem-big { display: block; width: fit-content; max-width: 100%; margin: 2px 0; padding: 2px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 7px; border: 1.5px solid var(--primary); font-weight: 550; }
+.sem-big.exam { color: var(--primary-ink); background: var(--primary); }
+.sem-big.done { opacity: .5; text-decoration: line-through; }
+.sem-dots { display: inline-flex; gap: 4px; align-items: center; margin: 3px 0 3px 2px; color: var(--muted); position: relative; }
+.sem-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); } .sem-dots i.done { opacity: .35; }
+.sem-load { font-size: 12px; color: var(--muted); }
+.sem-bar { display: block; height: 6px; margin-bottom: 3px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.sem-bar i { display: block; height: 100%; border-radius: 3px; background: var(--primary); }
+.heavy .sem-bar i { background: var(--warn); }
+.heavy .sem-load > span:last-child { color: var(--warn); font-weight: 650; }
+.sem-detail > td { padding: 4px 14px 12px; border-top: 0; background: var(--panel); }
+.sem-detail ul { list-style: none; margin: 0; padding: 0; }
+.sem-detail li { display: flex; gap: 10px; padding: 5px 0; font-size: 14px; } .sem-detail li.done { opacity: .5; text-decoration: line-through; }
+.sem-detail .when { flex: none; width: 168px; color: var(--muted); font-size: 13px; }
+.sem-detail input { width: 16px; height: 16px; margin: 3px 0 0; flex: none; accent-color: var(--primary); } .sem-detail .hint { margin: 0; }
+.sem-key { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 14px 0 0; color: var(--muted); font-size: 13px; }
+.sem-key .sem-mark:not(:first-child), .sem-key .sem-dots { margin-left: 12px; }
+.today-weeks { display: block; width: 100%; padding: 0; font: inherit; text-align: left; color: var(--text); background: none; border: 0; cursor: pointer; }
+.today-weeks .hint { display: block; margin: 6px 0 0; } .today-weeks:hover .hint { color: var(--primary); }
+.sem-strip { display: flex; gap: 3px; align-items: flex-end; height: 46px; }
+.sem-strip i { flex: 1; min-width: 3px; border-radius: 3px 3px 0 0; background: var(--primary); opacity: .4; } .sem-strip .now { opacity: 1; }
+.sem-strip .heavy { background: var(--warn); opacity: .75; } .sem-strip .heavy.now { opacity: 1; } .sem-strip :is(.free, .unknown) { background: var(--border); opacity: 1; }
+@media (max-width: 640px) {
+  .sem-map, .sem-map :is(tbody, tr, td, th) { display: block; } .sem-map thead { display: none; }
+  .sem-map tbody tr { padding: 8px 0; border-top: 1px solid var(--border); } .sem-map tbody tr.now { background: var(--accent); }
+  .sem-map :is(th, td) { padding: 2px 8px; border: 0; } .sem-map td.none { display: none; }
+  .sem-map td[data-class]:not(.none) { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+  .sem-map td[data-class]::before { content: attr(data-class); width: 76px; font-size: 12px; color: var(--muted); }
+  .sem-big { margin: 0; } .sem-load { display: flex !important; gap: 8px; align-items: center; } .sem-bar { flex: 1; margin: 0; }
+  .sem-detail li { flex-wrap: wrap; gap: 0 10px; } .sem-detail .when { width: calc(100% - 30px); } .sem-detail li > span:last-child { flex: 1 1 100%; padding-left: 26px; } .sem-actions [data-sem="print"] { display: none; }
+}
+@page semester { size: landscape; margin: 9mm; }
+@media print {
+  body:has(#semester:not(.hidden)) :is(.sidebar, .main, .files, .sem-actions, .sem-top, .sem-missing, .sem-detail, .sem-fold, #semNote, dialog) { display: none !important; }
+  :is(html, body):has(#semester:not(.hidden)) { height: auto; background: #fff; } body:has(#semester:not(.hidden)) .app { display: block; height: auto; } .sem-key .screen-only { display: none; }
+  #semester { page: semester; overflow: visible; padding: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  #semester { --bg: #fff; background: #fff; } #semester .sem-head { align-items: baseline; margin-bottom: 6px; } #semester h1 { font-size: 20px; }
+  #semester .sem-map { font-size: 11px; } #semester .sem-map :is(th, td, th button) { padding-top: 1px; padding-bottom: 1px; } #semester .sem-map thead th { position: static; }
+  #semester .sem-map tbody th button { white-space: nowrap; } #semester .sem-map tbody th b { display: inline; margin-right: 5px; } #semester .sem-map tbody th button > span { font-size: 10px; } #semester .sem-map tbody tr { height: 31px; }
+  #semester .sem-big { margin: 1px 0; padding: 0 6px; white-space: normal; } #semester .sem-dots i.done { opacity: 1; } #semester .sem-key { margin-top: 6px; font-size: 11px; }
+  #semester .sem-map tr { break-inside: avoid; } #semester .sem-map tr.past { display: table-row; } #semester .sem-map tr.past > * { opacity: 1; } #semester .sem-now { display: none; }
+}

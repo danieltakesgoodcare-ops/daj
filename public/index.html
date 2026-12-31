@@ -23,6 +23,7 @@
       <button id="openFindAll" class="find-open" title="Jump to a class, chat, file or anything DAJ can do"><span aria-hidden="true">🔎</span>Find anything<kbd>Ctrl K</kbd></button>
       <nav class="nav" aria-label="Screens">
         <button id="openToday" aria-pressed="false"><span aria-hidden="true">🏠</span>Today</button>
+        <button id="openSemester" aria-pressed="false"><span aria-hidden="true">📅</span>Semester</button>
         <button id="openDue" class="hidden"><span aria-hidden="true">🃏</span>Flashcards</button>
         <button id="openOrganizer" aria-pressed="false"><span aria-hidden="true">📥</span>Organize files</button>
         <button id="openLectures" aria-pressed="false"><span aria-hidden="true">🎤</span>Lectures</button>
@@ -49,6 +50,7 @@
           <select id="modelSelect" aria-label="Model" title="Model that answers"></select>
           <button id="councilToggle" class="btn btn-outline" aria-pressed="false" title="Ask several local models the same question">Council</button>
           <button id="openOrganizerSmall" data-screen="organizer" class="btn btn-outline small-only">Organize files</button>
+          <button data-screen="semester" class="btn btn-outline small-only">Semester</button>
           <button data-screen="lectures" class="btn btn-outline small-only">Lectures</button>
           <button data-screen="review" class="btn btn-outline small-only">Review</button>
           <button id="filesToggle" class="btn btn-outline" aria-pressed="true">Files</button>
@@ -119,6 +121,9 @@
 
     <!-- Lectures: recording and transcripts (filled in by lectures.js) -->
     <section id="lectures" class="organizer hidden" aria-label="Lectures"></section>
+
+    <!-- Semester: replaces chat and files while open. See semester.js -->
+    <section id="semester" class="organizer semester hidden" aria-label="Semester"></section>
 
     <!-- Draft review (filled in by review.js) -->
     <section id="review" class="organizer hidden" aria-label="Review a draft"></section>
@@ -474,6 +479,7 @@
   <script src="/find.js"></script>
   <script src="/review.js"></script>
   <script src="/today.js"></script>
+  <script src="/semester.js"></script>
   <script src="/palette.js"></script>
   <script src="/intro.js"></script>
 </body>

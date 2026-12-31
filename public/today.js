@@ -33,10 +33,17 @@
     return `<section class="today-card"><h3>Studying</h3><p class="today-streak">${d.streak ? `<b>${d.streak}</b> day${d.streak === 1 ? "" : "s"} in a row` : total ? "Answer one card to start a new streak" : "Cards, exam questions and tutor steps you do show up here"}</p>
       <div class="heat" role="img" aria-label="${total} answers in the last 12 weeks">${[...pad, ...d.heat].map((n) => (n === null ? "<i class=\"none\"></i>" : `<i class="h${level(n)}"${n ? ` title="${n} answer${n === 1 ? "" : "s"}"` : ""}></i>`)).join("")}</div></section>`;
   }
+  /** The semester as one small bar a week. It opens the Semester screen. */
+  function semesterHtml(m) {
+    const next = m.heavy ? `Week ${m.heavy.n} is ${m.heavy.n === m.current ? "a heavy one" : "the next heavy one"}` : "No heavy weeks ahead";
+    return `<section class="today-card"><h3>Semester</h3><button type="button" class="today-weeks" data-act="semester"><span class="sem-strip" aria-hidden="true">${m.weeks.map((w) => `<i class="${w.level}${w.n === m.current ? " now" : ""}" style="height:${Math.round(12 + (88 * w.load) / m.most)}%"></i>`).join("")}</span>
+      <span class="hint">${esc(`${m.current ? `Week ${m.current} of ${m.count}. ` : m.begins ? `Starts in ${m.begins} day${m.begins === 1 ? "" : "s"}. ` : ""}${next}.`)}</span></button></section>`;
+  }
   function sideHtml(d) {
     const out = [];
     if (d.due.length) out.push(`<section class="today-card"><h3>Due soon</h3><ul class="today-due">${d.due.map((e) => `<li class="${e.days <= 1 ? "soon" : ""}">${e.can ? `<input type="checkbox" data-done="${esc(e.key)}" aria-label="Mark done: ${esc(e.title)}" />` : ""}<span><b>${esc(e.title)}</b><span class="hint">${esc([e.code, dueWhen(e)].filter(Boolean).join(" · "))}</span></span></li>`).join("")}</ul></section>`);
     if (d.classes.length) out.push(`<section class="today-card"><h3>${d.classes[0].tomorrow ? "Tomorrow" : "Classes"}</h3><ul class="today-classes">${d.classes.filter((c) => c.tomorrow === d.classes[0].tomorrow).map((c) => `<li><button type="button" class="lec-link" data-open-class="${esc(c.code)}">${esc(c.code)}</button><span class="hint">${esc(time(c.start))} to ${esc(time(c.end))}</span></li>`).join("")}</ul></section>`);
+    if (d.semester) out.push(semesterHtml(d.semester));
     if (d.weak.length) out.push(`<section class="today-card"><h3>Weak spots</h3><ul class="today-weak">${d.weak.map((w, i) => `<li><button type="button" data-weak="${i}" title="Practice ${esc(w.topic)}"><span>${esc(w.topic)} <span class="hint">${esc(courseLabel(w.course))}</span></span><b>${w.percent}%</b><i><i style="width:${Math.max(3, w.percent)}%"></i></i></button></li>`).join("")}</ul></section>`);
     if (d.setUp) out.push(heatHtml(d));
     return out.join("");
@@ -84,6 +91,7 @@
     if (at("[data-open-class]")) return enter(at("[data-open-class]").dataset.openClass);
     const go = at("[data-act]")?.dataset.act;
     if (go === "sort") showScreen("organizer");
+    if (go === "semester") showScreen("semester");
     if (go === "ask") $("input").focus();
     if (go === "dates") { const first = window.courseChoices?.()[0]?.[0]; if (first) { enter(first); setTimeout(() => $("courseFiles").querySelector("[data-due-add]")?.click(), 900); } }
   });

@@ -39,6 +39,7 @@ const { createSpaced } = require("./spaced");
 const { createExams } = require("./exams");
 const { createTutor } = require("./tutor");
 const { createToday } = require("./today");
+const { createSemester } = require("./semester");
 const { createScans } = require("./scans");
 const { createPickup } = require("./pickup");
 
@@ -402,6 +403,8 @@ const calendars = createCalendars({ file: path.join(DATA_DIR, "calendars.json"),
 // "What DAJ remembers" about each class. DAJ_QUIET_MS is only for tests.
 const memory = createMemory({ file: path.join(DATA_DIR, "memory.json"), ask: askLocalJson, ...(process.env.DAJ_QUIET_MS ? { wait: Number(process.env.DAJ_QUIET_MS) } : {}) });
 const today = createToday({ file: path.join(DATA_DIR, "activity.json"), getConfig: readOrganizer, calendars, spaced, studio, inbox: async () => (await inbox.view()).files.length });
+
+const semester = createSemester({ getConfig: readOrganizer, calendars }); // the Semester screen
 
 const organizerView = (config) => ({ config, kinds: organizer.KINDS });
 
@@ -1117,6 +1120,8 @@ async function handleApi(req, res, url) {
     return send(res, 200, await memory.save(body.code, body));
   }
   if (p === "/api/today" && req.method === "GET") return send(res, 200, await today.view());
+  if (p === "/api/semester" && req.method === "GET") return send(res, 200, await semester.view());
+  if (p === "/api/semester/start-days" && req.method === "GET") return send(res, 200, await semester.file()); // { events, text }: a calendar file
   if (p === "/api/exam/finish" && req.method === "POST") { const body = await readBody(req); return working((o) => exams.finish(body, o)); }
   if (p === "/api/exam/draft" && req.method === "POST") return send(res, 200, await exams.draft(await readBody(req)));
   if (p === "/api/exam/mark" && req.method === "POST") return send(res, 200, await exams.mark(await readBody(req)));

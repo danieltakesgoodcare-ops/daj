@@ -6,13 +6,14 @@ const fsp = require("fs/promises");
 const path = require("path");
 const crypto = require("crypto");
 const organizer = require("./organizer");
-const { haloEvents } = require("./halo");
+const { haloEvents, WEEKS: HALO_WEEKS } = require("./halo");
 
 const SEMESTER = "@"; // "@Fall Semester - 2026" is every class in that semester, as in courses.js
 const MAX_TEXT = 3 * 1024 * 1024; // a pasted page, a file, or one download
 const MAX_EVENTS = 3000; // in one source
 const MAX_SOURCES = 40;
 const STALE_MS = 3 * 60 * 60 * 1000; // links are read again after 3 hours
+const FAR_MS = 20 * 60 * 60 * 1000; // the rest of Halo's semester, once a day
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const MAX_DONE = 3000; // checked-off assignments kept; the oldest go first
 
@@ -200,6 +201,21 @@ function classFor(event, classes) {
   return named ? named.code : "";
 }
 
+/**
+ * Everything Halo has shown this semester, for the Semester screen: Halo's own list only has the next weeks in it.
+ * A reading of the weeks `skip` to `skip + weeks` from now replaces what was known for those days, so an assignment that moved or went away leaves.
+ * Days that have passed stay, and so does the Sunday between two readings, because schools start their weeks on Sunday or Monday.
+ */
+function joinTerm(had, read, now, skip, weeks) {
+  const at = (days) => dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+  const sunday = -now.getDay();
+  const from = skip ? at(sunday + skip * 7 + 1) : at(0), to = at(sunday + (skip + weeks) * 7), old = at(-200);
+  const same = (e) => `${e.course || ""}|${e.title}|${e.date}`.toLowerCase();
+  const listed = new Set(read.map(same));
+  const kept = (Array.isArray(had) ? had : []).filter((e) => { const d = e.date.slice(0, 10); return d >= old && (d < from || d >= to) && !listed.has(same(e)); });
+  return [...kept, ...read].sort((a, b) => a.date.localeCompare(b.date)).slice(-MAX_EVENTS);
+}
+
 // ---------- links ----------
 
 /** A calendar link someone pasted: https, or webcal (which is https for calendars). Returns the https link or "". */
@@ -230,12 +246,13 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
     } catch { cache = { sources: [], done: {} }; }
     return cache;
   };
-  const save = async () => {
+  let saving = Promise.resolve();
+  const save = () => (saving = saving.catch(() => {}).then(async () => { // one after another: Halo's far weeks can come in while you check something off
     await fsp.mkdir(path.dirname(file), { recursive: true });
     const tmp = `${file}.${process.pid}.tmp`;
     await fsp.writeFile(tmp, JSON.stringify(cache, null, 2));
     await fsp.rename(tmp, file);
-  };
+  }));
   const readText = (text, when) => (/BEGIN:VCALENDAR/i.test(text) ? parseIcs(text) : parsePasted(text, when));
 
   async function readFeed(src) {
@@ -259,6 +276,7 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
         src.error = "Halo signed you out. Click Connect Halo to sign in again.";
       } else {
         src.events = haloEvents(result).slice(0, MAX_EVENTS);
+        src.term = joinTerm(src.term, src.events, now(), 0, HALO_WEEKS);
         src.read = now().toISOString();
         src.signedOut = false;
         src.error = "";
@@ -268,6 +286,18 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
     }
     src.tried = now().toISOString();
   }
+  /** Read the weeks after those, up to the end of the semester. It takes a few minutes, so once a day and behind everything else. Without it only the Semester screen knows less. */
+  async function readHaloFar(src) {
+    const end = (await getConfig()).semesterEnd;
+    const weeks = end ? Math.ceil((toDate(end) - now()) / (7 * 86400000)) + 1 - HALO_WEEKS : 0;
+    if (weeks < 1 || src.signedOut || src.error || now() - new Date(src.farTried || 0) < FAR_MS) return;
+    src.farTried = now().toISOString();
+    const far = { skip: HALO_WEEKS, weeks: Math.min(weeks, 14) };
+    const result = await haloReader.read(far).catch(() => null);
+    if (result?.signedIn && result.items?.length) src.term = joinTerm(src.term, haloEvents(result), now(), far.skip, far.weeks);
+    await save();
+  }
+  const readFar = async () => { const src = (await load()).sources.find((s) => s.kind === "halo"); if (src && haloReader) await readHaloFar(src); };
   /** Read only the user's own Google events and dated, open tasks. Failed reads keep the last good copy. */
   async function readGoogle(src) {
     try {
@@ -300,6 +330,7 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
       if (!due.length) return;
       await Promise.all(due.map((s) => s.kind === "halo" ? readHalo(s) : s.kind === "google" ? readGoogle(s) : s.kind === "icloud" ? readIcloud(s) : readFeed(s)));
       await save();
+      if (due.some((s) => s.kind === "halo")) readFar().catch(() => {});
     })().finally(() => { refreshing = null; });
     return refreshing;
   }
@@ -316,6 +347,7 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
     await readHalo(src);
     await save();
     if (src.error) throw fail(src.error);
+    readFar().catch(() => {});
     return src;
   }
 
@@ -408,15 +440,15 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
     return { codes: config.classes.some((c) => c.code === code && !c.project) ? [code] : [], whole: false };
   };
 
-  /** Items for a class or a semester, oldest first. Each has { title, date, end?, from?, code, source }. */
-  async function itemsFor(code) {
+  /** Items for a class or a semester, oldest first. Each has { title, date, end?, from?, code, source }. term: also the weeks Halo's list leaves out. */
+  async function itemsFor(code, { term = false } = {}) {
     const config = await getConfig();
     const data = await load();
     const { codes, whole, current } = groupCodes(config, code);
     if (!codes.length) return [];
     const items = [];
     for (const s of data.sources) {
-      for (const e of s.events || []) {
+      for (const e of term && s.term ? s.term : s.events || []) {
         if (s.kind === "halo" && /^\(?\d+(?:\.\d+)?\s*pts?\)?\s*due\s+in\b/i.test(e.title)) continue; // a nameless item saved before 0.3.4
         const cls = classFor(e, config.classes) || s.code;
         if (codes.includes(cls) || (whole && current && !cls)) items.push({ ...e, code: cls, source: s.name, sourceKind: s.kind });
@@ -517,7 +549,11 @@ function createCalendars({ file, getConfig, fetchText = defaultFetch, now = () =
     return `Today is ${DAY_NAMES[today.getDay()]}, ${MONTH_NAMES[today.getMonth()]} ${today.getDate()}, ${today.getFullYear()}. Due dates and events from my school calendars:\n\n${parts.join("\n\n")}`;
   }
 
-  return { add, remove, refresh, view, itemsFor, setDone, forChat, connectHalo, connectGoogle, disableGoogle, googleState, connectIcloud, disableIcloud, icloudState, setHalo: (h) => { haloReader = h || null; }, setGoogle: (g) => { googleReader = g || null; }, setIcloud: (p) => { icloudReader = p || null; } };
+  /** Every due date of this semester, and where they came from (semester.js). */
+  const termItems = async () => itemsFor(SEMESTER + ((await getConfig()).semester || ""), { term: true });
+  const from = async () => { const list = (await load()).sources; return { count: list.length, halo: { available: !!haloReader, connected: list.some((s) => s.kind === "halo" && !s.signedOut) } }; };
+
+  return { add, remove, refresh, view, itemsFor, termItems, from, setDone, forChat, connectHalo, connectGoogle, disableGoogle, googleState, connectIcloud, disableIcloud, icloudState, setHalo: (h) => { haloReader = h || null; }, setGoogle: (g) => { googleReader = g || null; }, setIcloud: (p) => { icloudReader = p || null; } };
 }
 
 /** Download a calendar link: https only, at most 3 MB, given up after 20 seconds. */

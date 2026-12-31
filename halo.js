@@ -8,13 +8,13 @@
 const HALO = "https://halo.gcu.edu";
 const CALENDAR = `${HALO}/?tab=calendar`;
 const PARTITION = "persist:halo";
-const WEEKS = 6; // this week and the next five
+const WEEKS = 6; // this week and the next five; the rest of the semester is read once a day, see calendar.js
 
 /**
  * Runs inside Halo's calendar page. Returns { signedIn, now, items: [{ id, label, course, title, start, due, status }] }.
- * Kept as a plain function so it can be sent to the page as text, and tested with a pretend page.
+ * skip: start this many weeks from now. Kept as a plain function so it can be sent to the page as text, and tested with a pretend page.
  */
-async function readCalendarPage(weeks) {
+async function readCalendarPage(weeks, skip = 0) {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (test, ms = 15000) => { for (let t = 0; t < ms; t += 250) { const v = test(); if (v) return v; await wait(250); } return null; };
   const ITEM = '[data-testid^="dashboard_calendar_assessment="]';
@@ -28,6 +28,13 @@ async function readCalendarPage(weeks) {
     const at = { bubbles: true, cancelable: true, clientX: r.x + 4, clientY: r.y + 4, pointerType: "mouse", view: window };
     for (const t of ["pointerover", "pointerenter", "mouseover", "mouseenter", "pointerdown", "mousedown", "pointerup", "mouseup", "click"]) el.dispatchEvent(t.startsWith("pointer") ? new PointerEvent(t, at) : new MouseEvent(t, at));
   };
+  const nextWeek = async () => {
+    const first = document.querySelector(ITEM)?.getAttribute("data-testid");
+    document.querySelector('button[aria-label="Go to next week"]').click();
+    await until(() => document.querySelector(ITEM)?.getAttribute("data-testid") !== first, 4000);
+    await wait(600);
+  };
+  for (let s = 0; s < skip; s++) await nextWeek();
   for (let w = 0; w < weeks; w++) {
     await until(() => document.querySelectorAll(ITEM).length, w ? 6000 : 15000);
     for (const el of [...document.querySelectorAll(ITEM)]) {
@@ -46,12 +53,7 @@ async function readCalendarPage(weeks) {
       }
       items.set(id, item);
     }
-    if (w < weeks - 1) {
-      const first = document.querySelector(ITEM)?.getAttribute("data-testid");
-      document.querySelector('button[aria-label="Go to next week"]').click();
-      await until(() => document.querySelector(ITEM)?.getAttribute("data-testid") !== first, 4000);
-      await wait(600);
-    }
+    if (w < weeks - 1) await nextWeek();
   }
   return { signedIn: true, now, items: [...items.values()] };
 }
@@ -128,33 +130,37 @@ function createHalo({ electron, parent }) {
     });
   }
 
-  /** Read the calendar out of sight. Returns what readCalendarPage returns. */
-  function read() {
-    if (reading) return reading;
-    reading = (async () => {
-      const w = new BrowserWindow({ show: false, width: 1300, height: 900, webPreferences: { ...web, backgroundThrottling: false } });
-      safe(w);
-      // Signed out, Halo moves you to its login page (or the school's), sometimes a few seconds after the page loads.
-      const signedOut = () => { try { const u = new URL(w.webContents.getURL()); return u.hostname !== "halo.gcu.edu" || /^\/login/i.test(u.pathname); } catch { return true; } };
-      const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-      try {
-        await w.loadURL(CALENDAR).catch(() => {}); // a redirect stops the first load; that's checked below
-        for (let t = 0; t < 20 && !signedOut(); t++) {
-          const ready = await w.webContents.executeJavaScript(`!!document.querySelector('button[aria-label="Go to next week"]')`).catch(() => false);
-          if (ready) break;
-          await pause(1000);
-        }
-        if (signedOut()) return { signedIn: false, items: [] };
-        const result = await Promise.race([
-          w.webContents.executeJavaScript(`(${readCalendarPage.toString()})(${WEEKS})`, true),
-          new Promise((_, no) => setTimeout(() => no(new Error("Halo took too long to answer.")), 180000)),
-        ]).catch((e) => { if (signedOut()) return { signedIn: false, items: [] }; throw e; });
-        return result;
-      } finally {
-        if (!w.isDestroyed()) w.destroy();
+  /** Read the calendar out of sight. Returns what readCalendarPage returns. One reading at a time; asking for the same weeks again joins it. */
+  function read({ weeks = WEEKS, skip = 0 } = {}) {
+    const what = `${weeks}|${skip}`;
+    if (reading?.what === what) return reading.run;
+    const before = reading ? reading.run.catch(() => {}) : Promise.resolve();
+    const mine = { what, run: before.then(() => readOnce(weeks, skip)).finally(() => { if (reading === mine) reading = null; }) };
+    reading = mine;
+    return mine.run;
+  }
+  async function readOnce(weeks, skip) {
+    const w = new BrowserWindow({ show: false, width: 1300, height: 900, webPreferences: { ...web, backgroundThrottling: false } });
+    safe(w);
+    // Signed out, Halo moves you to its login page (or the school's), sometimes a few seconds after the page loads.
+    const signedOut = () => { try { const u = new URL(w.webContents.getURL()); return u.hostname !== "halo.gcu.edu" || /^\/login/i.test(u.pathname); } catch { return true; } };
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    try {
+      await w.loadURL(CALENDAR).catch(() => {}); // a redirect stops the first load; that's checked below
+      for (let t = 0; t < 20 && !signedOut(); t++) {
+        const ready = await w.webContents.executeJavaScript(`!!document.querySelector('button[aria-label="Go to next week"]')`).catch(() => false);
+        if (ready) break;
+        await pause(1000);
       }
-    })().finally(() => { reading = null; });
-    return reading;
+      if (signedOut()) return { signedIn: false, items: [] };
+      const result = await Promise.race([
+        w.webContents.executeJavaScript(`(${readCalendarPage.toString()})(${Number(weeks)}, ${Number(skip)})`, true),
+        new Promise((_, no) => setTimeout(() => no(new Error("Halo took too long to answer.")), skip ? 300000 : 180000)),
+      ]).catch((e) => { if (signedOut()) return { signedIn: false, items: [] }; throw e; });
+      return result;
+    } finally {
+      if (!w.isDestroyed()) w.destroy();
+    }
   }
 
   /** Forget Halo's sign-in. */
@@ -165,4 +171,4 @@ function createHalo({ electron, parent }) {
   return { connect, read, disconnect };
 }
 
-module.exports = { createHalo, readCalendarPage, haloEvents, haloDate, CALENDAR };
+module.exports = { createHalo, readCalendarPage, haloEvents, haloDate, CALENDAR, WEEKS };

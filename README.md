@@ -28,7 +28,7 @@ See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it use
 
 1. **Files in:** DAJ watches your Downloads and notes folders and sorts each new file into a folder for its class, named the same way every time.
 2. **Ask your own notes:** every class has a chat that reads that class's files, with small numbers that open the exact part of the file an answer matches. **🗂 All classes** reads a whole semester, and **🌐 General inquiries** reads everything.
-3. **Today:** DAJ opens on what to do next, from your due dates, flashcards, weak spots and class times. **🎓 Work it out with me** takes you through a problem one step at a time.
+3. **Today:** DAJ opens on what to do next, from your due dates, flashcards, weak spots and class times. **📅 Semester** shows every week and class on one page, which weeks are heavy, and when to start each exam and project. **🎓 Work it out with me** takes you through a problem one step at a time.
 4. **Studio:** each class makes study guides, flashcards, quizzes, practice exams, linked notes, mind maps, diagrams, slide decks, infographics, tables, reports, and audio and video overviews from its own files.
    **🎞 Animated explainer** teaches a topic in moving pictures: formulas, graphs, circuits, waves, sorting and more. The AI writes the script, and DAJ draws it and checks the math.
    **📑 Paper plan** shows how finished papers for a class are laid out and which sources they used, and starts your own outline in Word.

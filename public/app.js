@@ -217,7 +217,7 @@ async function autoPick(text) {
   addEventListener("pointerdown", (e) => { at.setProperty("--cx", `${e.clientX}px`); at.setProperty("--cy", `${e.clientY}px`); }, true);
   addEventListener("keydown", () => { at.removeProperty("--cx"); at.removeProperty("--cy"); }, true);
 }
-const SCREENS = { organizer: "openOrganizer", lectures: "openLectures", review: "openReview" };
+const SCREENS = { organizer: "openOrganizer", semester: "openSemester", lectures: "openLectures", review: "openReview" };
 /** Show one screen in place of chat, or chat when name is null. Each screen loads itself on "daj-screen". */
 function showScreen(name) {
   for (const [id, button] of Object.entries(SCREENS)) {
