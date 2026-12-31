@@ -383,8 +383,9 @@ test("the offline part keeps every file the page needs", () => {
   const dir = path.join(__dirname, "..", "phone", "public");
   const kept = JSON.parse(/const FILES = (\[.*?\]);/.exec(fs.readFileSync(path.join(dir, "sw.js"), "utf8"))[1]);
   const page = fs.readFileSync(path.join(dir, "index.html"), "utf8");
-  for (const [, f] of page.matchAll(/(?:src|href)="(\/[^"#]+)"/g)) assert.ok(kept.includes(f), `${f} is missing in sw.js`);
-  assert.ok(kept.includes("/mic-worklet.js"));
+  for (const [, f] of page.matchAll(/(?:src|href)="([^"#]+)"/g)) assert.ok(kept.includes(f), `${f} is missing in sw.js`);
+  assert.ok(kept.includes("mic-worklet.js"));
+  assert.ok(![page, fs.readFileSync(path.join(dir, "app.js"), "utf8")].some((s) => /(?:src|href)="\/|fetch\("\//.test(s)), "every address is relative: on a home server the page is at /phone/");
 });
 
 test("sha256.js matches Node's", () => {

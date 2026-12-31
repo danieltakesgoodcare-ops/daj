@@ -53,6 +53,7 @@ test("the note names the kind of question", () => {
 test("without DeepSeek R1, math goes to Qwen and says where to get R1", () => {
   const r = chooseModel({ text: "Solve x^2 - 4 = 0", installed: ["llama3.2-3b", "qwen3.5-4b"] });
   assert.equal(r.model, "qwen3.5-4b");
+  assert.equal(chooseModel({ text: "Solve 2x + 3 = 11", installed: ["qwen3.5:4b"], fixed: true }).note, "Auto picked Qwen 3.5 for this math question.", "a home server can't add one");
   assert.match(r.note, /^Auto picked Qwen 3\.5 for this math question\. DeepSeek R1 would think it through more carefully\. You can get it in Settings, More AI models\.$/);
 });
 

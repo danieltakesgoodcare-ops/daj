@@ -16,7 +16,7 @@
         <span class="logo" aria-hidden="true">D</span>
         <div>
           <div class="brand-name">DAJ</div>
-          <div class="brand-sub">On your computer</div>
+          <div class="brand-sub">On your <span class="not-home">computer</span><span class="only-home">server</span></div>
         </div>
       </div>
       <button id="newChat" class="btn btn-primary full">New chat</button>
@@ -397,12 +397,12 @@
       <label><input id="introAlways" type="checkbox" /> Play the DJ intro every time DAJ opens</label>
       <button id="introReplay" type="button" class="btn btn-outline">Play it now</button>
     </div>
-    <details class="online" id="moreModelsBox">
+    <details class="online not-home" id="moreModelsBox">
       <summary>More AI models (free, on your computer)</summary>
       <p class="hint">Add models from other companies, such as DeepSeek and NVIDIA, for different styles of answers. They run on this computer like the built-in one, and you pick one for each question at the top. Bigger models answer better but more slowly, and each needs the free space shown.</p>
       <div id="moreModels"></div>
     </details>
-    <details class="online">
+    <details class="online not-home">
       <summary>Online models (optional)</summary>
       <p class="hint">Off unless you add your own key. Online models can be smarter, but what you send leaves your computer. DAJ uses one only in chat, and only while you have it picked. It goes back to the AI on your computer each time you open DAJ.</p>
       <div id="onlineBox"></div>
@@ -412,14 +412,15 @@
       <div id="phoneBox"></div>
     </details>
     <div class="privacy">
-      <h3>What stays on your computer</h3>
+      <h3>What stays on your <span class="not-home">computer</span><span class="only-home">server</span></h3>
       <ul>
-        <li>DAJ only listens on 127.0.0.1, so other devices can't reach it.</li>
+        <li class="not-home">DAJ only listens on 127.0.0.1, so other devices can't reach it.</li>
+        <li class="only-home">DAJ runs on your home server, and that's what "this computer" means in DAJ. Nobody gets in without DAJ's password. A phone you add has its own key, which opens only the phone page.</li>
         <li>Messages go to the local model server above. There is no cloud fallback: if that server is off, nothing is sent.</li>
-        <li>If you add a key and pick an online model, that chat goes to the service you chose, including its attached files. DAJ asks first when something hasn't been online yet. Sorting, photos, reviews, and chat names always use your local AI.</li>
-        <li>Your keys are saved on this computer, locked to your Windows account.</li>
+        <li class="not-home">If you add a key and pick an online model, that chat goes to the service you chose, including its attached files. DAJ asks first when something hasn't been online yet. Sorting, photos, reviews, and chat names always use your local AI.</li>
+        <li class="not-home">Your keys are saved on this computer, locked to your account on it.</li>
         <li>Chats are saved as files in DAJ's <code>data</code> folder.</li>
-        <li>Every few hours the app asks GitHub whether there's a newer DAJ, and downloads it if there is. That sends nothing about you or your files. You can turn it off above.</li>
+        <li class="not-home">Every few hours the app asks GitHub whether there's a newer DAJ, and downloads it if there is. That sends nothing about you or your files. You can turn it off above.</li>
         <li>File text goes into a chat message when you attach it, and you can review or trim it first. Pictures you attach are shrunk on this computer first.</li>
         <li>The organizer reads only the folder you pick and copies files only after you approve the list. Originals stay where they are. If you click Ask AI, the names and first lines of unmatched files, and small copies of photos and scans, go to your local model.</li>
         <li>Find files reads only the places you tick. Your reference folder is searched only when it's ticked.</li>
@@ -428,7 +429,7 @@
         <li>After the first answer in a chat, your local model gives the chat a short name.</li>
         <li>Draft reviews are saved in DAJ's <code>data</code> folder, with the draft's text, until you delete them.</li>
         <li>While DAJ is open, it checks the folder you're organizing for new files, using only their names, sizes, and dates. You can turn this off in the Folders step.</li>
-        <li>If you set up your phone, DAJ asks the phone box on your own server (or inside DAJ) for new scans, recordings and questions while DAJ is open. It goes over Tailscale, only between your own devices. The box keeps a copy for 30 days after DAJ has filed or answered it, then deletes it. Questions from the phone are always answered by the AI on this computer.</li>
+        <li>If you set up your phone, its scans, recordings and questions wait in a box inside DAJ or on your own server until DAJ files or answers them. They go over Tailscale, only between your own devices. The box keeps a copy for 30 days after that, then deletes it. Questions from the phone are always answered by the AI on this computer.</li>
         <li>The microphone is on only while a lecture is recording or you're using Talk. Talk's sound is turned into text on this computer, then deleted. Lecture audio and transcripts are made and kept on this computer. To find related notes, DAJ reads the files in that class's organized folder.</li>
       </ul>
     </div>
@@ -445,6 +446,7 @@
   <script src="/grade.js"></script>
   <script src="/working.js"></script>
   <script src="/cite.js"></script>
+  <script src="/wire.js"></script>
   <script src="/app.js"></script>
   <script src="/keep.js"></script>
   <script src="/circuits.js"></script>

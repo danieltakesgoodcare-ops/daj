@@ -1,5 +1,5 @@
 // The phone page of the DAJ box: pick a class, scan pages, record a lecture, ask DAJ.
-// It works with the laptop closed and without a connection. What waits is in outbox.js.
+// It works while DAJ is closed and without a connection. What waits is in outbox.js.
 "use strict";
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -16,7 +16,8 @@
     const raw = body instanceof Uint8Array;
     let r;
     try {
-      r = await fetch(route, { method, headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), ...(body && !raw ? { "content-type": "application/json" } : {}) }, body: raw || !body ? body : JSON.stringify(body), signal: AbortSignal.timeout(seconds * 1000) });
+      r = await fetch(`.${route}`, { // the page is at / on its own, and at /phone/ on a DAJ that runs on a home server
+        method, headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), ...(body && !raw ? { "content-type": "application/json" } : {}) }, body: raw || !body ? body : JSON.stringify(body), signal: AbortSignal.timeout(seconds * 1000) });
     } catch { throw new Error("Not connected."); }
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(data.error || `The box answered ${r.status}.`), { status: r.status });
@@ -39,7 +40,7 @@
       : e && e.status && e.status !== 401 ? [e.message, true]
       : e ? [n ? `Not connected. ${things} safe on this phone and will go out when Tailscale is on.` : "Not connected. You can still scan and record.", true]
       : DajOutbox.busy() && n ? [`Sending, ${n} to go. Keep DAJ open.`, false]
-      : checkedAt ? [dajOpen() ? "DAJ is open on your laptop." : "Connected. DAJ files everything the next time your laptop is open.", false] : ["", false];
+      : checkedAt ? [dajOpen() ? "Connected to DAJ." : "Connected. DAJ files everything the next time it's open.", false] : ["", false];
     $("state").textContent = text;
     $("state").classList.toggle("bad", bad);
   }
@@ -69,7 +70,7 @@
     try { classes = (await api("/api/classes")).classes || []; store.setItem("daj-classes", JSON.stringify(classes)); } catch { /* the ones from last time */ }
     const now = classNow();
     if (now && Date.now() - pickedAt > 3600000 && !rec) choose(now); else showClasses();
-    if (!classes.length) say("Open DAJ on your laptop once, so your classes show up here.");
+    if (!classes.length) say("No classes yet. They come from DAJ: add them there, then open it once.");
   }
 
   // ---------- what was sent, and where DAJ put it ----------
@@ -87,7 +88,7 @@
     });
     const sorted = box.files.filter((f) => f.state === "confirmed"); // these are off the list by themselves
     const there = box.files.filter((f) => f.state !== "confirmed" && !waiting.some((i) => i.up === f.id)).slice(0, 12).map((f) => row(title(f), f.takenAt,
-      f.state === "ready" ? `Safe on your server${f.partial ? ", but it stopped early" : ""}. DAJ files it when your laptop is open.` : f.state === "rejected" ? f.error : "On its way", f.state === "rejected"));
+      f.state === "ready" ? `Safe${f.partial ? ", but it stopped early" : ""}. DAJ files it ${dajOpen() ? "in a moment" : "when it's open"}.` : f.state === "rejected" ? f.error : "On its way", f.state === "rejected"));
     $("recent").replaceChildren(...mine, ...there);
     $("sorted").textContent = sorted.length ? `Sorted by DAJ: ${sorted.length}. The newest is in ${place(sorted[0]) || "DAJ"}.` : "";
     $("lately").hidden = !box.files.length && !waiting.length && !talk.length;
@@ -102,7 +103,7 @@
 
   $("wipe").onclick = async () => {
     const open = new Set([...waiting.map((i) => i.up), ...box.files.filter((f) => !["confirmed", "rejected"].includes(f.state)).map((f) => f.id), ...talk.filter((q) => q.state !== "done").map((q) => q.id)]).size;
-    if (!confirm("Wipe what DAJ has sorted and answered from here? It stays in DAJ on your laptop.")) return;
+    if (!confirm("Wipe what DAJ has sorted and answered from here? It stays in DAJ.")) return;
     const everything = open > 0 && !item && confirm(`DAJ doesn't have ${open === 1 ? "1 thing" : `${open} things`} yet. Delete ${open === 1 ? "it" : "them"} for good too? Cancel keeps ${open === 1 ? "it" : "them"}.`);
     try {
       box = await api("/api/wipe", { method: "POST", body: { everything } });
@@ -243,7 +244,7 @@
     $("record").disabled = false;
     $("record").lastElementChild.textContent = "Record";
     $("rec-time").textContent = "00:00"; levels.length = 0; drawWave();
-    recHint(`${length} is saved. DAJ writes it down the next time your laptop is open.`);
+    recHint(`${length} is saved. DAJ writes it down ${dajOpen() ? "soon" : "the next time it's open"}.`);
     showLately();
   }
   $("record").onclick = () => (rec ? stopRecording() : startRecording());
@@ -258,7 +259,7 @@
     showLately();
   });
 
-  // ---------- Ask: DAJ on your laptop answers, with your class files ----------
+  // ---------- Ask: DAJ answers, with your class files ----------
   let talk = read("daj-talk", []), rev = 0, listening = false, photo = null;
   async function showTalk() {
     const here = (await DajOutbox.list().catch(() => [])).filter((i) => i.meta.kind === "question").map((i) => ({ ...i.meta, at: i.at, state: i.problem ? "problem" : "here", problem: i.problem }));
@@ -271,9 +272,9 @@
       day = d;
       out.push(make("div", { className: "you", textContent: `${q.picture ? "[Photo] " : ""}${q.text}` }));
       if (q.html) out.push(make("div", { className: "daj", innerHTML: q.html })); // DAJ's own page made it, and this page's rules let no script run
-      if (q.state !== "done") out.push(make("p", { className: "wait", textContent: { here: "Waiting on this phone for a connection.", problem: q.problem, answering: q.html ? "DAJ is writing…" : "DAJ is thinking about it. That can take a minute or two.", waiting: talk.some((x) => x.state === "answering") ? "DAJ answers this one next." : dajOpen() && Date.now() - q.at < 45000 ? "DAJ is reading your files…" : "DAJ answers as soon as its window is open on your laptop." }[q.state] }));
+      if (q.state !== "done") out.push(make("p", { className: "wait", textContent: { here: "Waiting on this phone for a connection.", problem: q.problem, answering: q.html ? "DAJ is writing…" : "DAJ is thinking about it. That can take a minute or two.", waiting: talk.some((x) => x.state === "answering") ? "DAJ answers this one next." : dajOpen() ? "DAJ gets to it in a moment." : "DAJ answers as soon as it's open." }[q.state] }));
     }
-    $("talk").replaceChildren(...(out.length ? out : [make("p", { className: "hint", textContent: "Ask about a class. DAJ answers with your class files, on your own laptop. To talk instead of typing, tap the microphone on your keyboard." })]));
+    $("talk").replaceChildren(...(out.length ? out : [make("p", { className: "hint", textContent: "Ask about a class. DAJ answers with your class files, on your own computer. To talk instead of typing, tap the microphone on your keyboard." })]));
     if (end && tab === "ask") scrollTo(0, document.body.scrollHeight);
   }
   async function listen() {
@@ -334,7 +335,7 @@
 
   const atHome = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   function unpaired() {
-    talk = []; box = { dajAt: 0, files: [] }; store.removeItem("daj-talk"); store.removeItem("daj-lately"); // so a lost phone shows nothing after Forget on the laptop. What it hasn't sent yet stays
+    talk = []; box = { dajAt: 0, files: [] }; store.removeItem("daj-talk"); store.removeItem("daj-lately"); // so a lost phone shows nothing after Forget in DAJ. What it hasn't sent yet stays
     $("pair").hidden = false; $("app").hidden = true; $("pair-home").hidden = atHome || !/iPhone|iPad/.test(navigator.userAgent);
   }
   $("pair-form").onsubmit = async (e) => {
@@ -347,7 +348,7 @@
       $("pair-note").textContent = "";
       navigator.storage?.persist?.().catch(() => {});
       start();
-    } catch (err) { $("pair-note").textContent = err.status ? err.message : "Can't reach the box. Is Tailscale on, on this phone?"; }
+    } catch (err) { $("pair-note").textContent = err.status ? err.message : "Can't reach DAJ. Is Tailscale on, on this phone?"; }
   };
 
   DajOutbox.api = api;
@@ -366,7 +367,7 @@
   const back = () => { if (key && document.visibilityState === "visible" && !$("app").hidden) { DajOutbox.send(); loadClasses(); refresh(); listen(); } };
   document.addEventListener("visibilitychange", back);
   addEventListener("online", back);
-  navigator.serviceWorker?.register("/sw.js").catch(() => {});
+  navigator.serviceWorker?.register("sw.js").catch(() => {});
   open(location.search.includes("record") ? "record" : location.search.includes("ask") ? "ask" : "scan");
   start();
 })();

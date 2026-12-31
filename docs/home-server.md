@@ -4,8 +4,8 @@
 
 | Extra | What you get | How |
 |---|---|---|
-| **DAJ on the server** (preview) | DAJ is open day and night, and every device in your home uses the same one from its browser. Your laptop does none of the AI's work. | [Set it up](guide.md#daj-on-a-home-server) |
-| **Phone and tablet with the laptop closed** | Scan pages, record lectures and ask DAJ from your phone while your laptop is shut in your bag. Without a server this works too, as long as DAJ is open on your computer. | [Set it up](guide.md#your-phone-and-tablet) |
+| **DAJ on the server** (preview) | DAJ is open day and night, and every device in your home uses the same one from its browser. Your laptop does none of the AI's work. Your phone and tablet have their own page in it: scan, record and ask. | [Set it up](guide.md#daj-on-a-home-server) |
+| **Only the phone part on the server** | DAJ stays on your computer, and your phone can still scan pages and record lectures while the laptop is shut in your bag. DAJ picks them up when you open it, and answers your questions then. Without a server this works too, as long as DAJ is open on your computer. | [Set it up](guide.md#your-phone-and-tablet) |
 
 What you need: a server with Docker Compose 2.23.1 or newer (TrueNAS works), and the free Tailscale app if you want to reach it away from home.
 

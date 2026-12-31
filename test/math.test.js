@@ -48,3 +48,10 @@ test("a formula can still be matched to your file", () => {
   const r = page.dajCite.cite(page.dajMarkdown.parse("The cutoff frequency is $f_c = \\frac{1}{2\\pi R C}$.", { math: true }), [{ text: "The cutoff frequency is fc = 1/(2 pi R C)." }]);
   assert.equal(r.matched, 1);
 });
+
+test("marks around your files that a small model copied don't show in the answer", () => {
+  const { toHtml } = require("../public/markdown");
+  assert.equal(toHtml('<<<FILE name="a.pdf" from="My files: a.pdf">>>\nV = IR\n<<<END FILE>>>'), toHtml("V = IR"));
+  assert.equal(toHtml(">>END FILE LIST>>>\nIt is 220 ohms."), toHtml("It is 220 ohms."));
+  assert.match(toHtml("```\ncat a >> FILE\n```"), /&gt;&gt; FILE/);
+});

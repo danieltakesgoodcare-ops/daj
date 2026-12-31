@@ -89,6 +89,7 @@
   const titleOf = (line) => { const t = line.trimEnd(); let end = t.length; while (t[end - 1] === "#") end--; return end < t.length && (!end || /\s/.test(t[end - 1])) ? t.slice(0, end).trimEnd() : t; };
   /** The whole text as blocks: heading, para, list, table, code, quote or rule. */
   function parse(text, { math = false } = {}) {
+    text = String(text ?? "").replace(/(?:<<<|>>)(?:END )?FILE\b[^<>\n]*(?:>>>|<<<)\n?/g, ""); // small models copy the marks around your files (wire.js) into the answer
     const out = [];
     const kept = [];
     const inline = (t) => { const runs = plainInline(t.replace(BAR, "|")); return kept.length ? withMath(runs, kept) : runs; };

@@ -260,16 +260,17 @@ DAJ's own page for iPhone, iPad and Android, with three buttons: **Scan**, **Rec
 
 - **Scan:** take a picture of each page, or choose photos or a PDF. Several pages become one PDF with white paper. DAJ files it in the class and week by the day you took it, and reads what's written on it, so class chats find it.
 - **Record:** the phone's microphone is closer to your professor than the laptop's. Lay the phone near the front with DAJ open; the screen goes dark after 10 seconds. A call doesn't end the recording. DAJ writes it down like any lecture. A recording from Voice Memos works too. Ask your professor first.
-- **Ask:** type, or tap the microphone on your keyboard, and add a photo if you like. The AI on your laptop answers with your class files. Scan a page, then ask about it: DAJ brings along what you scanned for that class in the last 15 minutes.
+- **Ask:** type, or tap the microphone on your keyboard, and add a photo if you like. The AI on your laptop, or on your server, answers with your class files. Scan a page, then ask about it: DAJ brings along what you scanned for that class in the last 15 minutes. Another question within 3 hours goes on in the same chat, and you find the chats in DAJ too.
 
 Nothing gets lost: without a connection, everything stays on the phone and goes out when you open the page again.
 
-**What you need:** the free [Tailscale](https://tailscale.com/download) app on the laptop and the phone, signed in to the same account. It connects only your own devices. No app store and no account with DAJ.
+**What you need:** the free [Tailscale](https://tailscale.com/download) app on the phone and on the laptop (or server), signed in to the same account. It connects only your own devices. No app store and no account with DAJ.
 
 **Set it up:** open **Settings and privacy**, then **Phone**, and pick one:
 
+- **DAJ itself runs on your home server:** press **Add a phone**. That's all: the phone page is at DAJ's own address, with `/phone/` at the end. Questions are answered and scans are read day and night, with no computer on.
 - **With only this laptop:** run the line DAJ shows once, paste the address it prints, and press **Turn it on**. The phone sends things while DAJ is open, and keeps them until then.
-- **With a home server** (TrueNAS, or any server with Docker Compose 2.23.1 or newer): you can scan and record with the laptop closed. DAJ collects everything the next time it's open, and questions wait for it too.
+- **DAJ on your laptop, and a home server** (TrueNAS, or any server with Docker Compose 2.23.1 or newer): you can scan and record with the laptop closed. DAJ collects everything the next time it's open, and questions wait for it too.
   1. On Tailscale's [DNS page](https://login.tailscale.com/admin/dns), turn on **MagicDNS** and **HTTPS Certificates**.
   2. In DAJ, press **Copy the app**. On TrueNAS, open **Apps**, **Discover Apps**, the three dots, **Install via YAML**, name it `daj-phone`, paste and save. On another server, save it as `compose.yaml` in a folder of its own and run `docker compose up -d` there.
   3. Open the log of its part called `door` (`docker compose logs door`) and click the link in it once, so Tailscale lets the server in.
@@ -344,6 +345,8 @@ You need a server with an Intel or AMD processor, about 8 GB of free memory and 
 2. Open the log of the part called `door` (with Docker: `docker compose logs door`). Open the Tailscale link in it and let the server in. In Tailscale, **MagicDNS** and **HTTPS certificates** have to be on. In its [list of machines](https://login.tailscale.com/admin/machines), open the menu of `daj` and choose **Disable key expiry**, or it stops after about 6 months.
 3. On any device with Tailscale, open `https://daj.<your tailnet>.ts.net` and choose a password. Do this right away, because the first visitor chooses it. To have it as an app, use your browser's **Install** or **Add to Home Screen**.
 
+- **Phone and tablet:** in **Settings and privacy**, open **Phone** and press **Add a phone**. [What it does](#your-phone-and-tablet)
+- **How fast it is:** measured with four cores of a laptop and no graphics card, an answer from class files takes about a minute, a scanned page about a minute, and a 50-minute lecture about 15 minutes. An older server takes longer. You don't have to wait: put the phone away, and it's there when you look again.
 - **Files:** the server's folder has `New files` and `Classes`. To use folders you have already, change the part before `:/files` in the text, for example to `/mnt/tank/school`. DAJ copies files; it never moves or deletes them.
 - **First start:** the AI is 3.4 GB, and the lecture and voice programs about 600 MB. DAJ opens meanwhile.
 - **Updates:** it looks for a new DAJ every night at 4 and each time it starts.

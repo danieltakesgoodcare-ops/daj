@@ -11,6 +11,11 @@ const MIN = 10; // letters in a password
 const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
 const scrypt = (password, salt) => new Promise((ok, no) => crypto.scrypt(password.normalize("NFKC"), salt, 64, (err, key) => (err ? no(err) : ok(key))));
 
+/** Does DAJ's own page ask, or a program? Other websites in your browser don't get in. */
+function sameSite({ headers: { origin, host } }) {
+  try { return !origin || new URL(origin).host === host; } catch { return false; } // "null" or nonsense: not DAJ's own page
+}
+
 const page = (first, problem) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DAJ</title>
 <style>:root{color-scheme:light dark;--bg:#f7f6f3;--box:#fff;--ink:#1f2328;--soft:#646a73;--line:#dedad2;--key:#1f5f5b;--on:#fff}@media(prefers-color-scheme:dark){:root{--bg:#17191c;--box:#1f2226;--ink:#e7e9ec;--soft:#9aa1aa;--line:#30343a;--key:#5fb3aa;--on:#0d1514}}
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}form{width:min(360px,88vw);padding:28px;background:var(--box);border:1px solid var(--line);border-radius:16px}
@@ -63,10 +68,7 @@ function createDoor({ file, now = Date.now }) {
 
   /** True when the visitor may go on to DAJ. Otherwise the door has answered already. */
   return async function door(req, res, url) {
-    const { origin, host } = req.headers;
-    let same = !origin;
-    try { same ||= new URL(origin).host === host; } catch { /* "null" or nonsense: not DAJ's own page */ }
-    if (!same) { answer(res, 403, "Cross-site requests are not allowed."); return false; }
+    if (!sameSite(req)) { answer(res, 403, "Cross-site requests are not allowed."); return false; }
     if (url.pathname === "/login" && req.method === "POST") {
       const f = await form(req); // read before the line starts, so one slow visitor can't hold up everybody
       const mine = turn.then(() => signIn(req, res, f));
@@ -87,4 +89,4 @@ function createDoor({ file, now = Date.now }) {
   };
 }
 
-module.exports = { createDoor };
+module.exports = { createDoor, sameSite };

@@ -42,6 +42,8 @@ const { createToday } = require("./today");
 const { createSemester } = require("./semester");
 const { createScans } = require("./scans");
 const { createPickup } = require("./pickup");
+const { createPhoneAnswers } = require("./phone-answers");
+const { sameSite } = require("./door");
 
 let PORT = Number(process.env.DAJ_PORT || 4747);
 let engine = null; // DAJ's built-in AI, when running as the desktop app
@@ -98,6 +100,22 @@ const ORGANIZER_FILE = path.join(DATA_DIR, "organizer.json");
 const SAMPLE_DIR = path.join(DATA_DIR, "sample"); // made by DAJ 0.2 and older
 let lectures = null;
 const pickup = createPickup({ file: path.join(DATA_DIR, "phone.json"), workDir: path.join(DATA_DIR, "phone"), getConfig: () => readOrganizer(), getLectures: () => lectures, onScan: (f) => scanCopies.add(f), onScanRead: (f) => scanCopies.finish(f) });
+const READ_PAGE = { timeoutMs: 10 * 60000, maxTokens: 3000 }; // a computer without a graphics card can take minutes a page
+let chatting = 0; // answers going to DAJ's page right now
+const phoneAnswers = createPhoneAnswers({
+  pickup, status: async () => ({ ...(await aiStatus()), model: (await readSettings()).model, fixed: !!door }), vision: visionModels, context: (query, course) => classContext(query, course), busy: () => chatting > 0,
+  chat: async (request, onText, signal) => {
+    memory.stop();
+    const { upstream, again } = await askLocal(request, signal);
+    let text = "";
+    await streamAnswer(upstream, { write: (t) => onText(text += t), end() {} }, signal, "local", again);
+    return text;
+  },
+  extract: (bytes, name) => reader.extractText(bytes, name, { maxChars: MAX_FILE_CHARS }),
+  readPage: (page, model, signal) => scans.read(page, model, (request, m) => askLocalJson(request, m, { ...READ_PAGE, signal })),
+  load: async (id) => JSON.parse(await fsp.readFile(path.join(CONV_DIR, `${id}.json`), "utf8")),
+  save: async (chat) => { await saveJson(path.join(CONV_DIR, `${chat.id}.json`), chat); memory.after(chat); },
+});
 const scanCopies = require("./scancopy").createScanCopies({
   folder: async () => ((await readSettings()).scanCopy === false ? "" : process.env.DAJ_SCAN_COPY || path.join(os.homedir(), "Downloads")),
   fileOf: async (rel) => { const c = await readOrganizer(); for (const root of [c.destination, c.inbox]) { const full = root && path.resolve(root, String(rel || "")); if (full && organizer.within(full, path.resolve(root)) && fs.existsSync(full)) return full; } return ""; },
@@ -254,12 +272,15 @@ async function modelServer(settings) {
 /** For engineering questions DAJ's own AI thinks first, which gets more of them right. The limit keeps it from going in circles. */
 const THINK = { chat_template_kwargs: { enable_thinking: true }, thinking_budget_tokens: 1200 };
 const THINK_LETTERS = 5000; // about the same, for Ollama and LM Studio, which have no such limit: a small model can argue with itself for many minutes
+const THINK_LOOK = Number(process.env.DAJ_THINK_LOOK) || 8;
+/** Has it thought long enough? After a few seconds the speed shows: a computer without a graphics card would need minutes, so there the answer starts right away. */
+const thoughtEnough = (letters, seconds, most) => letters > most || (seconds > THINK_LOOK && (letters / seconds) * 60 < THINK_LETTERS);
 
 /** Pass on the words of a streaming answer as plain text. */
-/** again: stops this answer and asks once more without thinking, for when the thinking goes on and on before the first word. */
+/** again: { ask, letters }: stops this answer and asks once more without thinking, for when the thinking goes on and on before the first word. */
 async function streamAnswer(upstream, res, signal, where, again = null) {
   const decoder = new TextDecoder();
-  let buffer = "", thought = 0;
+  let buffer = "", thought = 0, began = 0, cut = false;
   const sources = new Map(); // web pages an online model (such as Perplexity's Sonar) searched, listed under its answer
   const addSource = (url, title) => { if (typeof url === "string" && /^https?:\/\//.test(url) && !sources.has(url)) sources.set(url, String(title || "").replace(/[\[\]\n]/g, " ").trim().slice(0, 120)); };
   try {
@@ -277,15 +298,16 @@ async function streamAnswer(upstream, res, signal, where, again = null) {
           const { content: delta, reasoning, reasoning_content } = json.choices?.[0]?.delta || {};
           if (delta) { res.write(delta); again = null; }
           thought += (reasoning || reasoning_content || "").length;
+          if (thought) began ||= Date.now();
           for (const url of Array.isArray(json.citations) ? json.citations : []) addSource(url);
           for (const a of json.choices?.[0]?.delta?.annotations || json.choices?.[0]?.message?.annotations || []) if (a?.type === "url_citation") addSource(a.url_citation?.url, a.url_citation?.title);
         } catch {
           /* ignore partial lines */
         }
       }
-      if (again && thought > THINK_LETTERS) break; // this closes the connection, and that stops the model
+      if ((cut = !!again && thought > 0 && thoughtEnough(thought, (Date.now() - began) / 1000, again.letters))) break; // this closes the connection, and that stops the model
     }
-    if (again && thought > THINK_LETTERS) return await streamAnswer(await again(), res, signal, where);
+    if (cut) return await streamAnswer(await again.ask(), res, signal, where);
   } catch (err) {
     if (!signal.aborted) res.write(`\n\n[DAJ: the stream from the ${where} model was interrupted.]`);
   }
@@ -422,6 +444,71 @@ async function visionModels() {
   const ollama = ((await get("/api/tags")).models || []).filter((m) => m.capabilities?.includes("vision")).sort((a, b) => a.size - b.size).map((m) => m.name);
   const models = ollama.length ? ollama : ((await get("/api/v0/models")).data || []).filter((m) => m.type === "vlm").map((m) => m.id); // LM Studio
   return pick(models);
+}
+
+/** Status of the configured model server, or the one found on this computer if none is configured. */
+async function aiStatus() {
+  const settings = await readSettings();
+  if (!settings.serverUrl && engine) {
+    const view = { runtime: "DAJ's built-in AI", builtIn: true, detail: "" };
+    try {
+      const { base } = await modelServer(settings);
+      return { ...view, serverUrl: base, ok: true, models: engine.models() };
+    } catch (err) {
+      return { ...view, serverUrl: "", ok: false, models: [], detail: err.message };
+    }
+  }
+  if (settings.serverUrl) {
+    const r = await probe(settings.serverUrl);
+    return { serverUrl: settings.serverUrl, runtime: runtimeName(settings.serverUrl), ...r };
+  }
+  for (const s of KNOWN_SERVERS) {
+    const r = await probe(s.url);
+    if (r.ok) {
+      const next = { ...settings, serverUrl: s.url };
+      if (!next.model && r.models[0]) next.model = r.models[0];
+      await saveJson(SETTINGS_FILE, next);
+      return { serverUrl: s.url, runtime: s.name, autoDetected: true, ...r };
+    }
+  }
+  return {
+    serverUrl: "",
+    runtime: "",
+    ok: false,
+    models: [],
+    detail: AI_URL ? AI_WAIT : "No local model server found on port 1234 (LM Studio) or 11434 (Ollama).",
+  };
+}
+
+/** Start a chat answer from a model on this computer. An error says in plain words what's wrong. */
+async function askLocal({ model, messages, think }, signal) {
+  const problem = (message, status = 502) => Object.assign(new Error(message), { status });
+  const { base, headers, builtIn } = await modelServer(await readSettings()).catch((err) => { throw problem(err.message); });
+  if (!base || !isLocalUrl(base)) throw problem("No local model server is connected. DAJ never falls back to a cloud model.", 400);
+  if (typeof model !== "string" || !Array.isArray(messages)) throw problem("model and messages are required.", 400);
+  const ask = (extra) => fetch(`${base}/v1/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify({ model, messages, stream: true, ...extra }),
+    signal,
+  });
+  let upstream, again = null;
+  try {
+    if (builtIn) {
+      upstream = await ask(think === true ? THINK : {});
+      if (think === true) again = { ask: () => ask({}), letters: Infinity }; // it ends its thinking by itself, but not soon enough on a slow computer
+    } else {
+      // In Ollama and LM Studio, models such as Qwen think for minutes before the first word unless they're told not to.
+      const quiet = think !== true && !REASONING_MODEL.test(model);
+      upstream = await ask(quiet ? { reasoning_effort: "none" } : {});
+      if (think === true && !REASONING_MODEL.test(model)) again = { ask: async () => { const r = await ask({ reasoning_effort: "none" }); return r.ok ? r : ask({}); }, letters: THINK_LETTERS };
+      if (quiet && upstream.status === 400) upstream = await ask({}); // some models don't accept reasoning_effort
+    }
+  } catch {
+    throw problem(`Could not reach the local model server at ${base}.`);
+  }
+  if (!upstream.ok || !upstream.body) throw problem(`The local server returned HTTP ${upstream.status}. ${(await upstream.text().catch(() => "")).slice(0, 300)}`);
+  return { upstream, again, base };
 }
 
 /** Ask a local model for one JSON answer: the selected chat model unless another is named. */
@@ -712,6 +799,10 @@ async function saveMade(code, stem, ext, data) {
 }
 const courseTitle = (code) => (code === "@*" ? "General inquiries" : String(code).replace(/^@/, "")).replace(/[<>:"/\\|?*]/g, " ");
 
+/** Which files DAJ reads and opens: for its page, and for the questions from your phone. */
+const FILE_TYPES = { text: [...TEXT_EXTENSIONS].filter((e) => !reader.NETLIST.has(e)), docs: [...reader.DOC_EXT, ...reader.NETLIST], openable: [...OPENABLE], engineering: [...reader.ENGINEERING, ...reader.NETLIST] };
+require("./public/wire").useTypes(FILE_TYPES);
+
 /** Send a sound file, or the part the player asks for when skipping around. */
 function sendAudio(req, res, { full, size }) {
   const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
@@ -772,9 +863,8 @@ async function handleLectures(req, res, url) {
 async function handlePhone(req, res, p, url) {
   const id = url.searchParams.get("id") || "";
   if (req.method === "GET") {
-    if (p === "/api/phone") return send(res, 200, { ...(await pickup.view()), scanCopy: (await readSettings()).scanCopy !== false });
+    if (p === "/api/phone") return send(res, 200, { ...(await pickup.view()), ...phoneAnswers.view(), scanCopy: (await readSettings()).scanCopy !== false });
     if (p === "/api/phone/phones") return send(res, 200, await pickup.phones());
-    if (p === "/api/phone/questions") return send(res, 200, await pickup.questions());
     if (p === "/api/phone/picture") { res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "no-store" }); return res.end(await pickup.picture(id)); }
   }
   if (req.method === "POST") {
@@ -785,9 +875,8 @@ async function handlePhone(req, res, p, url) {
     if (p === "/api/phone/collect") return send(res, 200, await pickup.collect());
     if (p === "/api/phone/pair") return send(res, 200, await pickup.pair(15));
     if (p === "/api/phone/forget") return send(res, 200, await pickup.forget(String(body.id || "")));
-    if (p === "/api/phone/answer") return send(res, 200, await pickup.answer(id, body));
     if (p === "/api/phone/copy") { const s = await readSettings(); await saveJson(SETTINGS_FILE, { ...s, scanCopy: body.on === true }); return send(res, 200, { on: body.on === true }); }
-    if (p === "/api/phone/read") return send(res, 200, await pickup.read(id));
+    if (p === "/api/phone/read") { phoneAnswers.drawn(id); return send(res, 200, await pickup.read(id)); }
   }
   return send(res, 404, { error: "Not found." });
 }
@@ -818,6 +907,9 @@ async function handleOnline(req, res, p) {
 }
 
 // ---------- API handlers ----------
+
+/** What the AI gets to read for one question in a class chat: the parts of the files that fit, due dates, and what DAJ remembers. */
+const classContext = async (query, course, how = { onProgress() {}, shouldStop: () => false }) => ({ ...(await courses.context(query, course, how)), dueDates: await calendars.forChat(course).catch(() => ""), memory: await memory.forChat(course) });
 
 async function handleApi(req, res, url) {
   const p = url.pathname;
@@ -924,7 +1016,7 @@ async function handleApi(req, res, url) {
     return send(res, 200, { ok: true });
   }
   // The kinds of files DAJ can read and open, so the page never keeps its own list.
-  if (p === "/api/types" && req.method === "GET") return send(res, 200, { text: [...TEXT_EXTENSIONS].filter((e) => !reader.NETLIST.has(e)), docs: [...reader.DOC_EXT, ...reader.NETLIST], openable: [...OPENABLE], engineering: [...reader.ENGINEERING, ...reader.NETLIST] });
+  if (p === "/api/types" && req.method === "GET") return send(res, 200, FILE_TYPES);
   // The circuit simulator (simulate.js): for a netlist in an answer, or a circuit file in one of your folders.
   if (p === "/api/simulate" && req.method === "POST") {
     const body = await readBody(req);
@@ -1036,8 +1128,7 @@ async function handleApi(req, res, url) {
     res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" });
     const line = (value) => { if (!closed) res.write(JSON.stringify(value) + "\n"); };
     try {
-      const found = await courses.context(String(body.query || ""), String(body.course || ""), { onProgress: (done, total) => line({ done, total }), shouldStop: () => closed, overview: body.overview === true });
-      line({ result: { ...found, dueDates: await calendars.forChat(String(body.course || "")).catch(() => ""), memory: await memory.forChat(String(body.course || "")) } });
+      line({ result: await classContext(String(body.query || ""), String(body.course || ""), { onProgress: (done, total) => line({ done, total }), shouldStop: () => closed, overview: body.overview === true }) });
     } catch (err) {
       line({ error: err.message });
     }
@@ -1190,9 +1281,7 @@ async function handleApi(req, res, url) {
     setTimeout(restartNow, 300);
     return;
   }
-  if (p === "/api/settings" && req.method === "GET") {
-    return send(res, 200, await readSettings());
-  }
+  if (p === "/api/settings" && req.method === "GET") return send(res, 200, { ...(await readSettings()), home: !!door }); // home: the page says "server" where it's one
 
   if (p === "/api/settings" && req.method === "PUT") {
     const body = await readBody(req);
@@ -1210,42 +1299,10 @@ async function handleApi(req, res, url) {
     if (Array.isArray(body.councilModels)) next.councilModels = body.councilModels.filter((m) => typeof m === "string");
     if (typeof body.workspaceFolder === "string") next.workspaceFolder = body.workspaceFolder.trim().replace(/^"(.*)"$/, "$1");
     await saveJson(SETTINGS_FILE, next);
-    return send(res, 200, next);
+    return send(res, 200, { ...next, home: !!door });
   }
 
-  // Status of the configured server, or auto-detect if none is configured.
-  if (p === "/api/status" && req.method === "GET") {
-    const settings = await readSettings();
-    if (!settings.serverUrl && engine) {
-      const view = { runtime: "DAJ's built-in AI", builtIn: true, detail: "" };
-      try {
-        const { base } = await modelServer(settings);
-        return send(res, 200, { ...view, serverUrl: base, ok: true, models: engine.models() });
-      } catch (err) {
-        return send(res, 200, { ...view, serverUrl: "", ok: false, models: [], detail: err.message });
-      }
-    }
-    if (settings.serverUrl) {
-      const r = await probe(settings.serverUrl);
-      return send(res, 200, { serverUrl: settings.serverUrl, runtime: runtimeName(settings.serverUrl), ...r });
-    }
-    for (const s of KNOWN_SERVERS) {
-      const r = await probe(s.url);
-      if (r.ok) {
-        const next = { ...settings, serverUrl: s.url };
-        if (!next.model && r.models[0]) next.model = r.models[0];
-        await saveJson(SETTINGS_FILE, next);
-        return send(res, 200, { serverUrl: s.url, runtime: s.name, autoDetected: true, ...r });
-      }
-    }
-    return send(res, 200, {
-      serverUrl: "",
-      runtime: "",
-      ok: false,
-      models: [],
-      detail: AI_URL ? AI_WAIT : "No local model server found on port 1234 (LM Studio) or 11434 (Ollama).",
-    });
-  }
+  if (p === "/api/status" && req.method === "GET") return send(res, 200, await aiStatus());
 
   if (p === "/api/vision" && req.method === "GET") return send(res, 200, await visionModels());
   if (p === "/api/models/more") {
@@ -1270,51 +1327,14 @@ async function handleApi(req, res, url) {
       res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
       return streamAnswer(upstream, res, gone.signal, "online");
     }
-    let server;
+    const gone = new AbortController();
+    res.on("close", () => gone.abort());
+    chatting++;
     try {
-      server = await modelServer(await readSettings());
-    } catch (err) {
-      return send(res, 502, { error: err.message });
-    }
-    const { base } = server;
-    if (!base || !isLocalUrl(base)) {
-      return send(res, 400, { error: "No local model server is connected. DAJ never falls back to a cloud model." });
-    }
-    if (typeof body.model !== "string" || !Array.isArray(body.messages)) {
-      return send(res, 400, { error: "model and messages are required." });
-    }
-    const upstreamController = new AbortController();
-    res.on("close", () => upstreamController.abort());
-    const ask = (extra) => fetch(`${base}/v1/chat/completions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...server.headers },
-      body: JSON.stringify({ model: body.model, messages: body.messages, stream: true, ...extra }),
-      signal: upstreamController.signal,
-    });
-    let upstream, again = null;
-    try {
-      if (server.builtIn) upstream = await ask(body.think === true ? THINK : {});
-      else {
-        // In Ollama and LM Studio, models such as Qwen think for minutes before the first word unless they're told not to.
-        const quiet = body.think !== true && !REASONING_MODEL.test(body.model);
-        upstream = await ask(quiet ? { reasoning_effort: "none" } : {});
-        if (body.think === true && !REASONING_MODEL.test(body.model)) again = async () => { const r = await ask({ reasoning_effort: "none" }); return r.ok ? r : ask({}); };
-        if (quiet && upstream.status === 400) upstream = await ask({}); // some models don't accept reasoning_effort
-      }
-    } catch (err) {
-      return send(res, 502, { error: `Could not reach the local model server at ${base}.` });
-    }
-    if (!upstream.ok || !upstream.body) {
-      const text = await upstream.text().catch(() => "");
-      return send(res, 502, { error: `The local server returned HTTP ${upstream.status}. ${text.slice(0, 300)}` });
-    }
-    res.writeHead(200, {
-      "Content-Type": "text/plain; charset=utf-8",
-      "Cache-Control": "no-store",
-      "X-DAJ-Server": base,
-      "X-DAJ-Model": body.model,
-    });
-    return streamAnswer(upstream, res, upstreamController.signal, "local", again);
+      const { upstream, again, base } = await askLocal(body, gone.signal);
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-DAJ-Server": base, "X-DAJ-Model": body.model });
+      return await streamAnswer(upstream, res, gone.signal, "local", again);
+    } finally { chatting--; }
   }
 
   // ----- conversations (saved as JSON files in data/conversations) -----
@@ -1381,7 +1401,7 @@ async function handleApi(req, res, url) {
     const done = await scans.page(body.hash, Number(body.page));
     if (done) return send(res, 200, { ...done, saved: true });
     const { model } = await visionModels();
-    return send(res, 200, await scans.read(body, model, (request, m) => askLocalJson(request, m, { timeoutMs: 10 * 60000, maxTokens: 3000 }))); // a computer without a graphics card can take minutes a page
+    return send(res, 200, await scans.read(body, model, (request, m) => askLocalJson(request, m, READ_PAGE)));
   }
 
   // ----- workspace folder: read-only listing and preview of ONE user-chosen folder -----
@@ -1490,7 +1510,9 @@ async function serveStatic(req, res, url) {
 
 const server = http.createServer(async (req, res) => {
   if (door) {
-    try { if (!(await door(req, res, new URL(req.url, "http://daj")))) return; } catch (err) { return res.headersSent ? res.end() : send(res, err.status || 500, { error: err.message }); }
+    const at = new URL(req.url, "http://daj");
+    if (at.pathname === "/phone" || at.pathname.startsWith("/phone/")) return phonePage(req, res, at);
+    try { if (!(await door(req, res, at))) return; } catch (err) { return res.headersSent ? res.end() : send(res, err.status || 500, { error: err.message }); }
   }
   // Only answer to DAJ's own address, so a website can't reach it under another name. (On a home server, the door checks this and asks for the password.)
   else if (![`127.0.0.1:${PORT}`, `localhost:${PORT}`].includes(req.headers.host)) {
@@ -1511,6 +1533,19 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+/**
+ * On a home server your phone finds its page at DAJ's own address, under /phone/, so there's no second app to install. It's the phone box (phone/box.js):
+ * every phone has its own key and never gets to the rest of DAJ, which is why this part doesn't ask for DAJ's password.
+ */
+function phonePage(req, res, url) {
+  const handle = pickup.box();
+  if (!sameSite(req)) return send(res, 403, { error: "Cross-site requests are not allowed." });
+  if (!handle) return send(res, 404, { error: "The phone part is off. Turn it on in DAJ: Settings, then Phone." });
+  if (url.pathname === "/phone") { res.writeHead(303, { Location: "/phone/" }); return res.end(); }
+  req.url = url.pathname.slice("/phone".length) + url.search;
+  return handle(req, res);
+}
+
 let door = null; // the password in front of DAJ on a home server (door.js)
 /** Used by the desktop app and homeserver.js. Port 0 picks any free port. Returns the port in use. */
 async function startServer(options) {
@@ -1528,7 +1563,9 @@ async function startServer(options) {
   if (updater && (await readSettings()).autoUpdate !== false) updater.start();
   openLectures(options.speech);
   pickup.setLock(options.lock || null);
+  pickup.atHome(!!door);
   pickup.view().then((v) => { if (v.connected) pickup.start(); }).catch(() => {}); // collects every 30 seconds while DAJ is open
+  phoneAnswers.start();
   voice = createVoice({ dir: path.join(DATA_DIR, "voice"), speech: options.speech, folder: options.voice });
   const test = process.env.DAJ_ONLINE_TEST; // only for tests, and only on this computer
   online = createOnline({ file: path.join(DATA_DIR, "online.json"), lock: options.lock, bases: test && isLocalUrl(test) ? { groq: `${test}/groq`, openrouter: `${test}/openrouter` } : {} });
@@ -1566,6 +1603,7 @@ if (require.main === module) {
     openLectures(null); // the speech engine comes with the desktop app
     inbox.start();
     pickup.view().then((v) => { if (v.connected) pickup.start(); }).catch(() => {});
+    phoneAnswers.start();
     server.listen(PORT, "127.0.0.1", () => {
       console.log(`DAJ is running at http://127.0.0.1:${PORT}`);
       console.log("It only listens on this computer and only talks to local model servers.");
@@ -1574,4 +1612,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { isLocalUrl, insideWorkspace, startServer, stopHelpers: () => { pickup.stop(); catalog?.stopAll(); inbox.close(); voice.close(); if (lectures) lectures.close(); } };
+module.exports = { isLocalUrl, insideWorkspace, startServer, stopHelpers: () => { phoneAnswers.stop(); pickup.stop(); catalog?.stopAll(); inbox.close(); voice.close(); if (lectures) lectures.close(); } };

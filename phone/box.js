@@ -1,7 +1,7 @@
 // DAJ phone box: takes scans and lecture recordings from a phone and keeps them until DAJ has filed them.
 // One small Node program with no packages. It runs on an always-on home server (or inside DAJ),
-// so the phone never needs the laptop to be open. DAJ collects new files when it opens, then confirms.
-// It also carries questions to DAJ and the answers back: DAJ asks the box, so nothing has to reach the laptop.
+// so the phone never needs DAJ to be open. DAJ collects new files when it opens, then confirms.
+// It also carries questions to DAJ and the answers back: DAJ asks the box, so nothing has to reach your computer.
 // Rules: a key for each phone and one for DAJ, and the box only knows their fingerprints; size and type limits;
 // nothing is deleted before DAJ confirms it, and confirmed files stay 30 more days. Never put this on the
 // public internet (no Tailscale Funnel).
@@ -182,7 +182,7 @@ function createBox({ dir, dajHash, now = () => Date.now(), freeBytes = null, lim
     return listPhones();
   }
 
-  // ---------- classes, sent by DAJ so the phone has buttons while the laptop is closed ----------
+  // ---------- classes, sent by DAJ so the phone has buttons while DAJ is closed ----------
   async function classes() {
     try { return JSON.parse(await fsp.readFile(classesFile, "utf8")); } catch { return { classes: [] }; }
   }
@@ -339,7 +339,7 @@ function createBox({ dir, dajHash, now = () => Date.now(), freeBytes = null, lim
     const text = String(body.text || "").trim();
     if (!ID.test(String(body.id)) || !text || text.length > 8000) throw fail("Type a question first (up to 8,000 characters).");
     if (!questions.some((q) => q.id === body.id)) {
-      if (openQuestions().length >= 50) throw fail("50 questions are waiting for DAJ already. Open DAJ on your laptop first.", 429);
+      if (openQuestions().length >= 50) throw fail("50 questions are waiting for DAJ already. Open DAJ first.", 429);
       const course = COURSE.test(String(body.course || "")) ? body.course : "";
       const q = { id: body.id, phone, course, text, picture: ID.test(String(body.picture)) ? body.picture : "", at: now(), state: "waiting", html: "", rev: ++rev };
       write("questions.json", [...questions, q]);
@@ -353,6 +353,7 @@ function createBox({ dir, dajHash, now = () => Date.now(), freeBytes = null, lim
   function answer(id, body) {
     const q = questions.find((x) => x.id === id);
     if (!q) throw fail("Not found.", 404);
+    if (q.state === "done" && !body.done) return { ok: true }; // a piece that comes late doesn't open a finished answer again
     Object.assign(q, { html: String(body.html || "").slice(0, 400000), state: body.done ? "done" : "answering", rev: ++rev, ...(body.done ? { answeredAt: now() } : {}) });
     if (body.done) write("questions.json", questions);
     changed();

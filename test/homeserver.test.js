@@ -76,17 +76,29 @@ test("a damaged sign-in file never lets a stranger choose a new password", async
   assert.throws(() => createDoor({ file }), /can't be read/);
 });
 
-test("the whole DAJ runs behind the door and uses the AI beside it", async (t) => {
+/** The real program, as the server's text starts it. answer(request): what the pretend AI beside it does with a chat. */
+async function wholeDaj(t, answer = () => {}) {
   const dir = temp(t);
-  const ai = http.createServer((req, res) => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ data: [{ id: "qwen3.5:4b" }] })); });
+  const ai = http.createServer(async (req, res) => {
+    let body = "";
+    for await (const c of req) body += c;
+    if (req.url === "/v1/chat/completions") return answer(JSON.parse(body), res);
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ data: [{ id: "qwen3.5:4b" }], models: [{ name: "qwen3.5:4b", size: 1, capabilities: ["vision"] }] }));
+  });
   await new Promise((r) => ai.listen(0, "127.0.0.1", r));
   const port = await new Promise((ok) => { const s = http.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => ok(p)); }); });
-  const child = spawn(process.execPath, ["homeserver.js"], { cwd: ROOT, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", DAJ_DATA: path.join(dir, "data"), DAJ_FILES: path.join(dir, "files"), DAJ_HOST: "127.0.0.1", DAJ_PORT: String(port), DAJ_AI_URL: `http://localhost.:${ai.address().port}`, DAJ_ENGINES: "", DAJ_UPDATE: "" }, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, ["homeserver.js"], { cwd: ROOT, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", DAJ_DATA: path.join(dir, "data"), DAJ_FILES: path.join(dir, "files"), DAJ_HOST: "127.0.0.1", DAJ_PORT: String(port), DAJ_AI_URL: `http://localhost.:${ai.address().port}`, DAJ_ENGINES: "", DAJ_UPDATE: "", DAJ_SCAN_COPY: path.join(dir, "copies") }, stdio: ["ignore", "pipe", "pipe"] });
   let said = "";
   for (const s of [child.stdout, child.stderr]) s.on("data", (d) => { said += d; });
   t.after(async () => { ai.closeAllConnections(); ai.close(); if (child.exitCode === null) { const gone = new Promise((r) => child.once("exit", r)); child.kill(); await gone; } });
   for (let i = 0; i < 100 && !/is open/.test(said); i++) { assert.equal(child.exitCode, null, said); await new Promise((r) => setTimeout(r, 100)); }
   const base = `http://127.0.0.1:${port}`;
+  return { dir, base };
+}
+
+test("the whole DAJ runs behind the door and uses the AI beside it", async (t) => {
+  const { dir, base } = await wholeDaj(t);
   assert.equal((await send(base, "/api/organizer")).status, 401);
   assert.equal((await send(base, "/app.js")).status, 303);
   const cookie = cookieOf(await send(base, "/login", { form: { password: PASS, again: PASS } }));
@@ -95,6 +107,68 @@ test("the whole DAJ runs behind the door and uses the AI beside it", async (t) =
   assert.deepEqual([config.inbox, config.destination], [path.join(dir, "files", "New files"), path.join(dir, "files", "Classes")]);
   assert.deepEqual((await get("/api/status")).models, ["qwen3.5:4b"]);
   assert.match(await (await send(base, "/", { cookie })).text(), /id="today"/);
+  // the page says "server" where it's one, and that is never kept as a setting
+  assert.equal((await get("/api/settings")).home, true);
+  assert.ok((await get("/api/types")).docs.includes(".pdf"), "the page knows which files DAJ reads");
+  const saved = await fetch(`${base}/api/settings`, { method: "PUT", headers: { Cookie: cookie, "Content-Type": "application/json" }, body: JSON.stringify({ readAloud: true, home: false }) });
+  assert.equal((await saved.json()).home, true);
+  assert.equal("home" in JSON.parse(fs.readFileSync(path.join(dir, "data", "settings.json"), "utf8")), false);
+});
+
+test("a phone scans and asks at the server's own address, with nobody having DAJ open", async (t) => {
+  const asked = [];
+  const { dir, base } = await wholeDaj(t, (request, res) => {
+    asked.push(request);
+    if (!request.stream) return res.setHeader("Content-Type", "application/json").end(JSON.stringify({ choices: [{ message: { content: "Problem 4: find the gain" } }] })); // reads the scanned page
+    res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: "The gain " } }] })}\n\n`);
+    res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: "is $A_v = 10$." } }] })}\n\ndata: [DONE]\n\n`);
+  });
+  const cookie = cookieOf(await send(base, "/login", { form: { password: PASS, again: PASS } }));
+  const daj = (p, body, method = body ? "POST" : "GET") => fetch(base + p, { method, headers: { Cookie: cookie, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+  const { config } = await (await daj("/api/organizer")).json();
+  assert.equal((await daj("/api/organizer", { ...config, semester: "Spring Semester - 2027", classes: [{ code: "EEE-302", name: "Electronics" }] }, "PUT")).status, 200);
+
+  assert.equal((await send(base, "/phone/")).status, 404, "off until somebody turns it on");
+  assert.equal((await (await daj("/api/phone")).json()).home, true);
+  assert.match((await (await daj("/api/phone/connect", { url: base, own: true })).json()).error, /https address/);
+  assert.equal((await (await daj("/api/phone/connect", { url: "https://daj.tail1234.ts.net", own: true })).json()).address, "https://daj.tail1234.ts.net/phone");
+  const { code, address } = await (await daj("/api/phone/pair", {})).json();
+  assert.equal(address, "https://daj.tail1234.ts.net/phone");
+
+  // the page is open to a phone that has no password, and nothing else is
+  assert.equal((await send(base, "/phone")).headers.get("location"), "/phone/");
+  const page = await send(base, "/phone/");
+  assert.match(await page.text(), /id="pair-form"/);
+  assert.match(page.headers.get("content-security-policy"), /default-src 'self'/);
+  for (const f of ["app.js", "sw.js", "manifest.webmanifest", "icon.png"]) assert.equal((await send(base, `/phone/${f}`)).status, 200, f);
+  assert.equal((await send(base, "/phone/api/mine")).status, 401);
+  assert.equal((await send(base, "/phone/", { origin: "https://evil.example" })).status, 403);
+  for (const p of ["/phone/../api/organizer", "/phone/%2e%2e/api/organizer", "/phone//api/organizer", "/phonex"]) assert.notEqual((await send(base, p)).status, 200, p);
+  const { key } = await (await fetch(`${base}/phone/api/pair/use`, { method: "POST", body: JSON.stringify({ code, name: "iPhone" }) })).json();
+  assert.equal((await fetch(`${base}/api/organizer`, { headers: { Authorization: `Bearer ${key}` } })).status, 401, "a phone's key doesn't open the rest of DAJ");
+  const phone = async (route, body, raw) => (await fetch(`${base}/phone/api/${route}`, { method: raw ? "PUT" : body ? "POST" : "GET", headers: { Authorization: `Bearer ${key}` }, body: raw || (body && JSON.stringify(body)) })).json();
+  assert.deepEqual((await phone("classes")).classes.map((c) => c.code), ["EEE-302"]);
+
+  const pdf = require("../phone/public/scan").makePdf([fs.readFileSync(path.join(__dirname, "sample-photos", "notes.jpg"))]);
+  const up = crypto.randomBytes(16).toString("hex");
+  await phone("uploads", { id: up, kind: "scan", course: "EEE-302", label: "homework", name: "scan.pdf", takenAt: "2027-01-06T10:20", size: pdf.length });
+  await phone(`uploads/${up}?offset=0`, null, pdf);
+  await phone(`uploads/${up}/done`, { bytes: pdf.length });
+  await phone("questions", { id: crypto.randomBytes(16).toString("hex"), course: "EEE-302", text: "What does the page I just scanned ask for?" });
+  let q;
+  for (let i = 0; i < 400 && q?.state !== "done"; i++) { [q] = (await phone("questions")).questions; await new Promise((r) => setTimeout(r, 100)); }
+  assert.equal(q.state, "done", "the answer came");
+  assert.match(q.html, /The gain is <span class="katex"|The gain is <math|The gain is/);
+  assert.match(asked.find((r) => r.stream).messages.at(-1).content, /Problem 4: find the gain/, "the scan was read and went along");
+  const [file] = (await phone("mine")).files;
+  assert.equal(file.state, "confirmed");
+  assert.ok(fs.existsSync(path.join(dir, "files", "Classes", file.filedAs)), "the scan is in the class folder");
+  const [chat] = await (await daj("/api/conversations")).json();
+  assert.equal(chat.title, "Phone: What does the page I just scanned ask for?".slice(0, 57));
+  assert.equal((await (await daj("/api/phone")).json()).answered.chat, chat.id, "DAJ's page hears about it");
+
+  await daj("/api/phone/disconnect", {});
+  assert.equal((await send(base, "/phone/")).status, 404, "off again");
 });
 
 test("DAJ never opens to other devices without the door", async () => {

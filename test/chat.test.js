@@ -15,8 +15,9 @@ test("a chat doesn't let the model think in silence, unless the question or the 
     req.on("data", (d) => { raw += d; }).on("end", () => {
       const body = JSON.parse(raw || "{}");
       asked.push(body);
-      if (body.model === "ponders" && !body.reasoning_effort) { // argues with itself forever
-        const more = setInterval(() => res.write(`data: ${JSON.stringify({ choices: [{ delta: { reasoning: "But wait, the rules say something else. ".repeat(5) } }] })}\n\n`), 2);
+      if (/ponders|slowly/.test(body.model) && !body.reasoning_effort) { // argues with itself forever, or thinks at the speed of a computer without a graphics card
+        const slow = body.model === "slowly";
+        const more = setInterval(() => res.write(`data: ${JSON.stringify({ choices: [{ delta: { reasoning: slow ? "Hmm. " : "But wait, the rules say something else. ".repeat(5) } }] })}\n\n`), slow ? 100 : 2);
         return res.on("close", () => { clearInterval(more); stopped = true; });
       }
       if (body.model === "old" && body.reasoning_effort) return res.writeHead(400).end("unknown field"); // some models don't accept it
@@ -26,6 +27,7 @@ test("a chat doesn't let the model think in silence, unless the question or the 
   await new Promise((r) => ai.listen(0, "127.0.0.1", r));
   process.env.DAJ_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "daj-chat-"));
   fs.writeFileSync(path.join(process.env.DAJ_DATA, "settings.json"), JSON.stringify({ serverUrl: `http://127.0.0.1:${ai.address().port}` }));
+  process.env.DAJ_THINK_LOOK = "0.6"; // seconds, instead of 8
   const { startServer, stopHelpers } = require("../server");
   const base = `http://127.0.0.1:${await startServer({ port: 0 })}`;
   t.after(() => { ai.close(); stopHelpers(); setTimeout(() => process.exit(), 100).unref(); });
@@ -41,4 +43,8 @@ test("a chat doesn't let the model think in silence, unless the question or the 
   assert.deepEqual(await chat("old"), ["none", undefined], "asked again the plain way");
   assert.deepEqual(await chat("ponders", true), [undefined, "none"], "thinking that never ends is cut off, and the answer comes without it");
   assert.equal(stopped, true, "and the model isn't left thinking");
+  stopped = false;
+  const t0 = Date.now();
+  assert.deepEqual(await chat("slowly", true), [undefined, "none"], "a slow computer would think for minutes, so it answers right away");
+  assert.ok(stopped && Date.now() - t0 < 4000, "seen after a moment");
 });

@@ -145,14 +145,13 @@ test("names that JavaScript objects already have are just class codes", async ()
 });
 
 test("the notes go to the AI on this computer and never to an online one", () => {
-  const app = fs.readFileSync(path.join(__dirname, "../public/app.js"), "utf8");
-  const take = (name) => app.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n}\\n`))[0];
-  const wire = new Function("courseLabel", "MAX_LIST_CHARS", `${take("contextWire")}${take("userWireContent")} return userWireContent;`)(String, 1000);
+  const { userWireContent: wire } = require("../public/wire");
   const question = { content: "What is a Bode plot?", context: { course: "EEE-315", files: [], list: [], total: 0, dueDates: "- lab 4", memory: "- Dec 23: Finished lab 3" } };
   assert.match(wire(question), /Finished lab 3/);
   assert.match(wire(question, true, true), /lab 4[\s\S]*Bode plot/);
   assert.ok(!wire(question, true, true).includes("Finished lab 3"));
   assert.ok(!wire(question, false).includes("Finished lab 3"), "only the newest question carries them");
+  const app = ["wire", "app"].map((f) => fs.readFileSync(path.join(__dirname, `../public/${f}.js`), "utf8")).join("\n");
   const calls = [...app.matchAll(/userWireContent\((?!msg)(.*?)\)[ }]/g)].map((m) => m[1]);
   assert.ok(calls.length >= 2 && calls.every((c) => c.includes("isOnline(model)")), `every request says whether its AI is online: ${calls}`);
 });

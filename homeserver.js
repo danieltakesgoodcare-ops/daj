@@ -74,6 +74,8 @@ async function main() {
   const again = (why) => { log(why); stopHelpers(); process.exit(0); };
   for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => again("Closing."));
   if (ENGINES && !ready) getEngines().then(() => again("Lectures and voice are here. Starting again to use them."), (e) => log(`Lectures and voice couldn't be fetched: ${e.message}. DAJ tries again the next time it starts.`));
+  // A Voice Memos file from your phone has to become a WAV before DAJ can write it down (phone/box.js). Docker's plain Node image doesn't have ffmpeg.
+  if (ENGINES && process.platform === "linux" && process.getuid() === 0) run("sh", ["-c", "command -v ffmpeg >/dev/null || (apt-get update -qq && apt-get install -y -qq --no-install-recommends ffmpeg) >/dev/null"]).catch(() => log("ffmpeg couldn't be fetched. Voice Memos files are kept, but not written down. DAJ tries again the next time it starts."));
   if (process.env.DAJ_UPDATE === "on") setInterval(async () => {
     if (new Date().getHours() !== 4) return;
     const latest = await fetch(`${RELEASE}/update.json`).then((r) => r.json()).catch(() => null);

@@ -45,6 +45,7 @@
    * @param {boolean} [q.classFiles] - DAJ will read class files for it
    * @param {string[]} q.installed - local models, smallest first (as DAJ's AI lists them)
    * @param {string} [q.visionModel] - the model DAJ uses for pictures, if any can see
+   * @param {boolean} [q.fixed] - DAJ on a home server, which can't add a model by itself
    * @param {string} [q.fallback] - the model picked in the menu before, used when no Qwen is installed
    * @returns {{ model: string, reason: string, note: string }} note is the plain line shown under the answer
    */
@@ -64,7 +65,7 @@
       const thinker = installed.find((m) => REASONING_MODEL.test(m));
       const what = kind === "step-by-step" ? "step-by-step question" : `${kind} question`;
       if (thinker) return say(thinker, "reasoning", `for this ${what}. It thinks it through first, so it's slower`);
-      return say(def, "reasoning", `for this ${what}`, " DeepSeek R1 would think it through more carefully. You can get it in Settings, More AI models.");
+      return say(def, "reasoning", `for this ${what}`, q.fixed ? "" : " DeepSeek R1 would think it through more carefully. You can get it in Settings, More AI models.");
     }
     if (q.classFiles || (q.fileChars || 0) >= LONG_FILES) {
       return say(def, "files", q.classFiles && !q.fileChars ? "to read your class files" : "to read your files");

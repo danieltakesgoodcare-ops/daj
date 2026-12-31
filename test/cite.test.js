@@ -118,7 +118,7 @@ test("a long answer and long files stay quick", () => {
 
 // "Just the next step" answers with a plan ("Open your notes, 5 min"), and a plan has nothing to match in your files. A quick question still gets a real answer.
 test("the 'couldn't match' note stays away from a plan of steps, and only from that", () => {
-  const app = require("node:fs").readFileSync(require("node:path").join(__dirname, "../public/app.js"), "utf8").replace(/\r/g, "");
+  const app = ["wire", "app"].map((f) => require("node:fs").readFileSync(require("node:path").join(__dirname, `../public/${f}.js`), "utf8")).join("\n").replace(/\r/g, "");
   const take = (from, to) => app.slice(app.indexOf(from), app.indexOf(to, app.indexOf(from)));
   const note = new Function(`${take("const QUICK_QUESTION", "\nconst nextStepPrompt")}\n${take("function citedNote", "\n/** Open what")}\nreturn citedNote;`)();
   const said = (content, nextStep) => note({ matched: 0, checked: 4, asked: { content, nextStep } });
