@@ -60,7 +60,8 @@ const ENGINEERING_EXT = new Set([
 const IMAGE_EXT = new Set([".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".gif", ".bmp", ".tif", ".tiff"]);
 const SNIPPET_EXT = new Set([".txt", ".md", ".markdown", ".csv", ".tex", ".rtf", ".html", ".htm", ".m", ".py", ".c", ".cpp", ".h", ".ino", ".java", ".js"]);
 const SKIP_EXT = new Set([".exe", ".msi", ".dll", ".sys", ".lnk", ".url", ".ini", ".tmp", ".crdownload", ".part", ".partial", ".download", ".iso", ".dmg", ".pkg", ".app", ".squidnote", ".manifest",
-  ".msix", ".msixbundle", ".appx", ".appxbundle", ".appinstaller", ".apk", ".xapk", ".deb", ".rpm", ".vsix", ".crx", ".torrent", ".blockmap", ".bak", ".partial"]);
+  ".msix", ".msixbundle", ".appx", ".appxbundle", ".appinstaller", ".apk", ".xapk", ".deb", ".rpm", ".vsix", ".crx", ".torrent", ".blockmap", ".bak",
+  ".gdoc", ".gsheet", ".gslides", ".gdraw", ".gform", ".gsite", ".gjam", ".gmap", ".gscript"]); // Google files: only a link, with nothing inside to copy
 // Zipped apps and installers, such as "DAJ-0.2.1-windows.zip" or "tool-setup-x64.zip". Class zips keep their names and are organized.
 const APP_ZIP = /(?:^|[-_ .])(setup|install(?:er)?|windows|win(?:32|64)|x64|x86|amd64|arm64|portable|release)(?:[-_ .]|$)/i;
 const OWN_COPY = /^DAJ Scan [A-Z][a-z]{2} \d{1,2}, \d{4}(?: \(\d+\))?\.pdf$/; // the copy of a phone scan in Downloads: it's in its class already
@@ -317,8 +318,9 @@ function weekOf(config, code, iso) {
   if (!cls || cls.project || cls.semester || !config.semesterStart || !validDate(iso)) return "";
   const start = new Date(`${config.semesterStart}T12:00:00`);
   start.setDate(start.getDate() - start.getDay()); // weeks start on Sunday
-  const week = Math.floor((new Date(`${iso}T12:00:00`) - start) / (7 * 86400000)) + 1;
-  const last = config.semesterEnd ? Math.floor((new Date(`${config.semesterEnd}T12:00:00`) - start) / (7 * 86400000)) + 2 : 20; // a week after, for finals
+  const weeksTo = (day) => Math.floor(Math.round((new Date(`${day}T12:00:00`) - start) / 86400000) / 7); // rounded, because the day the clock changes has 23 or 25 hours
+  const week = weeksTo(iso) + 1;
+  const last = config.semesterEnd ? weeksTo(config.semesterEnd) + 2 : 20; // a week after, for finals
   return week >= 1 && week <= last ? `Week ${week}` : "";
 }
 
@@ -327,11 +329,10 @@ function weekOf(config, code, iso) {
 const DAJ_FOLDERS = /^(Examples|Study tools|Lectures)$/i; // DAJ's own, so nothing is sorted into them
 // Note apps whose notes keep their own names when you've made a folder for them in a class folder, such as "My Squid notes".
 // `from` is a folder the app exports or backs up to. Notability's auto-backup makes a "Notability" folder in Google Drive,
-// OneDrive, Dropbox or Box, with a folder for each subject. `filed`: another app job keeps a filed note up to date, so a
-// newer export is never copied again. Notability has no such job, so a note you changed is saved beside the old one.
+// OneDrive, Dropbox or Box, with a folder for each subject. A note you changed is saved beside the old one.
 const NOTE_APPS = [
-  { key: "squid", name: "Squid", shelf: /^(my )?squid notes$/i, from: /^squid( notes)?$/i, filed: true },
-  { key: "strike", name: "Strike Notes", shelf: /^(my )?strike notes$/i, from: /^strike notes$/i, filed: true },
+  { key: "squid", name: "Squid", shelf: /^(my )?squid notes$/i, from: /^squid( notes)?$/i },
+  { key: "strike", name: "Strike Notes", shelf: /^(my )?strike notes$/i, from: /^strike notes$/i },
   { key: "notability", name: "Notability", shelf: /^(my )?notability( notes)?$/i, from: /^notability( notes| backups?| auto-?backups?)?$/i },
 ];
 const fromApp = (app, full) => path.dirname(full).split(path.sep).some((part) => app.from.test(part));
@@ -422,13 +423,14 @@ async function placeFile(config, destination, item, original, shelves = new Map(
   const app = NOTE_APPS.find((a) => shelf.apps[a.key] && fromApp(a, source));
   if (app) return { dir, shelf, folder: shelf.apps[app.key], why: `It's from ${app.name}`, app };
   const dated = weekFolder(config, item.course, item.date);
-  const usual = (dated && writtenWeek(original) ? `Week ${writtenWeek(original)}` : dated) || kindFolder(config, item.course, item.kind); // a week in the filename beats the date
+  const written = weekFolder(config, item.course, config.semesterStart) && writtenWeek(original); // only in a class sorted by week
+  const usual = (written ? `Week ${written}` : dated) || kindFolder(config, item.course, item.kind); // a week in the filename beats the date, also one before the semester
   const own = new Set([...Object.values(KINDS), "Photos"]);
   const yours = shelf.folders.some((f) => !f.includes("/") && !own.has(f) && !(config.layout !== "types" && WEEK_FOLDER.test(f)));
   if (!yours) return { dir, shelf, folder: usual, why: "" };
   const fit = fitFolder(config, shelf, item, original);
   if (fit) return { dir, shelf, ...fit };
-  if (config.layout !== "types" && usual.match(WEEK_FOLDER)) return { dir, shelf, folder: usual, why: "From its date" };
+  if (config.layout !== "types" && usual.match(WEEK_FOLDER)) return { dir, shelf, folder: usual, why: written ? "The week is in the filename" : "From its date" };
   return shelf.folders.includes(usual) ? { dir, shelf, folder: usual, why: "This folder is for its type" } : { dir, shelf, folder: "", why: "No folder clearly fits" };
 }
 
@@ -878,12 +880,9 @@ async function makePlan(config, items) {
     const ext = path.extname(wanted);
     const stem = wanted.slice(0, wanted.length - ext.length);
     let target = path.join(dir, wanted);
-    // A Squid note already in its folder is kept up to date by the Squid job, which also saves the older version.
-    // A second copy named "...-2" would only be a duplicate, so it is left out. So is a Notability note that hasn't
-    // changed since it was filed, as it is now or as a newer version saved beside it ("-2", "-3"...); one you wrote
-    // more in is saved beside them, because DAJ never overwrites a file.
+    // A note that hasn't changed since it was filed, as it is now or as a newer version saved beside it ("-2", "-3"...),
+    // is left out. One you wrote more in is saved beside them, because DAJ never overwrites a file.
     if (inApp && (taken.has(target.toLowerCase()) || fs.existsSync(target))) {
-      if (place.app.filed) continue;
       const mine = await contentKey(full, st.size).catch(() => null);
       let same = false;
       for (let n = 1, at = target; mine && !same && (taken.has(at.toLowerCase()) || fs.existsSync(at)); at = path.join(dir, `${stem}-${++n}${ext}`)) {
@@ -1239,8 +1238,12 @@ async function fileInto(config, code, name, stream, today = toIsoDate(new Date()
     const wanted = buildName(config.templates[kind], item, clean);
     const stem = wanted.slice(0, wanted.length - path.extname(wanted).length);
     let target = path.join(dir, wanted);
-    for (let n = 2; fs.existsSync(target); n++) target = path.join(dir, `${stem}-${n}${path.extname(wanted)}`);
-    await fsp.rename(part, target);
+    for (let n = 2; ; n++) {
+      // An empty file holds the name first, because a rename would overwrite a file another device just saved.
+      try { await (await fsp.open(target, "wx")).close(); break; } catch (err) { if (err.code !== "EEXIST") throw err; }
+      target = path.join(dir, `${stem}-${n}${path.extname(wanted)}`);
+    }
+    try { await fsp.rename(part, target); } catch (err) { await fsp.rm(target, { force: true }); throw err; } // only the empty file made just above
     return { path: path.relative(destination, target), already: false };
   } catch (err) {
     await output.close().catch(() => {});

@@ -424,7 +424,10 @@ test("a Squid note that is already filed is never copied again as a -2 duplicate
   const scan = await o.scan(config);
   const again = scan.files.find((f) => f.shown.endsWith("ESG374 Topic 3 Notes.pdf"));
   assert.ok(again.alreadyOrganized, "the export stamps are ignored, so it counts as already organized");
-  assert.deepEqual((await plan([{ path: "Squid/PDFs/DOE/ESG374 Topic 3 Notes.pdf", course: "ESG-374" }])).entries, [], "and even if picked, no -2 copy is planned");
+  const picked = { path: "Squid/PDFs/DOE/ESG374 Topic 3 Notes.pdf", course: "ESG-374", kind: "notes", date: "2026-12-16", dateSource: "modified" };
+  assert.deepEqual((await o.makePlan(config, [picked])).entries, [], "and even if picked, no -2 copy is planned");
+  put("in/Squid/PDFs/DOE/ESG374 Topic 3 Notes.pdf", stamped("20261217100000", "CCCC3333").replace("same notes", "same notes and a new page"));
+  assert.deepEqual((await o.makePlan(config, [picked])).entries.map((e) => path.basename(e.to)), ["ESG374 Topic 3 Notes-2.pdf"], "one you wrote more in is saved beside it");
   const other = await plan([{ path: "Topic 3 Notes.pdf", course: "ESG-374" }]); // not from Squid: the usual -2 rule still applies elsewhere
   assert.equal(other.entries.length, 1);
 });
