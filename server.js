@@ -1253,9 +1253,11 @@ async function handleApi(req, res, url) {
     const root = await organizer.destinationRoot(config);
     const full = path.resolve(root, String(url.searchParams.get("path") || ""));
     if (!organizer.within(full, root) || path.extname(full).toLowerCase() !== ".wav") return send(res, 404, { error: "Not found" });
-    const st = await fsp.stat(full).catch(() => null);
+    const [realRoot, realFull] = await Promise.all([fsp.realpath(root).catch(() => null), fsp.realpath(full).catch(() => null)]);
+    if (!realRoot || !realFull || !organizer.within(realFull, realRoot)) return send(res, 404, { error: "Not found" });
+    const st = await fsp.stat(realFull).catch(() => null);
     if (!st?.isFile()) return send(res, 404, { error: "That sound file was moved or deleted." });
-    return sendAudio(req, res, { full, size: st.size });
+    return sendAudio(req, res, { full: realFull, size: st.size });
   }
   // Paper plan (papers.js): how finished papers for a class are laid out, and the sources they used.
   if (p === "/api/papers" && req.method === "POST") {
@@ -1499,7 +1501,7 @@ async function serveStatic(req, res, url) {
   if (!file) return send(res, 403, "Forbidden");
   try {
     const data = await fsp.readFile(file);
-    res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream" });
+    res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" });
     res.end(data);
   } catch {
     send(res, 404, "Not found");

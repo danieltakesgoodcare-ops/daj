@@ -180,7 +180,7 @@ function tidy(kind, d, shuffle = Math.random, files = []) {
   }
   if (kind === "infographic") {
     const icons = new Set();
-    const icon = (i) => { const pick = ICONS.includes(i) && !icons.has(i) ? i : ICONS.find((x) => !icons.has(x)) || i; icons.add(pick); return pick; };
+    const icon = (i) => { const pick = ICONS.includes(i) && !icons.has(i) ? i : ICONS.find((x) => !icons.has(x)) || ICONS[0]; icons.add(pick); return pick; };
     const whole = (v) => (v.match(/[([{]/g) || []).length === (v.match(/[)\]}]/g) || []).length && !/[-+*/=^(×·]$/.test(v); // not cut off in the middle
     const sections = all(d.sections, (s) => clean(s?.heading) && clean(s?.text) && { icon: icon(s.icon), heading: clean(s.heading, 60), text: clean(s.text, 260) });
     return sections.length ? { title, subtitle: clean(d.subtitle, 140), stats: all(d.stats, (s) => clean(s?.value) && whole(clean(s.value)) && { value: clean(s.value, 44), label: clean(s.label, 70) }), sections, takeaway: clean(d.takeaway, 240) } : null;

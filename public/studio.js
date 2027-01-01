@@ -152,7 +152,7 @@
     for (let i = 0; i < d.sections.length; i += 2) {
       const pair = d.sections.slice(i, i + 2).map((t) => ({ t, head: wrap(t.heading, (d.sections.length - i === 1 ? W - 2 * M : w) - 96, font(21, 700), 2), body: wrap(t.text, (d.sections.length - i === 1 ? W - 2 * M : w) - 96, font(17)) }));
       const h = Math.max(...pair.map((p) => 28 + p.head.length * 26 + p.body.length * 23 + 18));
-      out += pair.map((p, n) => { const x = M + n * (w + 20); const wide = pair.length === 1 ? W - 2 * M : w; return `<rect x="${x}" y="${y}" width="${wide}" height="${h}" rx="14" fill="#fff" stroke="${COLORS.line}"/><text x="${x + 20}" y="${y + 50}" font-size="34">${p.t.icon}</text>${textSvg(p.head, x + 76, y + 36, 21, { weight: 700, color: COLORS.deep, gap: 1.24 })}${textSvg(p.body, x + 76, y + 36 + p.head.length * 26, 17, { gap: 1.35 })}`; }).join("");
+      out += pair.map((p, n) => { const x = M + n * (w + 20); const wide = pair.length === 1 ? W - 2 * M : w; return `<rect x="${x}" y="${y}" width="${wide}" height="${h}" rx="14" fill="#fff" stroke="${COLORS.line}"/><text x="${x + 20}" y="${y + 50}" font-size="34">${esc(p.t.icon)}</text>${textSvg(p.head, x + 76, y + 36, 21, { weight: 700, color: COLORS.deep, gap: 1.24 })}${textSvg(p.body, x + 76, y + 36 + p.head.length * 26, 17, { gap: 1.35 })}`; }).join("");
       y += h + 18;
     }
     if (d.takeaway) {
