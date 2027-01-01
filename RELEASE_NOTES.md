@@ -1,25 +1,25 @@
-**DAJ 0.10.0: your class, explained in moving pictures, with the math checked.** [▶ Watch the video](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
+**DAJ 0.11.0: your whole semester on one page, and no lost files when two devices save at once.** [▶ Watch DAJ](https://danieltakesgoodcare-ops.github.io/daj/) · [Join the Discord](https://discord.gg/xYjCWYP59t)
 
-**New in 0.10.0: the Animated explainer**
-- On a class page, press **🎞 Animated explainer** in the Studio. Type a topic, or leave it empty. DAJ makes a short lesson in moving pictures from your own files, and reads it to you.
-- **17 kinds of pictures:** formulas that change step by step, graphs with their slope or area, circuits with the current moving, waves, arrows, matrices, sorting and searching, binary, chemical equations, timelines, bars and more.
-- **DAJ does the math, not the AI.** The AI only writes the script. DAJ works out every answer itself, checks each step of a solution with numbers, and leaves out what doesn't add up. If the AI slips on a value from your files, such as 1 nF instead of 10 nF, DAJ puts the right one back. A line under the lesson says how much it checked.
-- **How long it takes:** 10 to 45 seconds on our laptop, and about a minute without its graphics card.
-- **Make it yours:** wide for a computer or tall for a phone, in Night, Paper or Chalkboard, with or without voice and captions.
-- **Keep it:** save it as a video, Word or PDF. If a scene loses you, press **Ask about this**.
-- What it can't do: draw anything outside its 17 pictures. And the words come from an AI, so check anything important against your files.
+**New in 0.11.0: your whole semester on one page**
+- Press **📅 Semester** on the left: a row for each week, a column for each class, and a bar for how full each week is.
+- **Heaviest weeks** says why a week is heavy and which quiet week before it you can use to get ahead.
+- **Start now** lists the exams and projects whose start day has come. DAJ plans about 10 days for an exam and 14 for a final exam, a project or a paper, and more when other big things are due just before.
+- **Take it with you:** save the start days as a calendar file, or print the semester on one page.
+- Fixed rules do this, not an AI, from the names, dates and points of your assignments. Check it against your syllabus. It needs your semester's first and last day and your due dates.
 
-**Real equations in Word**
-- Press **Copy** on an answer and paste it into Word: every formula arrives as a real Word equation you can click and change, with its number at the right edge if it has one. Tables come with lines, and headings are Word headings.
-- **Save as Word** does the same, and a PDF shows the formulas typeset. Before, both had them as plain text, like "1/(2πRC)". Programs that don't know Word's equations, such as most web editors, get readable text.
-- **Fixed:** in a chat, a formula under a numbered step showed up as "0" or "1" instead of the formula. And in flashcards, quizzes and exams, 0.1 µF could read as "0.1 muF", and one over 2R as "1/2R" instead of "1/(2R)".
+**Phone and tablet, when DAJ runs on your home server**
+- The phone page is now part of DAJ on the server. In **Settings and privacy**, open **Phone** and press **Add a phone**.
+- Scan pages, record lectures and ask, day and night, with no computer on. Without a fast graphics card an answer takes a minute or more.
+- On a laptop nothing changes: your phone works with it as before. [How to set up both](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/guide.md#your-phone-and-tablet).
 
-**Also new**
-- **Videos save faster:** DAJ no longer has to play a video to save it (an older browser still does). A 75-second lesson took 44 seconds on our laptop.
-- **Units read aloud the right way:** 10 kΩ is "ten kilohms", 0.1 µF is "zero point one microfarads".
-- **On a phone,** the buttons at the top fit the screen again.
-- **Lectures:** a lecture's own transcript isn't listed as one of its related files anymore.
-- **Home server and class library:** one slow visitor can't hold up everyone else's sign-in, and big downloads need less memory.
+**Fixed**
+- **Files saved at the same moment:** when two devices added a file with the same name to a class at once, only one was kept. Now all of them are.
+- **"Week 1 slides" goes to Week 1**, also when you add it before the semester starts.
+- **Sundays after the clock change** land in the right week.
+- **Notes from Squid or Strike Notes that you wrote more in** are saved beside the older one. Before, DAJ left them out.
+- **Google Docs shortcuts** aren't copied anymore, because they're only links. Download the document as PDF or Word to file it.
+- **In Word and in tables:** \|H\| stays in its cell, a heading keeps the # of C#, and some formulas lost a gap that was too wide.
+- **A blocked microphone:** DAJ now says what to do on a Mac and a Chromebook too.
 
 **DAJ in your browser, and the DAJ library** (0.8.0)
 - **Open [DAJ in any browser](https://danieltakesgoodcare-ops.github.io/daj/web.html)**, on a library computer or a phone, with nothing to install. Pick your course and ask. The answers come from files students shared, with the sources under each one. [How it works](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/library.md).
@@ -31,6 +31,7 @@
 - The library runs on one home server, so it can be offline for a while. DAJ itself works without it.
 
 **From the versions before**
+- **The Animated explainer, and real equations in Word** (0.10.0): a short lesson in moving pictures from your own files, with the math checked by DAJ. [More about both](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/older-release-notes.md).
 - **A real scanner on your phone, and Paper plan** (0.9.0): scan pages into one searchable PDF, and see how finished papers for a class are laid out. [More about both](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/older-release-notes.md).
 - **Files up to 5 GB**, and **Make a PDF smaller**, for sites that refuse big files (0.8.0).
 - **Share a class with one link** (0.7.0), like a shared NotebookLM notebook. [The steps, with pictures](https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/share-a-class.md).

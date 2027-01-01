@@ -6,7 +6,7 @@ A free, open-source assistant for your class files. DAJ sorts them into class fo
 
 **[▶ Watch what's new this week, and everything DAJ can do](https://danieltakesgoodcare-ops.github.io/daj/)** · **[Download (Windows, Mac, Linux and Chromebook)](https://github.com/danieltakesgoodcare-ops/daj/releases/latest)** · **[Join the Discord](https://discord.gg/xYjCWYP59t)** · **[Report a problem or ask for a feature](https://github.com/danieltakesgoodcare-ops/daj/issues)**
 
-This is version 0.10, an early version. It has been tested mostly with made-up files, so check its suggestions.
+This is version 0.11, an early version. It has been tested mostly with made-up files, so check its suggestions.
 
 See [how DAJ was made](#how-daj-was-made) and the [projects and AI models it uses](#credits).
 
