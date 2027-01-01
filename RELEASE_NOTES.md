@@ -42,7 +42,7 @@
 1. Download the `DAJ` zip that ends in `windows.zip` below, right-click it, and choose **Extract All**.
 2. Double-click **DAJ**, then press **Download** on its first page. That gets the AI, about 3.3 GB, once.
 
-Windows may say it doesn't recognize the app, because DAJ isn't signed with a paid certificate. If the AI doesn't start, see [Get DAJ](https://github.com/danieltakesgoodcare-ops/daj#get-daj-windows).
+If Windows shows a blue "Windows protected your PC" screen, click **More info**, then **Run anyway**. DAJ isn't signed with a paid certificate. If the AI doesn't start, see [Get DAJ](https://github.com/danieltakesgoodcare-ops/daj#get-daj-windows).
 
 **On a Mac:** open `Mac - read me first.txt` in the zip that ends in `mac.zip`. **On Linux or a Chromebook:** see [Get DAJ](https://github.com/danieltakesgoodcare-ops/daj#get-daj-linux-and-chromebook-preview).
 

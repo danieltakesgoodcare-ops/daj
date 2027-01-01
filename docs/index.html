@@ -51,8 +51,8 @@
     const file = (name, end, next) => { const f = files.find((x) => x.name.endsWith(end)); return f ? [`Download for ${name} (${Math.round(f.size / 1e6)} MB)`, f.browser_download_url, next] : null; };
     if (/iPhone|iPad|Android/.test(agent) || (/Macintosh/.test(agent) && touch)) return ["Email myself the link", "mailto:?subject=DAJ%20for%20my%20laptop&body=https%3A%2F%2Fdanieltakesgoodcare-ops.github.io%2Fdaj%2F", "DAJ runs on a laptop. Send yourself this page and open it there. After that, your phone can scan and record for it."];
     if (/CrOS/.test(agent)) return ["Get DAJ on a Chromebook", "https://github.com/danieltakesgoodcare-ops/daj/blob/main/docs/chromebook.md", "It's a few clicks. Chromebooks with an ARM processor can't run it yet."];
-    if (/Windows/.test(agent)) return file("Windows", "-windows.zip", "Then right-click the zip, choose Extract All, and double-click DAJ in the new folder.");
-    if (/Macintosh/.test(agent)) return file("Mac", "-mac.zip", "For Macs with an M1 chip or newer. Open the zip and drag DAJ into your Applications folder.");
+    if (/Windows/.test(agent)) return file("Windows", "-windows.zip", "Then right-click the zip, choose Extract All, and double-click DAJ in the new folder. If Windows says it protected your PC, click More info, then Run anyway.");
+    if (/Macintosh/.test(agent)) return file("Mac", "-mac.zip", "For Macs with an M1 chip or newer. Open the zip and drag DAJ into your Applications folder. If the Mac blocks it, open System Settings, then Privacy & Security, and click Open Anyway.");
     return /Linux/.test(agent) ? file("Linux", "-linux.deb", "For Debian and Ubuntu. Open the file to install it.") : null;
   }
   const show = (files) => {

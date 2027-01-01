@@ -55,7 +55,9 @@ const fmtSize = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixe
 /** Plain words for a microphone that won't start. */
 function micProblem(e) {
   if (e.name === "NotFoundError") return "DAJ can't find a microphone. Plug one in or turn it on, then try again.";
-  if (e.name === "NotAllowedError") return "The microphone is blocked. In Windows, open Settings > Privacy & security > Microphone, turn on \"Let desktop apps access your microphone\", then try again.";
+  if (e.name === "NotAllowedError") return `The microphone is blocked. ${/Mac/.test(navigator.userAgent) ? "On a Mac, open System Settings > Privacy & Security > Microphone and turn on DAJ"
+    : /Linux|CrOS/.test(navigator.userAgent) ? "On a Chromebook, open Settings, search for Linux and turn on its microphone. On other Linux computers, check the sound settings"
+    : "In Windows, open Settings > Privacy & security > Microphone and turn on \"Let desktop apps access your microphone\""}. If DAJ is open in a browser, also allow the microphone for this page. Then try again.`;
   if (e.name === "NotReadableError") return "The microphone is busy or turned off. Close other apps that use it, then try again.";
   return e.message;
 }

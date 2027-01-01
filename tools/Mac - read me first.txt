@@ -1,8 +1,10 @@
 DAJ for Mac (preview, for Macs with Apple silicon: M1 or newer)
 
 1. Drag DAJ into your Applications folder.
-2. Open DAJ: the first time, right-click DAJ in Applications, choose Open, then Open again.
-   DAJ isn't signed by Apple (that costs money every year), so the Mac asks once.
+2. Open DAJ from Applications. DAJ isn't signed by Apple (that costs money every year),
+   so the Mac blocks it the first time. Click Done, open System Settings, then Privacy & Security,
+   scroll down to the message about DAJ and click Open Anyway.
+   On macOS 14 or older: right-click DAJ, choose Open, then Open again.
    If the Mac says DAJ "is damaged", open Terminal and run:  xattr -cr /Applications/DAJ.app
    Then open it again.
 3. Press Download on DAJ's first page to get DAJ's AI model (about 3.3 GB, once).

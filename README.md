@@ -51,7 +51,7 @@ You need 64-bit Windows 10 or 11 and about 6 GB of free space. A graphics card m
 
 If DAJ opens but says its AI engine didn't start, or Windows mentions a missing `VCRUNTIME140.dll` or `MSVCP140.dll`, install Microsoft's free [Visual C++ Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe), then open DAJ again. Many computers already have it.
 
-Windows may say it doesn't recognize the app, because DAJ isn't signed with a paid certificate. Only continue if you downloaded it from this page.
+If Windows shows a blue "Windows protected your PC" screen, click **More info**, then **Run anyway**. It shows up because DAJ isn't signed with a paid certificate. Only continue if you downloaded DAJ from this page.
 
 - The AI starts and stops with DAJ. The first answer takes longer while a model loads. After 5 idle minutes the model is unloaded to free your graphics card.
 - Your chats and settings are in the `data` folder inside the `DAJ` folder, and models are in `models`.
@@ -62,7 +62,7 @@ Windows may say it doesn't recognize the app, because DAJ isn't signed with a pa
 For Macs with Apple silicon (M1 or newer), with about 6 GB of free space. The Mac version is new and hasn't been tried on a real Mac by us yet, so please tell us on Discord how it goes.
 
 1. Download `DAJ-<version>-mac.zip` from [the latest release](https://github.com/danieltakesgoodcare-ops/daj/releases/latest) and open it. Drag **DAJ** into your Applications folder.
-2. The first time, right-click **DAJ** in Applications, choose **Open**, then **Open** again. DAJ isn't signed by Apple, so the Mac asks once. If it says DAJ "is damaged", open Terminal and run `xattr -cr /Applications/DAJ.app`, then open it again.
+2. Open **DAJ** from Applications. DAJ isn't signed by Apple, so the Mac blocks it the first time: click **Done**, open **System Settings**, then **Privacy & Security**, scroll down to the message about DAJ and click **Open Anyway**. On macOS 14 or older, right-click **DAJ** instead, choose **Open**, then **Open** again. If it says DAJ "is damaged", open Terminal and run `xattr -cr /Applications/DAJ.app`, then open it again.
 3. Press **Download** on DAJ's first page. That gets the AI, about 3.3 GB, once.
 
 On a Mac, your chats, settings and models are in your home folder under `Library/Application Support/DAJ`. The Mac version doesn't update itself yet: when there's a new version, a banner links to the download.
